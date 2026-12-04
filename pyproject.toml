@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings",
     "platformdirs",
     "httpx2>=2.17.1",
+    "pyyaml>=6.0.4",
 ]
 
 [project.scripts]
@@ -46,4 +47,4 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["loreiq_core", "fake_ollama"]
+known-first-party = ["loreiq_core", "fake_ollama", "fixtures"]
