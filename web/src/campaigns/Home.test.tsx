@@ -79,4 +79,28 @@ describe('the start page', () => {
     const opened = api.calls.filter((call) => call.path.endsWith('/open')).map((call) => call.path)
     expect(opened).toEqual(['/api/campaigns/1/open', '/api/campaigns/2/open'])
   })
+
+  it('keeps a half-filled first-run form through a background refresh', async () => {
+    const api = fakeApi()
+    const app = renderRoute('/')
+    const name = await screen.findByRole('textbox', { name: 'Name' })
+    await userEvent.type(name, 'Zaon')
+
+    // What TanStack Query does when the tab regains focus; the reply is slow.
+    let release!: () => void
+    api.hold = new Promise((resolve) => (release = resolve))
+    let refreshing!: Promise<void>
+    act(() => {
+      refreshing = app.queryClient.refetchQueries()
+    })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBe(name)
+
+    api.hold = null
+    release()
+    await act(() => refreshing)
+
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBe(name)
+    expect(name).toHaveValue('Zaon')
+  })
 })
