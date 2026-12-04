@@ -1,0 +1,187 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { campaign, fakeApi } from '../test/fakeApi'
+import { renderRoute } from '../test/renderRoute'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const list = () => screen.getByRole('list', { name: 'Campaigns' })
+
+describe('the campaign list', () => {
+  it('shows each campaign with its first description line and lore count', async () => {
+    fakeApi([
+      campaign(1, 'Zaonus', { description: 'A shattered world.\nSecond line.', lore_count: 12 }),
+      campaign(2, 'Tidewatch', { lore_count: 1 }),
+    ])
+    renderRoute('/campaigns')
+
+    const zaonus = (await screen.findByRole('link', { name: 'Zaonus' })).closest('li')!
+    expect(within(zaonus).getByText('A shattered world.')).toBeInTheDocument()
+    expect(within(zaonus).queryByText(/Second line/)).not.toBeInTheDocument()
+    expect(within(zaonus).getByText('12 lore entries')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Zaonus' })).toHaveAttribute('href', '/campaigns/1/chat')
+    expect(within(list()).getByText('1 lore entry')).toBeInTheDocument()
+  })
+
+  it('says when there are no campaigns', async () => {
+    fakeApi()
+    renderRoute('/campaigns')
+
+    expect(await screen.findByText('No campaigns yet. Create one to get started.')).toBeInTheDocument()
+  })
+
+  it('shows a loading message while campaigns load', () => {
+    const api = fakeApi()
+    api.hold = new Promise(() => {})
+    renderRoute('/campaigns')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading campaigns…')
+  })
+
+  it('shows the server banner instead of an empty list when the API is down', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.down = true
+    renderRoute('/campaigns')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Can't reach the LoreIQ server. Make sure it's running, then press Retry.",
+    )
+    expect(screen.queryByText(/No campaigns yet/)).not.toBeInTheDocument()
+
+    api.down = false
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('link', { name: 'Zaonus' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('creates a campaign, and the list updates', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+    await screen.findByRole('link', { name: 'Zaonus' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'New campaign' }))
+    const dialog = screen.getByRole('dialog', { name: 'New campaign' })
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Tidewatch')
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: /Description/ }),
+      'A port city.',
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create campaign' }))
+
+    expect(await screen.findByRole('link', { name: 'Tidewatch' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.calls).toContainEqual({
+      method: 'POST',
+      path: '/api/campaigns',
+      body: { name: 'Tidewatch', description: 'A port city.' },
+    })
+  })
+
+  it("shows a duplicate name's error under the Name field and keeps the dialog open", async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+    await screen.findByRole('link', { name: 'Zaonus' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'New campaign' }))
+    const dialog = screen.getByRole('dialog', { name: 'New campaign' })
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    await userEvent.type(name, 'zaonus')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create campaign' }))
+
+    expect(await within(dialog).findByText('A campaign called "zaonus" already exists.')).toBeInTheDocument()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    expect(name).toHaveAccessibleDescription('A campaign called "zaonus" already exists.')
+
+    await userEvent.type(name, '2')
+    expect(within(dialog).queryByText(/already exists/)).not.toBeInTheDocument()
+  })
+
+  it('renames a campaign from its own dialog, filled in with its current values', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus', { description: 'A world.' })])
+    renderRoute('/campaigns')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename Zaonus' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit campaign' })
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    expect(name).toHaveValue('Zaonus')
+    expect(within(dialog).getByRole('textbox', { name: /Description/ })).toHaveValue('A world.')
+
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Zaonus Reborn')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('link', { name: 'Zaonus Reborn' })).toBeInTheDocument()
+    expect(api.calls).toContainEqual({
+      method: 'PATCH',
+      path: '/api/campaigns/1',
+      body: { name: 'Zaonus Reborn', description: 'A world.' },
+    })
+  })
+
+  it('Cancel closes the dialog without saving', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename Zaonus' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false)
+  })
+
+  it('deletes a campaign only after its exact name is typed', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus', { lore_count: 12 }), campaign(2, 'Tidewatch')])
+    renderRoute('/campaigns')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Zaonus' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete campaign' })
+    expect(dialog).toHaveTextContent('Delete "Zaonus" and its 12 lore entries? This can\'t be undone.')
+    const confirm = within(dialog).getByRole('button', { name: 'Delete campaign' })
+    const typed = within(dialog).getByRole('textbox', { name: "Type the campaign's name to confirm" })
+
+    expect(confirm).toBeDisabled()
+    await userEvent.type(typed, 'zaonus')
+    expect(confirm).toBeDisabled()
+    await userEvent.clear(typed)
+    await userEvent.type(typed, 'Zaonus')
+    expect(confirm).toBeEnabled()
+
+    await userEvent.click(confirm)
+
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Zaonus' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('link', { name: 'Tidewatch' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.calls).toContainEqual({ method: 'DELETE', path: '/api/campaigns/1', body: undefined })
+  })
+
+  it("leaves out the lore count when a campaign has none", async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Zaonus' }))
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('Delete "Zaonus"? This can\'t be undone.')
+  })
+
+  it('keeps the delete dialog open with an explanation when the server is down', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Zaonus' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByRole('textbox'), 'Zaonus')
+
+    api.down = true
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete campaign' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      "Can't reach the LoreIQ server. Make sure it's running, then try again.",
+    )
+    expect(within(dialog).getByRole('button', { name: 'Delete campaign' })).toBeEnabled()
+  })
+})

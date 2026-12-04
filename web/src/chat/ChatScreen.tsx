@@ -3,7 +3,7 @@ import { bannerMessage } from './bannerMessage'
 import styles from './ChatScreen.module.css'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
-import { StatusBanner } from './StatusBanner'
+import { StatusBanner } from '../ui/StatusBanner'
 import { useChat } from './useChat'
 import { useStatus } from './useStatus'
 

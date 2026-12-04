@@ -1,0 +1,21 @@
+/* A scrolling screen with readable line lengths: lists, forms, messages. */
+.page {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.inner {
+  max-width: 48rem;
+  margin: 0 auto;
+}
+
+.heading {
+  margin: 0 0 1rem;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+}
+
+.muted {
+  color: var(--text-muted);
+}

@@ -1,19 +1,19 @@
 // Runs against the stack whose Ollama refuses connections.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 
 const ollamaDown =
   "Can't reach Ollama. Open the Ollama app (or run ollama serve), then press Retry."
 
 test.describe('chat with Ollama down', () => {
-  test('the banner says Ollama is unreachable as soon as the page loads', async ({ page }) => {
-    await page.goto('/')
+  test('the banner says Ollama is unreachable as soon as the page loads', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
 
     await expect(page.getByRole('alert')).toHaveText(`${ollamaDown}Retry`)
     await expect(page.getByRole('alert').locator('code')).toHaveText('ollama serve')
   })
 
-  test('sending gives the message back so it can be retried', async ({ page }) => {
-    await page.goto('/')
+  test('sending gives the message back so it can be retried', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
     const box = page.getByRole('textbox', { name: 'Message the Co-DM' })
 
     await box.fill('a tavern')
@@ -24,8 +24,8 @@ test.describe('chat with Ollama down', () => {
     await expect(page.getByRole('article')).toHaveCount(0)
   })
 
-  test('Retry checks again', async ({ page }) => {
-    await page.goto('/')
+  test('Retry checks again', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
     await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")
 
     const [check] = await Promise.all([

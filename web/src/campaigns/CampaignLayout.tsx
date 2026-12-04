@@ -1,0 +1,56 @@
+// /campaigns/:campaignId/*: loads the campaign, records it as opened (D35), and
+// renders its section (Chat now; Lore in 2.3) or "Campaign not found".
+import { useEffect, useRef } from 'react'
+import { Link, Outlet, useParams } from 'react-router'
+import { hasCode } from '../api/client'
+import { useCampaign, useOpenCampaign } from '../api/queries'
+import { Loading, Page } from '../ui/Page'
+import pageStyles from '../ui/Page.module.css'
+import { QueryProblem } from '../ui/QueryProblem'
+import { parseCampaignId } from './campaign'
+
+export function CampaignLayout() {
+  const id = parseCampaignId(useParams().campaignId)
+  if (id === null) return <CampaignNotFound />
+  // Keyed, so nothing from one campaign's screens carries over into another's.
+  return <CampaignScope key={id} id={id} />
+}
+
+function CampaignScope({ id }: { id: number }) {
+  const campaign = useCampaign(id)
+  const { mutate: markOpened } = useOpenCampaign()
+  const marked = useRef(false)
+  const loaded = campaign.isSuccess
+
+  useEffect(() => {
+    if (!loaded || marked.current) return
+    marked.current = true
+    markOpened(id)
+  }, [loaded, id, markOpened])
+
+  if (campaign.isPending) return <Loading what="the campaign" />
+  if (campaign.isError) {
+    if (hasCode(campaign.error, 'campaign_not_found')) return <CampaignNotFound />
+    return (
+      <Page>
+        <QueryProblem
+          error={campaign.error}
+          retrying={campaign.isFetching}
+          onRetry={() => void campaign.refetch()}
+        />
+      </Page>
+    )
+  }
+  return <Outlet context={campaign.data} />
+}
+
+function CampaignNotFound() {
+  return (
+    <Page>
+      <h2 className={pageStyles.heading}>Campaign not found</h2>
+      <p>
+        It may have been deleted. <Link to="/campaigns">See all campaigns</Link>.
+      </p>
+    </Page>
+  )
+}

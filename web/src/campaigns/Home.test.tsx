@@ -1,0 +1,68 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { campaign, fakeApi } from '../test/fakeApi'
+import { renderRoute } from '../test/renderRoute'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('the start page', () => {
+  it('opens the most recently opened campaign (the first the API lists)', async () => {
+    fakeApi([campaign(7, 'Zaonus'), campaign(3, 'Tidewatch')])
+    const app = renderRoute('/')
+
+    await screen.findByRole('textbox', { name: 'Message the Co-DM' })
+    expect(app.path()).toBe('/campaigns/7/chat')
+  })
+
+  it('shows the first-run screen when there are no campaigns', async () => {
+    fakeApi()
+    renderRoute('/')
+
+    expect(await screen.findByRole('heading', { name: 'Welcome to LoreIQ' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Name your first campaign' })).toBeInTheDocument()
+  })
+
+  it('first run creates the campaign and goes straight to its chat', async () => {
+    const api = fakeApi()
+    const app = renderRoute('/')
+
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), '  Zaonus ')
+    await userEvent.click(screen.getByRole('button', { name: 'Create campaign' }))
+
+    await screen.findByRole('textbox', { name: 'Message the Co-DM' })
+    expect(app.path()).toBe('/campaigns/1/chat')
+    expect(api.calls).toContainEqual({
+      method: 'POST',
+      path: '/api/campaigns',
+      body: { name: 'Zaonus', description: '' },
+    })
+  })
+
+  it('shows a loading message while campaigns load', async () => {
+    const api = fakeApi()
+    api.hold = new Promise(() => {})
+    renderRoute('/')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading campaigns…')
+  })
+
+  it("shows the server banner, not an empty first run, when the API can't be reached", async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.down = true
+    const app = renderRoute('/')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Can't reach the LoreIQ server. Make sure it's running, then press Retry.",
+    )
+    expect(screen.queryByRole('heading', { name: 'Welcome to LoreIQ' })).not.toBeInTheDocument()
+
+    api.down = false
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    await screen.findByRole('textbox', { name: 'Message the Co-DM' })
+    expect(app.path()).toBe('/campaigns/1/chat')
+  })
+})

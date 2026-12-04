@@ -8,6 +8,10 @@ type Schemas = components['schemas']
 export type Status = Schemas['Status']
 export type ChatMessage = Schemas['ChatMessage']
 export type ChatEvent = Schemas['TokenEvent'] | Schemas['DoneEvent'] | Schemas['ErrorEvent']
+export type Campaign = Schemas['Campaign']
+export type CampaignCreate = Schemas['CampaignCreate']
+export type CampaignUpdate = Schemas['CampaignUpdate']
+export type CampaignErrorCode = Schemas['CampaignErrorDetail']['code']
 
 /** Codes from the API, plus the ways the UI itself can fail to get a reply. */
 export type ChatErrorCode =
@@ -37,6 +41,25 @@ export class ApiUnreachableError extends Error {
   }
 }
 
+/** The server answered with an error. `code` is set when LoreIQ sent one of its
+ *  error codes (e.g. campaign_name_taken), so the UI can react to it. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string | null
+
+  constructor(status: number, code: string | null, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+/** True when the error is the API's error with this code. */
+export function hasCode(error: unknown, code: string): error is ApiError {
+  return error instanceof ApiError && error.code === code
+}
+
 /** An aborted request (the Stop button). Checked by name: environments can have
  *  more than one DOMException class, so instanceof isn't reliable. */
 export function isAbort(error: unknown): boolean {
@@ -55,6 +78,49 @@ export async function getStatus(signal?: AbortSignal): Promise<Status> {
   if (!response.ok) throw new ApiUnreachableError()
   return (await response.json()) as Status
 }
+
+/** A JSON request to the API. Throws ApiUnreachableError when the server doesn't
+ *  answer (or a proxy says it's down), ApiError for any other error status. */
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
+    })
+  } catch (error) {
+    if (isAbort(error)) throw error
+    throw new ApiUnreachableError()
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+    const detail = body?.detail as { code?: unknown; message?: unknown } | undefined
+    if (typeof detail?.code === 'string' && typeof detail.message === 'string') {
+      throw new ApiError(response.status, detail.code, detail.message)
+    }
+    // 502–504 without LoreIQ's error body came from something in between.
+    if ([502, 503, 504].includes(response.status)) throw new ApiUnreachableError()
+    throw new ApiError(response.status, null, `The LoreIQ server returned HTTP ${response.status}`)
+  }
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  body: JSON.stringify(body),
+})
+
+export const listCampaigns = () => request<Campaign[]>('/api/campaigns')
+export const getCampaign = (id: number) => request<Campaign>(`/api/campaigns/${id}`)
+export const createCampaign = (body: CampaignCreate) =>
+  request<Campaign>('/api/campaigns', json('POST', body))
+export const updateCampaign = (id: number, body: CampaignUpdate) =>
+  request<Campaign>(`/api/campaigns/${id}`, json('PATCH', body))
+export const openCampaign = (id: number) =>
+  request<void>(`/api/campaigns/${id}/open`, { method: 'POST' })
+export const deleteCampaign = (id: number) =>
+  request<void>(`/api/campaigns/${id}`, { method: 'DELETE' })
 
 const EVENT_TYPES = new Set(['token', 'done', 'error'])
 

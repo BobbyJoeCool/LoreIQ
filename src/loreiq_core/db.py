@@ -9,10 +9,13 @@ import logging
 import re
 import sqlite3
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
+
+from fastapi import Request
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +60,12 @@ def load_migrations(folder=None) -> list[Migration]:
 def connect(path: Path) -> sqlite3.Connection:
     """A connection with LoreIQ's settings. Writes happen in a transaction that
     commit() makes permanent; close the connection when done."""
-    connection = sqlite3.connect(path, timeout=BUSY_TIMEOUT_SECONDS, autocommit=True)
+    # check_same_thread=False: FastAPI may run a request's dependency and its route
+    # on different worker threads. One request still uses its connection one step
+    # at a time, which is what SQLite needs.
+    connection = sqlite3.connect(
+        path, timeout=BUSY_TIMEOUT_SECONDS, autocommit=True, check_same_thread=False
+    )
     connection.row_factory = sqlite3.Row
     # SQLite ignores foreign keys unless asked, on every connection. It must be
     # set outside a transaction, so before switching autocommit off.
@@ -152,3 +160,18 @@ def backup(connection: sqlite3.Connection, folder: Path, version: int) -> Path:
 
 def database_path(data_dir: Path) -> Path:
     return data_dir / DB_FILENAME
+
+
+def get_db(request: Request) -> Iterator[sqlite3.Connection]:
+    """FastAPI dependency: a connection for one request. Routes call commit() to keep
+    their writes; anything not committed is rolled back when the request ends."""
+    connection = connect(request.app.state.db_path)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def utc_now() -> str:
+    """The current time as stored in the database: UTC, ISO 8601, milliseconds."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")

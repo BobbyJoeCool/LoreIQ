@@ -1,13 +1,13 @@
 // The chat screen against the fake Ollama. Its replies are "Here are three
 // ideas about: <message>", then three numbered options with bold titles.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures.ts'
 
 const box = (page: Page) => page.getByRole('textbox', { name: 'Message the Co-DM' })
 const replies = (page: Page) => page.getByRole('article', { name: 'Co-DM' })
 
 test.describe('chat', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/')
+  test.beforeEach(async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
   })
 
   test('send a message and watch the reply stream in', async ({ page }) => {

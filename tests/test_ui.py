@@ -64,7 +64,7 @@ class TestBuiltUI:
         assert client.get("/api/health").json()["status"] == "ok"
 
     @pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
-    @pytest.mark.parametrize("path", ["/api", "/api/nope", "/api/campaigns/3"])
+    @pytest.mark.parametrize("path", ["/api", "/api/nope", "/api/no-such-thing/3"])
     def test_unknown_api_paths_are_404_json(self, client, method, path):
         response = client.request(method, path)
 
