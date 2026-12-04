@@ -55,3 +55,13 @@ def test_status_when_ollama_answers_with_an_error(make_client):
 
     assert body["ollama"]["reachable"] is True
     assert body["ollama"]["model_installed"] is False
+
+
+def test_status_when_something_else_answers_at_the_ollama_url(make_client):
+    """An HTML page from a proxy must not turn the always-200 report into a 500."""
+    html = httpx2.MockTransport(lambda request: httpx2.Response(200, text="<html>login</html>"))
+    response = make_client(transport=html).get("/api/status")
+
+    assert response.status_code == 200
+    assert response.json()["ollama"]["reachable"] is True
+    assert response.json()["ollama"]["model_installed"] is False

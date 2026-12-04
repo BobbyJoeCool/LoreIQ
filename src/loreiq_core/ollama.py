@@ -49,7 +49,7 @@ class OllamaClient:
             raise ModelError(f"Ollama request failed: {error}") from error
         if response.status_code != 200:
             raise ModelError(_error_message(response.text, response.status_code))
-        return [model["name"] for model in response.json().get("models", [])]
+        return _model_names(response.text)
 
     async def chat_stream(self, model: str, messages: Sequence[Message]) -> AsyncIterator[str]:
         body = {
@@ -103,6 +103,19 @@ class OllamaClient:
                 outcome,
                 time.monotonic() - started,
             )
+
+
+def _model_names(text: str) -> list[str]:
+    """Names from Ollama's /api/tags body. Anything else answering at the URL
+    (an HTML page from a proxy, say) becomes a ModelError, never a crash."""
+    try:
+        models = json.loads(text)["models"]
+        names = [model["name"] for model in models]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise ModelError("Ollama sent a model list LoreIQ couldn't read.") from error
+    if not all(isinstance(name, str) for name in names):
+        raise ModelError("Ollama sent a model list LoreIQ couldn't read.")
+    return names
 
 
 def _parse(line: str) -> dict:

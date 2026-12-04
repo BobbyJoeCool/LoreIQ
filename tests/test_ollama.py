@@ -234,3 +234,21 @@ async def test_other_transport_failure_on_list_is_an_error():
         await mock_client(handler).list_models()
 
     assert not isinstance(caught.value, ModelUnavailable)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<html>Proxy login</html>",
+        b"[1, 2]",
+        b'{"models": "nope"}',
+        b'{"models": [{"size": 1}]}',
+        b'{"models": ["gemma3:12b"]}',
+        b'{"models": [{"name": 5}]}',
+    ],
+)
+async def test_unreadable_model_list_is_a_model_error(body):
+    client = mock_client(lambda request: httpx2.Response(200, content=body))
+
+    with pytest.raises(ModelError, match="couldn't read"):
+        await client.list_models()
