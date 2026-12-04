@@ -45,7 +45,7 @@ test.describe('campaigns', () => {
     await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
   })
 
-  test('switching campaigns mid-reply cancels the reply', async ({ page, request, uniqueName }) => {
+  test('switching campaigns mid-reply stops the reply and keeps what arrived', async ({ page, request, uniqueName }) => {
     const alpha = await createCampaign(request, uniqueName('Alpha'))
     const beta = await createCampaign(request, uniqueName('Beta'))
     await page.goto(`/campaigns/${alpha.id}/chat`)
@@ -54,12 +54,21 @@ test.describe('campaigns', () => {
     await box.press('Enter')
     await expect(page.getByRole('article', { name: 'Co-DM' })).toContainText('Here are')
 
-    const cancelled = page.waitForEvent('requestfailed', (failed) => failed.url().endsWith('/api/chat'))
+    const cancelled = page.waitForEvent('requestfailed', (failed) =>
+      failed.url().endsWith(`/api/campaigns/${alpha.id}/chat`),
+    )
     await switcher(page, alpha.name).click()
     await page.getByRole('link', { name: beta.name }).click()
 
     await cancelled
     await expect(switcher(page, beta.name)).toBeVisible()
+
+    // Back in Alpha, what arrived is still there, marked as stopped.
+    await switcher(page, beta.name).click()
+    await page.getByRole('link', { name: alpha.name }).click()
+    const reply = page.getByRole('article', { name: 'Co-DM' })
+    await expect(reply).toContainText('Here are')
+    await expect(reply).toContainText('Stopped')
   })
 
   test('rename a campaign', async ({ page, campaign, uniqueName }) => {

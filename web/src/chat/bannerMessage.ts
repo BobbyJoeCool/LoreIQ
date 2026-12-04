@@ -20,6 +20,9 @@ export function bannerMessage(
       text: "Can't reach the LoreIQ server. Make sure it's running, then press Retry.",
     }
   }
+  if (problem?.code === 'campaign_not_found') {
+    return { kind: 'campaign-missing', text: "This campaign doesn't exist any more." }
+  }
   if (problem?.partway) {
     return {
       kind: 'stopped-early',

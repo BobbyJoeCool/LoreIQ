@@ -1,0 +1,71 @@
+// A conversation's state and how actions change it. Shared by useChat and the
+// store that keeps every campaign's conversation.
+import type { ChatErrorCode } from '../api/client'
+
+export type TurnState = 'streaming' | 'done' | 'stopped' | 'failed'
+
+export type Turn = {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+  state: TurnState
+}
+
+export type ChatProblem = { code: ChatErrorCode; message: string; partway: boolean }
+
+export type State = {
+  turns: Turn[]
+  draft: string
+  streaming: boolean
+  problem: ChatProblem | null
+}
+
+export type Action =
+  | { type: 'draft'; text: string }
+  | { type: 'start'; text: string; userId: number; replyId: number }
+  | { type: 'token'; id: number; text: string }
+  | { type: 'finish'; id: number; state: TurnState }
+  | { type: 'remove'; ids: number[] }
+  | { type: 'problem'; problem: ChatProblem | null }
+  | { type: 'idle' }
+
+export const initialState: State = { turns: [], draft: '', streaming: false, problem: null }
+
+export function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case 'draft':
+      return { ...state, draft: action.text }
+    case 'start':
+      return {
+        ...state,
+        draft: '',
+        streaming: true,
+        problem: null,
+        turns: [
+          ...state.turns,
+          { id: action.userId, role: 'user', content: action.text, state: 'done' },
+          { id: action.replyId, role: 'assistant', content: '', state: 'streaming' },
+        ],
+      }
+    case 'token':
+      return {
+        ...state,
+        turns: state.turns.map((turn) =>
+          turn.id === action.id ? { ...turn, content: turn.content + action.text } : turn,
+        ),
+      }
+    case 'finish':
+      return {
+        ...state,
+        turns: state.turns.map((turn) =>
+          turn.id === action.id ? { ...turn, state: action.state } : turn,
+        ),
+      }
+    case 'remove':
+      return { ...state, turns: state.turns.filter((turn) => !action.ids.includes(turn.id)) }
+    case 'problem':
+      return { ...state, problem: action.problem }
+    case 'idle':
+      return { ...state, streaming: false }
+  }
+}

@@ -21,6 +21,12 @@ function problem(code: ChatProblem['code'], message: string, partway = false): C
 }
 
 describe('bannerMessage', () => {
+  it('says when the campaign was deleted', () => {
+    expect(
+      bannerMessage(healthy, true, problem('campaign_not_found', "This campaign doesn't exist any more.")),
+    ).toEqual({ kind: 'campaign-missing', text: "This campaign doesn't exist any more." })
+  })
+
   it('shows nothing when everything is fine', () => {
     expect(bannerMessage(healthy, true, null)).toBeNull()
   })
