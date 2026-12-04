@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 from loreiq_core import openapi
 
@@ -38,3 +39,18 @@ def test_main_writes_the_schema_file(tmp_path, capsys):
 
     assert path.read_text() == openapi.schema_json()
     assert str(path) in capsys.readouterr().out
+
+
+def test_generating_the_schema_never_touches_a_database(monkeypatch, tmp_path):
+    """The schema is generated during development; it must not create, migrate or
+    depend on the developer's real database."""
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("LOREIQ_DATA_DIR", str(data_dir))
+    data_dir.mkdir()
+    newer = sqlite3.connect(data_dir / "loreiq.db")
+    newer.execute("PRAGMA user_version = 99")  # a database this checkout couldn't open
+    newer.close()
+
+    openapi.schema_json()
+
+    assert sorted(path.name for path in data_dir.iterdir()) == ["loreiq.db"]

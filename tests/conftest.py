@@ -1,4 +1,5 @@
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import ExitStack
 
 import httpx2
 import pytest
@@ -31,16 +32,18 @@ def fake_ollama_transport() -> httpx2.ASGITransport:
 
 
 @pytest.fixture
-def make_client(settings) -> Callable[..., TestClient]:
-    """Build a TestClient for an app whose Ollama client uses the given transport
-    (the fake Ollama by default) and settings overrides."""
+def make_client(settings) -> Iterator[Callable[..., TestClient]]:
+    """Build a started TestClient (its startup has run, so the database is migrated)
+    for an app whose Ollama client uses the given transport (the fake Ollama by
+    default) and settings overrides. Each app is shut down after the test."""
+    with ExitStack() as stack:
 
-    def make(transport: httpx2.AsyncBaseTransport | None = None, **overrides) -> TestClient:
-        app_settings = settings.model_copy(update=overrides)
-        ollama = OllamaClient(FAKE_OLLAMA_URL, transport=transport or fake_ollama_transport())
-        return TestClient(create_app(app_settings, chat_model=ollama))
+        def make(transport: httpx2.AsyncBaseTransport | None = None, **overrides) -> TestClient:
+            app_settings = settings.model_copy(update=overrides)
+            ollama = OllamaClient(FAKE_OLLAMA_URL, transport=transport or fake_ollama_transport())
+            return stack.enter_context(TestClient(create_app(app_settings, chat_model=ollama)))
 
-    return make
+        yield make
 
 
 @pytest.fixture

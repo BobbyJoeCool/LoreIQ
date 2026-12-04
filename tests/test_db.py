@@ -1,0 +1,389 @@
+import sqlite3
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import pytest
+
+from loreiq_core import db
+from loreiq_core.db import DatabaseError, Migration
+
+NOW = "2026-12-04T12:00:00Z"
+TABLES = {"campaigns", "lore_entries", "lore_aliases", "tags", "lore_entry_tags"}
+
+
+@contextmanager
+def raw(path) -> Iterator[sqlite3.Connection]:
+    """A plain connection that commits and closes (sqlite3's own `with` only commits)."""
+    connection = sqlite3.connect(path)
+    try:
+        yield connection
+        connection.commit()
+    finally:
+        connection.close()
+
+
+@pytest.fixture
+def path(tmp_path):
+    return tmp_path / "data" / db.DB_FILENAME
+
+
+def tables(path) -> set[str]:
+    with raw(path) as connection:
+        rows = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return {name for (name,) in rows}
+
+
+def version_of(path) -> int:
+    with raw(path) as connection:
+        return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def backups(path) -> list:
+    folder = path.parent / db.BACKUP_FOLDER
+    return sorted(folder.iterdir()) if folder.exists() else []
+
+
+def numbered(*sqls: str) -> list[Migration]:
+    return [Migration(n, f"{n:04d}_test.sql", sql) for n, sql in enumerate(sqls, start=1)]
+
+
+# --- Migrating -------------------------------------------------------------------------
+
+
+def test_a_fresh_database_gets_every_migration(path):
+    latest = db.load_migrations()[-1].version
+
+    assert db.migrate(path) == latest
+    assert version_of(path) == latest
+    assert tables(path) >= TABLES
+
+
+def test_migrating_again_changes_nothing(path):
+    db.migrate(path)
+    before = path.read_bytes()
+
+    assert db.migrate(path) == db.load_migrations()[-1].version
+    assert backups(path) == []
+    assert path.read_bytes() == before
+
+
+def test_migrations_apply_in_order_from_the_current_version(path):
+    db.migrate(path, numbered("CREATE TABLE a (x)"))
+
+    version = db.migrate(path, numbered("CREATE TABLE a (x)", "ALTER TABLE a ADD COLUMN y"))
+
+    assert version == 2
+    with raw(path) as connection:
+        columns = [row[1] for row in connection.execute("PRAGMA table_info(a)")]
+    assert columns == ["x", "y"]
+
+
+def test_a_failing_migration_rolls_back_and_keeps_the_version(path):
+    db.migrate(path, numbered("CREATE TABLE a (x)"))
+    broken = numbered("CREATE TABLE a (x)", "CREATE TABLE b (x); THIS IS NOT SQL;")
+
+    with pytest.raises(DatabaseError, match="0002_test.sql failed"):
+        db.migrate(path, broken)
+
+    assert version_of(path) == 1
+    assert "b" not in tables(path)
+
+
+def test_an_existing_database_is_backed_up_before_migrating(path):
+    db.migrate(path, numbered("CREATE TABLE a (x)"))
+    with raw(path) as connection:
+        connection.execute("INSERT INTO a VALUES ('kept')")
+
+    db.migrate(path, numbered("CREATE TABLE a (x)", "DROP TABLE a"))
+
+    (copy,) = backups(path)
+    assert copy.name.startswith("loreiq-v1-")
+    with raw(copy) as connection:
+        assert connection.execute("SELECT x FROM a").fetchall() == [("kept",)]
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+
+
+def test_a_brand_new_database_is_not_backed_up(path):
+    db.migrate(path)
+
+    assert backups(path) == []
+
+
+def test_a_database_from_a_newer_version_is_refused(path):
+    db.migrate(path, numbered("CREATE TABLE a (x)"))
+    with raw(path) as connection:
+        connection.execute("PRAGMA user_version = 99")
+
+    with pytest.raises(DatabaseError, match="newer version of LoreIQ"):
+        db.migrate(path, numbered("CREATE TABLE a (x)"))
+
+    assert version_of(path) == 99
+
+
+def test_two_processes_starting_at_once_both_succeed(path):
+    """The E2E stack starts two API instances on one data folder at the same time."""
+    results, errors = [], []
+
+    def run():
+        try:
+            results.append(db.migrate(path))
+        except Exception as error:  # noqa: BLE001 - collected for the assertion
+            errors.append(error)
+
+    threads = [threading.Thread(target=run) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert set(results) == {db.load_migrations()[-1].version}
+
+
+def test_a_migration_another_process_already_applied_is_skipped(path):
+    db.migrate(path)
+    connection = sqlite3.connect(path, autocommit=True)
+    try:
+        db.apply(connection, db.load_migrations()[0])  # would fail if it ran again
+    finally:
+        connection.close()
+
+    assert version_of(path) == db.load_migrations()[-1].version
+
+
+@pytest.fixture
+def locked_file(tmp_path):
+    """A database (not yet WAL) that another connection holds an exclusive lock on."""
+    target = tmp_path / "locked.db"
+    holder = sqlite3.connect(target, autocommit=True, check_same_thread=False)
+    holder.execute("CREATE TABLE t (x)")
+    holder.execute("BEGIN EXCLUSIVE")
+    yield target, holder
+    if holder.in_transaction:
+        holder.execute("ROLLBACK")
+    holder.close()
+
+
+def test_switching_to_wal_waits_for_another_process_to_finish(locked_file):
+    target, holder = locked_file
+    threading.Timer(0.3, lambda: holder.execute("COMMIT")).start()
+    connection = sqlite3.connect(target, autocommit=True, timeout=0.1)
+    try:
+        db.enable_wal(connection)
+
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    finally:
+        connection.close()
+
+
+def test_switching_to_wal_gives_up_after_the_busy_timeout(locked_file, monkeypatch):
+    target, _ = locked_file
+    monkeypatch.setattr(db, "BUSY_TIMEOUT_SECONDS", 0.2)
+    connection = sqlite3.connect(target, autocommit=True, timeout=0.05)
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            db.enable_wal(connection)
+    finally:
+        connection.close()
+
+
+def test_the_database_uses_wal(path):
+    db.migrate(path)
+
+    with raw(path) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+# --- Loading migration files -----------------------------------------------------------
+
+
+def test_migration_files_load_in_version_order(tmp_path):
+    (tmp_path / "0002_second.sql").write_text("SELECT 2")
+    (tmp_path / "0001_first.sql").write_text("SELECT 1")
+    (tmp_path / "README.md").write_text("not a migration")
+
+    loaded = db.load_migrations(tmp_path)
+
+    assert [(m.version, m.name, m.sql) for m in loaded] == [
+        (1, "0001_first.sql", "SELECT 1"),
+        (2, "0002_second.sql", "SELECT 2"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("names", "message"),
+    [
+        (["0001_first.sql", "0003_third.sql"], "without gaps"),
+        (["0002_second.sql"], "without gaps"),
+        (["1_first.sql"], "not understood"),
+        (["0001 First.sql"], "not understood"),
+    ],
+)
+def test_badly_numbered_or_named_migrations_fail_loudly(tmp_path, names, message):
+    for name in names:
+        (tmp_path / name).write_text("SELECT 1")
+
+    with pytest.raises(DatabaseError, match=message):
+        db.load_migrations(tmp_path)
+
+
+def test_the_shipped_migrations_are_numbered_from_one():
+    migrations = db.load_migrations()
+
+    assert [m.version for m in migrations] == list(range(1, len(migrations) + 1))
+    assert migrations[0].name == "0001_campaigns_and_lore.sql"
+
+
+# --- Connections and the schema --------------------------------------------------------
+
+
+@pytest.fixture
+def connection(path):
+    db.migrate(path)
+    connection = db.connect(path)
+    yield connection
+    connection.close()
+
+
+def add_campaign(connection, name="Zaonus") -> int:
+    cursor = connection.execute(
+        "INSERT INTO campaigns (name, created_at, updated_at) VALUES (?, ?, ?)", (name, NOW, NOW)
+    )
+    return cursor.lastrowid
+
+
+def add_entry(connection, campaign_id, **values) -> int:
+    row = {"type": "npc", "name": "Borin", "created_at": NOW, "updated_at": NOW} | values
+    columns = ", ".join(["campaign_id", *row])
+    marks = ", ".join("?" * (len(row) + 1))
+    cursor = connection.execute(
+        f"INSERT INTO lore_entries ({columns}) VALUES ({marks})", (campaign_id, *row.values())
+    )
+    return cursor.lastrowid
+
+
+def count(connection, table) -> int:
+    return connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def test_connections_enforce_foreign_keys(connection):
+    assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+    with pytest.raises(sqlite3.IntegrityError):
+        add_entry(connection, campaign_id=999)
+
+
+def test_connections_return_rows_by_column_name(connection):
+    campaign_id = add_campaign(connection)
+
+    row = connection.execute("SELECT * FROM campaigns WHERE id = ?", (campaign_id,)).fetchone()
+
+    assert row["name"] == "Zaonus"
+    assert row["description"] == ""
+    assert row["last_opened_at"] is None
+
+
+def test_writes_are_kept_only_when_committed(connection, path):
+    add_campaign(connection)
+    connection.rollback()
+    add_campaign(connection, "Kept")
+    connection.commit()
+
+    with raw(path) as other:
+        assert other.execute("SELECT name FROM campaigns").fetchall() == [("Kept",)]
+
+
+def test_deleting_a_campaign_deletes_its_lore_aliases_and_tags(connection):
+    campaign_id = add_campaign(connection)
+    other_id = add_campaign(connection, "Other world")
+    entry_id = add_entry(connection, campaign_id)
+    add_entry(connection, other_id)
+    connection.execute("INSERT INTO lore_aliases VALUES (?, 'the Smith')", (entry_id,))
+    tag_id = connection.execute(
+        "INSERT INTO tags (campaign_id, name) VALUES (?, 'blacksmith')", (campaign_id,)
+    ).lastrowid
+    connection.execute("INSERT INTO lore_entry_tags VALUES (?, ?)", (entry_id, tag_id))
+
+    connection.execute("DELETE FROM campaigns WHERE id = ?", (campaign_id,))
+
+    assert count(connection, "lore_entries") == 1  # the other campaign's entry stays
+    assert count(connection, "lore_aliases") == 0
+    assert count(connection, "tags") == 0
+    assert count(connection, "lore_entry_tags") == 0
+
+
+def test_campaign_names_are_unique_ignoring_case(connection):
+    add_campaign(connection, "Zaonus")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        add_campaign(connection, "ZAONUS")
+
+
+def test_lore_names_may_repeat(connection):
+    campaign_id = add_campaign(connection)
+    add_entry(connection, campaign_id, name="Tom")
+    add_entry(connection, campaign_id, name="Tom")
+
+    assert count(connection, "lore_entries") == 2
+
+
+@pytest.mark.parametrize(
+    "type_",
+    ["npc", "pc", "location", "faction", "item", "deity", "quest", "recap", "lore", "other"],
+)
+def test_every_lore_type_is_accepted(connection, type_):
+    add_entry(connection, add_campaign(connection), type=type_)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"type": "dragon"},
+        {"source": "vault"},  # allowed from Phase 3 on, by a migration
+        {"dm_only": 2},
+        {"fields": "not json"},
+        {"fields": '{"Race": "Dwarf"}'},  # fields are an ordered list, not an object
+    ],
+)
+def test_the_database_rejects_values_the_api_should_never_send(connection, values):
+    campaign_id = add_campaign(connection)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        add_entry(connection, campaign_id, **values)
+
+
+def test_fields_keep_their_order(connection):
+    fields = '[{"key": "Race", "value": "Dwarf"}, {"key": "Age", "value": "140"}]'
+    entry_id = add_entry(connection, add_campaign(connection), fields=fields)
+
+    stored = connection.execute("SELECT fields FROM lore_entries WHERE id = ?", (entry_id,))
+
+    assert stored.fetchone()[0] == fields
+
+
+def test_an_alias_appears_once_per_entry_ignoring_case(connection):
+    entry_id = add_entry(connection, add_campaign(connection))
+    connection.execute("INSERT INTO lore_aliases VALUES (?, 'the Smith')", (entry_id,))
+
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute("INSERT INTO lore_aliases VALUES (?, 'THE SMITH')", (entry_id,))
+
+
+def test_tag_names_are_unique_per_campaign_ignoring_case(connection):
+    first, second = add_campaign(connection), add_campaign(connection, "Other world")
+    insert = "INSERT INTO tags (campaign_id, name) VALUES (?, ?)"
+    connection.execute(insert, (first, "Tavern"))
+    connection.execute(insert, (second, "tavern"))  # another campaign: fine
+
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(insert, (first, "TAVERN"))
+
+
+def test_lookups_use_their_indexes(connection):
+    plan = connection.execute(
+        "EXPLAIN QUERY PLAN SELECT entry_id FROM lore_aliases WHERE alias = ? COLLATE NOCASE",
+        ("the smith",),
+    ).fetchall()
+
+    assert "lore_aliases_by_alias" in " ".join(row["detail"] for row in plan)

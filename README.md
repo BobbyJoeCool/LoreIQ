@@ -31,8 +31,12 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 - **UI:** React, Vite, TypeScript (installable PWA)
 - **Core:** Python, FastAPI
 - **Models:** Ollama (local LLMs and embeddings)
-- **Storage:** SQLite with sqlite-vec for vector search
+- **Storage:** SQLite with sqlite-vec for vector search (see the [database design](docs/ERD.md))
 - **Tests:** pytest, Vitest, Playwright
+
+## Design docs
+
+- [Database design](docs/ERD.md): the entity-relationship diagram, every table and relationship, and why the schema is shaped the way it is.
 
 ## Requirements
 

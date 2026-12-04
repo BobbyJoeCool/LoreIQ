@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     port: int = Field(default=8000, ge=1, le=65535)
     ollama_url: str = "http://localhost:11434"
     chat_model: str = "gemma3:12b"
-    # The one folder for everything LoreIQ saves. Nothing is written here until Phase 2.
+    # The one folder for everything LoreIQ saves: the database (loreiq.db) and its backups.
     data_dir: Path = Field(default_factory=default_data_dir)
     # The built web UI that the API serves at / (npm --prefix web run build).
     ui_dir: Path = Field(default_factory=default_ui_dir)

@@ -76,3 +76,56 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+  # The whole stack (API + built UI + fake Ollama) in a real browser. Needs no GPU:
+  # the fake Ollama answers instantly.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: |
+          uv sync --locked
+          npm ci --prefix web
+
+      # Browsers are large: cache them, keyed on the exact Playwright version.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(npm --prefix web exec -- playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: npm --prefix web exec -- playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: npm --prefix web exec -- playwright install-deps chromium
+
+      - name: E2E tests
+        run: npm --prefix web run test:e2e
+
+      # Traces of failed tests, to open with `npx playwright show-trace`.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          retention-days: 7
