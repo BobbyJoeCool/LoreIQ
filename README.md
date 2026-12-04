@@ -38,7 +38,7 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
 - An Apple Silicon Mac with 16 GB of memory or more (24 GB recommended), or a PC with a recent NVIDIA GPU
 - [Ollama](https://ollama.com)
-- Python 3.12+ and Node.js 20+
+- Python 3.12+ and Node.js 22+
 - About 10 GB of free disk space for models
 
 ## Getting started
