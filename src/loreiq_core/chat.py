@@ -1,0 +1,173 @@
+"""POST /api/chat: the Co-DM persona plus the conversation, streamed back as events.
+
+The reply streams as JSON Lines, one event per line:
+
+    {"type": "token", "text": "Here"}
+    {"type": "token", "text": " are three"}
+    {"type": "done"}
+
+or, if Ollama fails partway through, an error event that ends the stream.
+
+Once a streamed response starts, its 200 status is already sent. So the
+open_reply dependency waits for Ollama's first piece *before* the response
+starts: the common failures (Ollama not running, model not pulled) become a
+normal 503 instead of an error buried in a 200 stream.
+"""
+
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
+from functools import cache
+from importlib.resources import files
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from loreiq_core.models import (
+    ChatModel,
+    Message,
+    ModelError,
+    ModelNotFound,
+    ModelUnavailable,
+    get_chat_model,
+)
+
+router = APIRouter(tags=["chat"])
+
+MAX_USER_MESSAGE = 4000
+# Only the most recent turns go to the model: small models have limited context,
+# and Phase 3 needs room in it for lore. Old turns matter least.
+MAX_HISTORY = 20
+
+
+@cache
+def persona() -> str:
+    """The CoDM pack's persona, shipped inside the package."""
+    return files("loreiq_core.packs.codm").joinpath("persona.md").read_text(encoding="utf-8")
+
+
+# --- Request ----------------------------------------------------------------------
+
+
+class ChatMessage(BaseModel):
+    # No "system": the persona belongs to the core, and the client can't send or replace it.
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1)
+
+    @field_validator("messages")
+    @classmethod
+    def check_user_messages(cls, messages: list[ChatMessage]) -> list[ChatMessage]:
+        for message in messages:
+            if message.role != "user":
+                continue
+            if not message.content.strip():
+                raise ValueError("User messages can't be empty.")
+            if len(message.content) > MAX_USER_MESSAGE:
+                raise ValueError(f"User messages can be at most {MAX_USER_MESSAGE} characters.")
+        return messages
+
+    @model_validator(mode="after")
+    def check_last_is_user(self) -> "ChatRequest":
+        if self.messages[-1].role != "user":
+            raise ValueError("The last message has to be from the user.")
+        return self
+
+
+# --- Events and errors ----------------------------------------------------------------
+
+ErrorCode = Literal["ollama_unavailable", "model_not_found", "ollama_error"]
+
+
+class TokenEvent(BaseModel):
+    type: Literal["token"] = "token"
+    text: str
+
+
+class DoneEvent(BaseModel):
+    type: Literal["done"] = "done"
+
+
+class ErrorEvent(BaseModel):
+    type: Literal["error"] = "error"
+    code: ErrorCode
+    message: str
+
+
+ChatEvent = Annotated[TokenEvent | DoneEvent | ErrorEvent, Field(discriminator="type")]
+
+
+class ErrorDetail(BaseModel):
+    code: ErrorCode
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    detail: ErrorDetail
+
+
+def error_code(error: ModelError) -> ErrorCode:
+    if isinstance(error, ModelUnavailable):
+        return "ollama_unavailable"
+    if isinstance(error, ModelNotFound):
+        return "model_not_found"
+    return "ollama_error"
+
+
+# --- Endpoint ---------------------------------------------------------------------------
+
+
+def build_messages(history: Sequence[ChatMessage]) -> list[Message]:
+    """The persona as the system message, then the most recent turns."""
+    recent = history[-MAX_HISTORY:]
+    return [Message("system", persona())] + [Message(m.role, m.content) for m in recent]
+
+
+@dataclass
+class OpenReply:
+    first: str | None
+    rest: AsyncIterator[str]
+
+
+async def open_reply(
+    body: ChatRequest,
+    request: Request,
+    chat_model: Annotated[ChatModel, Depends(get_chat_model)],
+) -> OpenReply:
+    """Start the reply and wait for its first piece, before any response is sent."""
+    stream = chat_model.chat_stream(
+        request.app.state.settings.chat_model, build_messages(body.messages)
+    )
+    try:
+        first = await anext(stream)
+    except StopAsyncIteration:
+        first = None
+    except ModelError as error:
+        await stream.aclose()
+        detail = ErrorDetail(code=error_code(error), message=str(error))
+        raise HTTPException(status_code=503, detail=detail.model_dump()) from error
+    return OpenReply(first, stream)
+
+
+@router.post(
+    "/chat",
+    responses={
+        503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"}
+    },
+)
+async def chat(reply: Annotated[OpenReply, Depends(open_reply)]) -> AsyncIterator[ChatEvent]:
+    """Stream the Co-DM's reply. If the client disconnects (the user pressed Stop),
+    the stream is closed, which closes the request to Ollama and stops generation."""
+    try:
+        if reply.first is not None:
+            yield TokenEvent(text=reply.first)
+        async for piece in reply.rest:
+            yield TokenEvent(text=piece)
+        yield DoneEvent()
+    except ModelError as error:
+        yield ErrorEvent(code=error_code(error), message=str(error))
+    finally:
+        await reply.rest.aclose()

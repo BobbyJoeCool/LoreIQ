@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import type { Status } from '../api/client'
+import { bannerMessage } from './bannerMessage'
+import type { ChatProblem } from './useChat'
+
+function status(reachable: boolean, installed: boolean): Status {
+  return {
+    ollama: {
+      reachable,
+      url: 'http://localhost:11434',
+      chat_model: 'gemma3:12b',
+      model_installed: installed,
+    },
+  }
+}
+
+const healthy = status(true, true)
+
+function problem(code: ChatProblem['code'], message: string, partway = false): ChatProblem {
+  return { code, message, partway }
+}
+
+describe('bannerMessage', () => {
+  it('shows nothing when everything is fine', () => {
+    expect(bannerMessage(healthy, true, null)).toBeNull()
+  })
+
+  it('shows nothing while the first status check is still running', () => {
+    expect(bannerMessage(null, true, null)).toBeNull()
+  })
+
+  it('Ollama not reachable', () => {
+    expect(bannerMessage(status(false, false), true, null)?.text).toBe(
+      "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then press Retry.",
+    )
+  })
+
+  it('model not installed, naming the real model', () => {
+    expect(bannerMessage(status(true, false), true, null)?.text).toBe(
+      'The model "gemma3:12b" isn\'t installed. Run `ollama pull gemma3:12b`, then press Retry.',
+    )
+  })
+
+  it('API not reachable, which outranks everything else', () => {
+    const text = "Can't reach the LoreIQ server. Make sure it's running, then press Retry."
+    expect(bannerMessage(null, false, null)?.text).toBe(text)
+    expect(bannerMessage(healthy, true, problem('api_unreachable', 'x'))?.text).toBe(text)
+  })
+
+  it('reply broke partway, without doubling the period', () => {
+    expect(bannerMessage(healthy, true, problem('ollama_error', 'Ollama stopped responding.', true))?.text).toBe(
+      'The reply stopped early: Ollama stopped responding. Try sending again.',
+    )
+  })
+
+  it('anything else', () => {
+    expect(bannerMessage(healthy, true, problem('ollama_error', 'out of memory'))?.text).toBe(
+      'Something went wrong talking to Ollama: out of memory. Try sending again.',
+    )
+  })
+
+  it('a failed send explains itself even before the status refresh comes back', () => {
+    expect(bannerMessage(healthy, true, problem('ollama_unavailable', 'x'))?.kind).toBe(
+      'ollama-unreachable',
+    )
+    expect(bannerMessage(healthy, true, problem('model_not_found', 'x'))?.kind).toBe(
+      'model-missing',
+    )
+  })
+})

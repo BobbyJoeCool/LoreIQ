@@ -1,0 +1,194 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChatError, type ChatEvent, type ChatMessage } from '../api/client'
+import { useChat } from './useChat'
+
+const streamChat = vi.hoisted(() => vi.fn())
+
+vi.mock('../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
+  streamChat,
+}))
+
+/** A fake stream: yields the events, then optionally throws. */
+function replyWith(events: ChatEvent[], error?: unknown) {
+  return async function* (_messages: ChatMessage[], signal?: AbortSignal) {
+    for (const event of events) {
+      signal?.throwIfAborted()
+      yield event
+    }
+    if (error) throw error
+  }
+}
+
+async function sendText(result: { current: ReturnType<typeof useChat> }, text: string) {
+  act(() => result.current.setDraft(text))
+  await act(() => result.current.send())
+}
+
+beforeEach(() => {
+  streamChat.mockReset()
+})
+
+describe('useChat', () => {
+  it('adds the message and streams the reply into the next turn', async () => {
+    streamChat.mockImplementation(
+      replyWith([{ type: 'token', text: 'Here ' }, { type: 'token', text: 'you go' }, { type: 'done' }]),
+    )
+    const { result } = renderHook(() => useChat())
+
+    await sendText(result, 'an innkeeper')
+
+    expect(result.current.turns.map(({ role, content, state }) => ({ role, content, state }))).toEqual([
+      { role: 'user', content: 'an innkeeper', state: 'done' },
+      { role: 'assistant', content: 'Here you go', state: 'done' },
+    ])
+    expect(result.current.draft).toBe('')
+    expect(result.current.streaming).toBe(false)
+    expect(result.current.problem).toBeNull()
+  })
+
+  it('sends the earlier turns as history', async () => {
+    streamChat.mockImplementation(replyWith([{ type: 'token', text: 'one' }, { type: 'done' }]))
+    const { result } = renderHook(() => useChat())
+
+    await sendText(result, 'first')
+    await sendText(result, 'second')
+
+    expect(streamChat.mock.calls[1][0]).toEqual([
+      { role: 'user', content: 'first' },
+      { role: 'assistant', content: 'one' },
+      { role: 'user', content: 'second' },
+    ])
+  })
+
+  it('ignores a blank draft', async () => {
+    const { result } = renderHook(() => useChat())
+
+    await sendText(result, '   ')
+
+    expect(streamChat).not.toHaveBeenCalled()
+    expect(result.current.turns).toEqual([])
+  })
+
+  it('a failure before any reply takes the message back into the draft', async () => {
+    streamChat.mockImplementation(replyWith([], new ChatError('ollama_unavailable', "Can't reach Ollama.")))
+    const onFailure = vi.fn()
+    const { result } = renderHook(() => useChat({ onFailure }))
+
+    await sendText(result, 'a rumor')
+
+    expect(result.current.turns).toEqual([])
+    expect(result.current.draft).toBe('a rumor')
+    expect(result.current.problem).toEqual({
+      code: 'ollama_unavailable',
+      message: "Can't reach Ollama.",
+      partway: false,
+    })
+    expect(onFailure).toHaveBeenCalledOnce()
+  })
+
+  it('an error event partway keeps the partial reply, marked as failed', async () => {
+    streamChat.mockImplementation(
+      replyWith([
+        { type: 'token', text: 'Half a' },
+        { type: 'error', code: 'ollama_error', message: 'boom' },
+      ]),
+    )
+    const { result } = renderHook(() => useChat())
+
+    await sendText(result, 'a twist')
+
+    expect(result.current.turns[1]).toMatchObject({ content: 'Half a', state: 'failed' })
+    expect(result.current.problem).toEqual({ code: 'ollama_error', message: 'boom', partway: true })
+  })
+
+  it('a lost connection partway keeps the partial reply', async () => {
+    streamChat.mockImplementation(
+      replyWith([{ type: 'token', text: 'Half' }], new ChatError('api_unreachable', 'Lost it', true)),
+    )
+    const { result } = renderHook(() => useChat())
+
+    await sendText(result, 'a name')
+
+    expect(result.current.turns[1]).toMatchObject({ content: 'Half', state: 'failed' })
+    expect(result.current.problem?.partway).toBe(true)
+  })
+
+  it('failed partial replies are left out of the next request', async () => {
+    streamChat
+      .mockImplementationOnce(
+        replyWith([{ type: 'token', text: 'Half' }, { type: 'error', code: 'ollama_error', message: 'x' }]),
+      )
+      .mockImplementationOnce(replyWith([{ type: 'done' }]))
+    const { result } = renderHook(() => useChat())
+
+    await sendText(result, 'first')
+    await sendText(result, 'again')
+
+    expect(streamChat.mock.calls[1][0]).toEqual([
+      { role: 'user', content: 'first' },
+      { role: 'user', content: 'again' },
+    ])
+  })
+
+  it('Stop keeps what arrived and marks it stopped', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    streamChat.mockImplementation(async function* (_messages: ChatMessage[], signal: AbortSignal) {
+      yield { type: 'token', text: 'Partial' } as ChatEvent
+      await gate
+      signal.throwIfAborted()
+      yield { type: 'done' } as ChatEvent
+    })
+    const { result } = renderHook(() => useChat())
+
+    act(() => result.current.setDraft('go'))
+    let sending!: Promise<void>
+    act(() => {
+      sending = result.current.send()
+    })
+    await waitFor(() => expect(result.current.turns[1]?.content).toBe('Partial'))
+    expect(result.current.streaming).toBe(true)
+
+    act(() => result.current.stop())
+    release()
+    await act(() => sending)
+
+    expect(result.current.turns[1]).toMatchObject({ content: 'Partial', state: 'stopped' })
+    expect(result.current.streaming).toBe(false)
+    expect(result.current.problem).toBeNull()
+  })
+
+  it('Stop before anything arrived removes the empty reply but keeps the message', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    streamChat.mockImplementation(async function* (_messages: ChatMessage[], signal: AbortSignal) {
+      await gate
+      signal.throwIfAborted()
+      yield { type: 'done' } as ChatEvent
+    })
+    const { result } = renderHook(() => useChat())
+
+    act(() => result.current.setDraft('go'))
+    let sending!: Promise<void>
+    act(() => {
+      sending = result.current.send()
+    })
+    act(() => result.current.stop())
+    release()
+    await act(() => sending)
+
+    expect(result.current.turns.map((turn) => turn.role)).toEqual(['user'])
+  })
+
+  it('clearProblem clears the problem', async () => {
+    streamChat.mockImplementation(replyWith([], new ChatError('ollama_error', 'x')))
+    const { result } = renderHook(() => useChat())
+
+    await sendText(result, 'hi')
+    act(() => result.current.clearProblem())
+
+    expect(result.current.problem).toBeNull()
+  })
+})
