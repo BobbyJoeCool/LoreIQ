@@ -13,6 +13,11 @@ def default_data_dir() -> Path:
     return Path(user_data_dir("LoreIQ", appauthor=False))
 
 
+def default_ui_dir() -> Path:
+    """The web app's build output in this repo: web/dist."""
+    return Path(__file__).resolve().parents[2] / "web" / "dist"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LOREIQ_", env_file=".env", extra="ignore")
 
@@ -23,4 +28,6 @@ class Settings(BaseSettings):
     chat_model: str = "gemma3:12b"
     # The one folder for everything LoreIQ saves. Nothing is written here until Phase 2.
     data_dir: Path = Field(default_factory=default_data_dir)
+    # The built web UI that the API serves at / (npm --prefix web run build).
+    ui_dir: Path = Field(default_factory=default_ui_dir)
     log_level: Literal["critical", "error", "warning", "info", "debug"] = "info"

@@ -3,10 +3,11 @@ import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * E2E runs the whole stack against a fake Ollama, never a real model:
+ * E2E runs the whole stack against a fake Ollama, never a real model. Each API
+ * instance serves the built UI itself, exactly as the `loreiq` command does:
  *
- *   fake Ollama :11435  <-  API :8001  <-  built UI (vite preview) :4173
- *   (nothing on :9)     <-  API :8002  <-  built UI (vite preview) :4174
+ *   fake Ollama :11435  <-  API + UI :8001
+ *   (nothing on :9)     <-  API + UI :8002
  *
  * The second stack has an Ollama that genuinely refuses connections, for the
  * "Ollama isn't running" tests (*.down.spec.ts). Ports differ from the dev
@@ -14,9 +15,11 @@ import { defineConfig, devices } from '@playwright/test'
  */
 const isCI = !!process.env.CI
 const dataDir = join(tmpdir(), 'loreiq-e2e')
+// Its own build folder, so E2E never overwrites the web/dist that `loreiq` serves.
+const uiDir = join(import.meta.dirname, '.e2e', 'dist')
 
-const api = (port: number, ollamaUrl: string) => ({
-  command: 'uv run python -m loreiq_core',
+const api = (port: number, ollamaUrl: string, command = 'uv run loreiq') => ({
+  command,
   url: `http://127.0.0.1:${port}/api/health`,
   reuseExistingServer: !isCI,
   env: {
@@ -24,19 +27,14 @@ const api = (port: number, ollamaUrl: string) => ({
     LOREIQ_OLLAMA_URL: ollamaUrl,
     LOREIQ_CHAT_MODEL: 'fake-model',
     LOREIQ_DATA_DIR: dataDir,
+    LOREIQ_UI_DIR: uiDir,
     LOREIQ_LOG_LEVEL: 'warning',
   },
 })
 
-// Each preview builds into its own folder so the two never race on one dist/.
-// --bypass-lock: Vite 8 otherwise allows only one preview server per project.
-// --host 127.0.0.1: on macOS "localhost" can resolve to IPv6 only.
-const preview = (port: number, apiPort: number, name: string) => ({
-  command: `npx vite build --logLevel warn --outDir .e2e/${name} && npx vite preview --outDir .e2e/${name} --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
-  url: `http://127.0.0.1:${port}`,
-  reuseExistingServer: !isCI,
-  env: { LOREIQ_API_URL: `http://127.0.0.1:${apiPort}` },
-})
+// The first API builds the UI before starting. The second serves the same folder;
+// the UI is looked up on every request, and tests only start once :8001 is up.
+const buildThenServe = `npx vite build --logLevel warn --outDir ${uiDir} --emptyOutDir && uv run loreiq`
 
 const desktop = devices['Desktop Chrome']
 const mobile = devices['Pixel 7']
@@ -50,10 +48,10 @@ export default defineConfig({
   reporter: isCI ? 'github' : 'list',
   use: { trace: 'retain-on-failure' },
   projects: [
-    { name: 'desktop', testIgnore: downTests, use: { ...desktop, baseURL: 'http://127.0.0.1:4173' } },
-    { name: 'mobile', testIgnore: downTests, use: { ...mobile, baseURL: 'http://127.0.0.1:4173' } },
-    { name: 'desktop-down', testMatch: downTests, use: { ...desktop, baseURL: 'http://127.0.0.1:4174' } },
-    { name: 'mobile-down', testMatch: downTests, use: { ...mobile, baseURL: 'http://127.0.0.1:4174' } },
+    { name: 'desktop', testIgnore: downTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8001' } },
+    { name: 'mobile', testIgnore: downTests, use: { ...mobile, baseURL: 'http://127.0.0.1:8001' } },
+    { name: 'desktop-down', testMatch: downTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8002' } },
+    { name: 'mobile-down', testMatch: downTests, use: { ...mobile, baseURL: 'http://127.0.0.1:8002' } },
   ],
   webServer: [
     {
@@ -61,9 +59,7 @@ export default defineConfig({
       url: 'http://127.0.0.1:11435/api/tags',
       reuseExistingServer: !isCI,
     },
-    api(8001, 'http://127.0.0.1:11435'),
+    api(8001, 'http://127.0.0.1:11435', buildThenServe),
     api(8002, 'http://127.0.0.1:9'),
-    preview(4173, 8001, 'main'),
-    preview(4174, 8002, 'down'),
   ],
 })

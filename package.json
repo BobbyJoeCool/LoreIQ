@@ -1,0 +1,19 @@
+{
+  "name": "loreiq",
+  "private": true,
+  "description": "Runs LoreIQ's API and web UI together. The packages live in src/ (Python) and web/ (React).",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "uv sync && npm install && npm --prefix web install",
+    "dev": "concurrently --kill-others --names api,web --prefix-colors blue,magenta \"uv run uvicorn --factory loreiq_core.app:create_app --reload --reload-dir src --port 8000\" \"npm --prefix web run dev\"",
+    "build": "npm --prefix web run build",
+    "start": "npm run build && uv run loreiq",
+    "test": "uv run pytest && npm --prefix web test",
+    "test:e2e": "npm --prefix web run test:e2e"
+  },
+  "devDependencies": {
+    "concurrently": "10.0.7"
+  }
+}

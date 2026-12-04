@@ -11,6 +11,7 @@ from loreiq_core.api import build_api_router
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
+from loreiq_core.ui import add_ui_routes
 
 
 def configure_logging(level: str) -> None:
@@ -39,4 +40,6 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
     app.state.settings = settings
     app.state.chat_model = chat_model
     app.include_router(build_api_router())
+    # Last, so the UI's catch-all route never shadows an API route.
+    add_ui_routes(app, settings.ui_dir)
     return app

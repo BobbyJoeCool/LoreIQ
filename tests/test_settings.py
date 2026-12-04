@@ -8,7 +8,7 @@ from loreiq_core.settings import Settings, default_data_dir
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for name in ["HOST", "PORT", "OLLAMA_URL", "CHAT_MODEL", "DATA_DIR", "LOG_LEVEL"]:
+    for name in ["HOST", "PORT", "OLLAMA_URL", "CHAT_MODEL", "DATA_DIR", "UI_DIR", "LOG_LEVEL"]:
         monkeypatch.delenv(f"LOREIQ_{name}", raising=False)
 
 
@@ -65,3 +65,15 @@ def test_invalid_log_level_is_rejected(monkeypatch):
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_ui_dir_defaults_to_the_repos_web_build(monkeypatch):
+    repo = Path(__file__).resolve().parents[1]
+
+    assert Settings(_env_file=None).ui_dir == repo / "web" / "dist"
+
+
+def test_ui_dir_can_be_overridden(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOREIQ_UI_DIR", str(tmp_path / "build"))
+
+    assert Settings(_env_file=None).ui_dir == tmp_path / "build"

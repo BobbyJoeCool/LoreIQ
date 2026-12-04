@@ -1,3 +1,5 @@
+from importlib.metadata import entry_points
+
 from loreiq_core import __main__ as entry
 
 
@@ -19,3 +21,9 @@ def test_main_starts_uvicorn_with_settings(monkeypatch):
     assert calls["host"] == "127.0.0.2"
     assert calls["port"] == 9123
     assert calls["log_level"] == "warning"
+
+
+def test_the_loreiq_command_runs_main():
+    (script,) = entry_points(group="console_scripts", name="loreiq")
+
+    assert script.load() is entry.main
