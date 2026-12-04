@@ -14,12 +14,14 @@ import hashlib
 import json
 import os
 import re
+import stat
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
+from typing import Literal
 
 import yaml
 
@@ -74,6 +76,22 @@ class VaultScan:
     # Folders that couldn't be listed ("" for the vault itself): their notes are
     # unknown, not gone.
     unreadable: list[str] = field(default_factory=list)
+
+
+FolderState = Literal["folder", "file", "missing", "not_allowed"]
+
+
+def folder_state(path: Path) -> FolderState:
+    """What's at `path`. Unlike Path.exists(), a folder LoreIQ may not look into
+    (macOS privacy settings guard iCloud Drive, Documents and Desktop per app) isn't
+    reported as missing."""
+    try:
+        mode = path.stat().st_mode
+    except PermissionError:
+        return "not_allowed"
+    except OSError:
+        return "missing"
+    return "folder" if stat.S_ISDIR(mode) else "file"
 
 
 def nfc(text: str) -> str:

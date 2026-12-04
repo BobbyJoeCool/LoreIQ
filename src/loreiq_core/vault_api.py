@@ -24,6 +24,7 @@ from loreiq_core.db import get_db
 from loreiq_core.errors import api_error
 from loreiq_core.lore import remove_unused_tags
 from loreiq_core.search_index import campaign_counts, get_indexer
+from loreiq_core.vault import folder_state
 from loreiq_core.vault_import import ImportJob, ImportJobs
 
 router = APIRouter(prefix="/campaigns/{campaign_id}/vault", tags=["vault"])
@@ -125,6 +126,7 @@ VaultErrorCode = Literal[
     "vault_local_only",
     "vault_path_not_absolute",
     "vault_folder_not_found",
+    "vault_not_allowed",
     "vault_not_a_folder",
     "vault_has_no_notes",
     "vault_not_set",
@@ -178,9 +180,20 @@ def vault_folder(raw: str) -> str:
             "Paste the vault folder's full path, starting with / (in Finder: right-click"
             " the folder, hold Option, Copy as Pathname).",
         )
-    if not path.exists():
+    state = folder_state(path)
+    if state == "folder" and not listable(path):
+        state = "not_allowed"
+    if state == "not_allowed":
+        raise api_error(
+            400,
+            "vault_not_allowed",
+            f"LoreIQ isn't allowed to read {raw}. On a Mac, open System Settings ›"
+            " Privacy & Security › Files and Folders (or Full Disk Access), allow the app"
+            " LoreIQ runs in, such as Terminal, then restart LoreIQ.",
+        )
+    if state == "missing":
         raise api_error(400, "vault_folder_not_found", f"There's no folder at {raw}.")
-    if not path.is_dir():
+    if state == "file":
         raise api_error(400, "vault_not_a_folder", f"{raw} is a file, not a folder.")
     if not holds_notes(path):
         raise api_error(
@@ -199,6 +212,14 @@ def same_folder_sql(db: sqlite3.Connection) -> None:
         lambda text: None if text is None else unicodedata.normalize("NFC", text),
         deterministic=True,
     )
+
+
+def listable(folder: Path) -> bool:
+    try:
+        with os.scandir(folder):
+            return True
+    except PermissionError:
+        return False
 
 
 def holds_notes(root: Path) -> bool:

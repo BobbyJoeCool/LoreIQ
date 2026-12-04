@@ -267,6 +267,19 @@ def test_a_vault_folder_that_disappeared_fails_without_deleting(client, cid, vel
     assert status["last_import"]["notes"] == len(vault_expected.NOTES)  # the last good one
 
 
+def test_a_vault_macos_hides_fails_as_not_allowed_without_deleting(client, cid, tmp_path, no_entry):
+    outer = tmp_path / "iCloud"
+    vault = shutil.copytree(vault_expected.VAULT, outer / "Vellmark")
+    set_vault(client, cid, vault)
+    no_entry(outer)
+
+    status = rescan(client, cid)
+
+    assert status["progress"]["state"] == "failed"
+    assert "isn't allowed" in status["progress"]["error"]
+    assert len(by_file(client, cid)) == len(vault_expected.NOTES)
+
+
 def test_a_rescan_while_importing_returns_the_running_import(client, cid, vellmark):
     client.put(vault_url(cid), json={"path": str(vellmark)})
     first = client.app.state.vault_jobs.get(cid)
@@ -421,6 +434,49 @@ def test_a_path_that_isnt_a_vault_is_refused(client, cid, vellmark, tmp_path, ma
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == code
     assert client.get(vault_url(cid)).json()["path"] is None
+
+
+@pytest.fixture
+def no_entry(tmp_path):
+    """Lock a folder the way macOS privacy settings or permissions do; unlock it after."""
+    if os.geteuid() == 0:
+        pytest.skip("root can read any folder")
+    locked = []
+
+    def lock(folder: Path) -> Path:
+        folder.chmod(0o000)
+        locked.append(folder)
+        return folder
+
+    yield lock
+    for folder in locked:
+        folder.chmod(0o755)
+
+
+def test_a_vault_inside_a_folder_loreiq_cant_open_is_refused_as_not_allowed(
+    client, cid, tmp_path, vellmark, no_entry
+):
+    """macOS can hide a whole folder (iCloud Drive, Documents) from an app it hasn't
+    allowed: then LoreIQ can't even see the vault is there."""
+    outer = tmp_path / "iCloud"
+    outer.mkdir()
+    vault = vellmark.rename(outer / "Vellmark")
+    no_entry(outer)
+
+    response = client.put(vault_url(cid), json={"path": str(vault)})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "vault_not_allowed"
+    assert "Privacy & Security" in response.json()["detail"]["message"]
+
+
+def test_a_vault_loreiq_cant_list_is_refused_as_not_allowed(client, cid, vellmark, no_entry):
+    no_entry(vellmark)
+
+    response = client.put(vault_url(cid), json={"path": str(vellmark)})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "vault_not_allowed"
 
 
 def test_a_blank_path_is_a_validation_error(client, cid):
