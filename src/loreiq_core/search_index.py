@@ -42,17 +42,26 @@ logger = logging.getLogger(__name__)
 VECTORS = "lore_vectors"
 BATCH = 16  # chunks per embedding request
 
-# What some models expect in front of a document they embed for search. Their
-# model cards: nomic-embed-text ("search_document: "), EmbeddingGemma ("title:
-# ... | text: "). A query gets its own prefix at search time (3.5).
+# What some models expect in front of a document they embed for search, and in
+# front of a search query. Their model cards: nomic-embed-text ("search_document:
+# ", "search_query: "), EmbeddingGemma ("title: ... | text: ", "task: search
+# result | query: ").
 DOCUMENT_PREFIXES = {
     "nomic-embed-text": "search_document: ",
     "embeddinggemma": "title: none | text: ",
+}
+QUERY_PREFIXES = {
+    "nomic-embed-text": "search_query: ",
+    "embeddinggemma": "task: search result | query: ",
 }
 
 
 def document_prefix(model: str) -> str:
     return DOCUMENT_PREFIXES.get(model.split(":", 1)[0], "")
+
+
+def query_prefix(model: str) -> str:
+    return QUERY_PREFIXES.get(model.split(":", 1)[0], "")
 
 
 @cache
