@@ -342,3 +342,21 @@ def test_disconnecting_the_vault_removes_its_links(client, cid, vellmark):
         assert connection.execute("SELECT count(*) FROM lore_links").fetchone()[0] == 0
     finally:
         connection.close()
+
+
+def test_each_spelling_of_a_target_is_listed_for_the_body(client, cid, vellmark):
+    """The UI matches the body's links exactly, so every spelling must be listed;
+    folding them together here (Python) and there (JavaScript) disagrees on "ß"."""
+    (vellmark / "Locations" / "Straße.md").write_text("A road.\n")
+    (vellmark / "Locations" / "Roads.md").write_text(
+        "Take [[Straße]], [[STRASSE]] or [[Straße]].\n"
+    )
+    import_vault(client, cid, vellmark)
+    road = ids(client, cid)["Locations/Straße.md"]
+
+    links = entry_at(client, cid, "Locations/Roads.md")["links"]
+
+    assert links == [
+        {"target": "Straße", "entry_id": road},
+        {"target": "STRASSE", "entry_id": road},
+    ]

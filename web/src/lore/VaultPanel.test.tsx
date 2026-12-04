@@ -396,6 +396,25 @@ describe('links between vault entries', () => {
     )
   })
 
+  it('links every spelling of a target the API lists', async () => {
+    const api = connected(0)
+    api.lore.push(
+      entry(5, 1, 'Roads', {
+        source: 'vault',
+        vault_file: 'Roads.md',
+        body: 'Take [[Straße]] or [[STRASSE]].',
+        links: [
+          { target: 'Straße', entry_id: 8 },
+          { target: 'STRASSE', entry_id: 8 },
+        ],
+      }),
+    )
+    renderRoute('/campaigns/1/lore/5')
+
+    expect(await screen.findByRole('link', { name: 'Straße' })).toHaveAttribute('href', '/campaigns/1/lore/8')
+    expect(screen.getByRole('link', { name: 'STRASSE' })).toHaveAttribute('href', '/campaigns/1/lore/8')
+  })
+
   it('an entry nothing links to has no Linked from section', async () => {
     linked()
     renderRoute('/campaigns/1/lore/5')

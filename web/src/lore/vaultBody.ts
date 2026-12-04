@@ -8,7 +8,9 @@
 const INFOBOX_CALLOUTS = ['infobox']
 
 const CALLOUT = /^(\s*>\s*)\[!([\w-]+)(?:\|[^\]]*)?\][+-]?\s*(.*)$/
-const WIKILINK = /(!?)\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\\?\|([^\]]*))?\]\]/g
+// The same shape as the importer's (vault.py): the target stops before an escaped
+// pipe (`[[Note\\|shown]]` in a table), so its backslash isn't part of the name.
+const WIKILINK = /(!?)\[\[([^\]|#]*?)(?:#([^\]|]*?))?(?:\\?\|([^\]]*))?\]\]/g
 
 /** Where a wikilink's target leads: an app path, or null when it's unresolved. */
 export type LinkTo = (target: string) => string | null

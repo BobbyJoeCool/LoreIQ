@@ -502,7 +502,7 @@ export interface components {
             link_aliases: string[];
             /**
              * Links
-             * @description Each note the body links to, once
+             * @description Each target the body links to, once per spelling, as written
              */
             links: components["schemas"]["LinkTarget"][];
             /**

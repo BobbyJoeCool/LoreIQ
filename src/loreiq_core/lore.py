@@ -212,7 +212,9 @@ class LoreEntry(BaseModel):
     link_aliases: list[str] = Field(
         description="Text the vault shows for links to this note at least twice"
     )
-    links: list[LinkTarget] = Field(description="Each note the body links to, once")
+    links: list[LinkTarget] = Field(
+        description="Each target the body links to, once per spelling, as written"
+    )
     backlinks: list[Backlink] = Field(description="The entries whose notes link here, by name")
     dm_only: bool
     source: Literal["manual", "vault"]
@@ -378,7 +380,8 @@ def link_targets(db: sqlite3.Connection, entry_id: int) -> list[LinkTarget]:
         " ORDER BY position",
         (entry_id,),
     ):
-        seen.setdefault(target.casefold(), LinkTarget(target=target, entry_id=to_entry))
+        # Each spelling once, as written: the UI matches the body's links exactly.
+        seen.setdefault(target, LinkTarget(target=target, entry_id=to_entry))
     return list(seen.values())
 
 

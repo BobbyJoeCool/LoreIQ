@@ -39,4 +39,11 @@ describe('readableVaultBody', () => {
       '[the smith](</campaigns/1/lore/7>) and [Borin Ironhand](</campaigns/1/lore/7>)',
     )
   })
+
+  it('links an escaped table link by its name, without the backslash', () => {
+    const linkTo = (target: string) => (target === 'Borin Ironhand' ? '/campaigns/1/lore/7' : null)
+    expect(readableVaultBody('| [[Borin Ironhand\\|Borin]] | smith |', linkTo)).toBe(
+      '| [Borin](</campaigns/1/lore/7>) | smith |',
+    )
+  })
 })

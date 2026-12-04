@@ -127,7 +127,9 @@ function Entry({ campaignId, entryId }: { campaignId: number; entryId: number })
   )
 }
 
-const targetKey = (target: string) => target.normalize('NFC').toLowerCase()
+// Matched as written: the API lists every spelling a note uses, so no case
+// folding is needed (and JavaScript's differs from the server's).
+const targetKey = (target: string) => target.normalize('NFC')
 
 /** Where each of the entry's wikilinks leads: its resolved entry's page. */
 function linkTo(campaignId: number, entry: LoreEntry): LinkTo {
