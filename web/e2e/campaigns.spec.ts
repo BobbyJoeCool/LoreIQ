@@ -45,6 +45,23 @@ test.describe('campaigns', () => {
     await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
   })
 
+  test('switching campaigns mid-reply cancels the reply', async ({ page, request, uniqueName }) => {
+    const alpha = await createCampaign(request, uniqueName('Alpha'))
+    const beta = await createCampaign(request, uniqueName('Beta'))
+    await page.goto(`/campaigns/${alpha.id}/chat`)
+    const box = page.getByRole('textbox', { name: 'Message the Co-DM' })
+    await box.fill('a long story [fake:slow]')
+    await box.press('Enter')
+    await expect(page.getByRole('article', { name: 'Co-DM' })).toContainText('Here are')
+
+    const cancelled = page.waitForEvent('requestfailed', (failed) => failed.url().endsWith('/api/chat'))
+    await switcher(page, alpha.name).click()
+    await page.getByRole('link', { name: beta.name }).click()
+
+    await cancelled
+    await expect(switcher(page, beta.name)).toBeVisible()
+  })
+
   test('rename a campaign', async ({ page, campaign, uniqueName }) => {
     const renamed = uniqueName('Renamed')
     await page.goto('/campaigns')

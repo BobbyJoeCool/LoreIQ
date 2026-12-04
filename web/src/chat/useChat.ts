@@ -1,6 +1,6 @@
 // Conversation state for the chat screen. The conversation lives only in this
 // page: reloading starts fresh (decision D7). Saving chats waits for campaigns.
-import { useCallback, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { ChatError, isAbort, streamChat, type ChatErrorCode, type ChatMessage } from '../api/client'
 
 export const MAX_MESSAGE_LENGTH = 4000
@@ -89,6 +89,10 @@ export function useChat({ onFailure }: { onFailure?: () => void } = {}) {
   const nextId = useRef(1)
 
   const setDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), [])
+
+  // Leaving the screen (another campaign, another page) cancels a reply still
+  // streaming, which stops Ollama generating text nobody will see.
+  useEffect(() => () => controller.current?.abort(), [])
 
   const send = useCallback(async () => {
     const text = state.draft

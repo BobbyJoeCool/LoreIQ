@@ -135,6 +135,35 @@ def test_the_list_counts_lore_per_campaign(client):
 # --- Update ----------------------------------------------------------------------------
 
 
+def test_update_survives_a_write_from_another_connection(client, monkeypatch):
+    """Another device opening a campaign mid-request mustn't fail the edit. Every
+    read the route makes is followed by a write from another connection; a route
+    that read before writing would get SQLITE_BUSY_SNAPSHOT (a 500)."""
+    import loreiq_core.campaigns as campaigns
+
+    campaign = create(client, "Zaonus")
+    other = create(client, "Tidewatch")
+    real_fetch = campaigns.fetch
+
+    def fetch_then_someone_writes(db, campaign_id):
+        found = real_fetch(db, campaign_id)
+        elsewhere = connect(client.app.state.db_path)
+        try:
+            elsewhere.execute(
+                "UPDATE campaigns SET last_opened_at = ? WHERE id = ?", (utc_now(), other["id"])
+            )
+            elsewhere.commit()
+        finally:
+            elsewhere.close()
+        return found
+
+    monkeypatch.setattr(campaigns, "fetch", fetch_then_someone_writes)
+    response = client.patch(f"/api/campaigns/{campaign['id']}", json={"name": "Zaonus II"})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Zaonus II"
+
+
 def test_rename_changes_only_the_name(client):
     campaign = create(client, "Zaonus", description="grim")
 

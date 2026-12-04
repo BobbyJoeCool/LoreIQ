@@ -126,18 +126,22 @@ def get_campaign(campaign_id: int, db: Db) -> Campaign:
 
 @router.patch("/{campaign_id}", responses=NOT_FOUND | NAME_TAKEN)
 def update_campaign(campaign_id: int, body: CampaignUpdate, db: Db) -> Campaign:
-    current = fetch(db, campaign_id)
-    name = current.name if body.name is None else body.name
-    description = current.description if body.description is None else body.description
+    # One UPDATE, with no read before it. In WAL mode a transaction that has read
+    # can't become a writer once another connection has committed since: SQLite
+    # fails at once (SQLITE_BUSY_SNAPSHOT) instead of waiting. A transaction that
+    # starts by writing waits for the lock like any other.
     try:
-        db.execute(
-            "UPDATE campaigns SET name = ?, description = ?, updated_at = ? WHERE id = ?",
-            (name, description, utc_now(), campaign_id),
+        cursor = db.execute(
+            "UPDATE campaigns SET name = coalesce(?, name),"
+            " description = coalesce(?, description), updated_at = ? WHERE id = ?",
+            (body.name, body.description, utc_now(), campaign_id),
         )
     except sqlite3.IntegrityError as error:
         if is_name_clash(error):
-            raise name_taken(name) from error
+            raise name_taken(body.name) from error
         raise  # pragma: no cover - the name is the only constraint a campaign can break
+    if cursor.rowcount == 0:
+        fetch(db, campaign_id)  # raises the 404
     db.commit()
     return fetch(db, campaign_id)
 
