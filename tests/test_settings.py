@@ -19,6 +19,7 @@ def test_defaults():
     assert settings.port == 8000
     assert settings.ollama_url == "http://localhost:11434"
     assert settings.chat_model == "gemma3:12b"
+    assert settings.embed_model == "embeddinggemma"
     assert settings.data_dir == default_data_dir()
     assert settings.log_level == "info"
 

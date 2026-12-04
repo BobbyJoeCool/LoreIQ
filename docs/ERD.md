@@ -204,7 +204,7 @@ An FTS5 full-text table for keyword search, one row per chunk (its `rowid` is th
 
 ### `lore_vectors` and `search_index`
 
-`lore_vectors` is a [sqlite-vec](https://github.com/asg017/sqlite-vec) table: one embedding per chunk, from the Ollama model named by `LOREIQ_EMBED_MODEL`, compared by cosine distance. A vector table's length is fixed when it's created and depends on the model (768 for `nomic-embed-text`), so LoreIQ creates it rather than a migration. `search_index` holds one row: the model that built `lore_vectors` and its length. When the setting names a different model, LoreIQ drops `lore_vectors`, creates it again for the new model, and embeds every chunk.
+`lore_vectors` is a [sqlite-vec](https://github.com/asg017/sqlite-vec) table: one embedding per chunk, from the Ollama model named by `LOREIQ_EMBED_MODEL`, compared by cosine distance. A vector table's length is fixed when it's created and depends on the model (768 for `embeddinggemma`, the default), so LoreIQ creates it rather than a migration. `search_index` holds one row: the model that built `lore_vectors` and its length. When the setting names a different model, LoreIQ drops `lore_vectors`, creates it again for the new model, and embeds every chunk.
 
 Embedding happens in the background, after every import and save, a batch at a time, so search by keyword works at once and by meaning a little later. A chunk without a vector is simply waiting: when Ollama isn't running or the model isn't installed, the vault panel says so and the next import or save tries again. Vectors of deleted chunks are removed at the end of each pass.
 
