@@ -1,0 +1,304 @@
+"""Importing a campaign's Obsidian vault into its lore, in the background.
+
+One job per campaign, on its own thread. The job scans the vault, reads each
+note, classifies it and upserts it as a lore entry (source "vault", keyed by its
+path inside the vault), then removes the entries whose files are gone. A note
+whose hash hasn't changed since the last import is skipped.
+
+Each note is written in its own short transaction, so the job never holds the
+write lock for long and the app stays usable while it runs. Every transaction
+starts with BEGIN IMMEDIATE (the write lock first, so it waits for other writers
+instead of failing on a stale snapshot) and then checks that the campaign still
+points at this vault: if it was changed, cleared or deleted, or a newer job
+replaced this one, the job stops without writing.
+
+The job's progress and its file-by-file warnings live here, in memory; the
+summary of a finished import is saved on the campaign.
+"""
+
+import json
+import logging
+import sqlite3
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Literal
+
+from loreiq_core.classify import classify
+from loreiq_core.db import connect, utc_now
+from loreiq_core.lore import remove_unused_tags, set_aliases, set_tags
+from loreiq_core.vault import VaultNote, default_rules, read_note, scan
+
+logger = logging.getLogger(__name__)
+
+JobState = Literal["running", "done", "stopped", "failed"]
+JobPhase = Literal["scanning", "reading", "finishing"]
+STOP_WAIT_SECONDS = 5.0
+
+
+class Stopped(Exception):
+    """The campaign no longer wants this import."""
+
+
+class VaultMissing(Exception):
+    """The vault folder isn't there (moved, renamed, or its drive is gone)."""
+
+
+@dataclass(frozen=True)
+class NoteWarning:
+    path: str
+    message: str
+
+
+@dataclass
+class ImportJob:
+    campaign_id: int
+    vault_path: str
+    excludes: tuple[str, ...]
+    started_at: str = field(default_factory=utc_now)
+    state: JobState = "running"
+    phase: JobPhase = "scanning"
+    total: int = 0  # notes found
+    read: int = 0  # notes read so far
+    added: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    removed: int = 0
+    warnings: list[NoteWarning] = field(default_factory=list)
+    skipped: list[tuple[str, str]] = field(default_factory=list)  # (path, reason)
+    waiting: list[str] = field(default_factory=list)
+    error: str | None = None
+    finished_at: str | None = None
+    stop_requested: threading.Event = field(default_factory=threading.Event, repr=False)
+    finished: threading.Event = field(default_factory=threading.Event, repr=False)
+
+
+class ImportJobs:
+    """The app's import jobs: at most one running per campaign."""
+
+    def __init__(self, db_path: Path) -> None:
+        self.db_path = db_path
+        self.lock = threading.Lock()
+        self.jobs: dict[int, ImportJob] = {}
+        self.threads: dict[int, threading.Thread] = {}
+
+    def get(self, campaign_id: int) -> ImportJob | None:
+        with self.lock:
+            return self.jobs.get(campaign_id)
+
+    def is_current(self, job: ImportJob) -> bool:
+        with self.lock:
+            return self.jobs.get(job.campaign_id) is job
+
+    def start(self, campaign_id: int, vault_path: str, excludes: list[str]) -> ImportJob:
+        """Start an import, replacing (and stopping) any job the campaign has."""
+        job = ImportJob(campaign_id, vault_path, tuple(excludes))
+        with self.lock:
+            old = self.jobs.get(campaign_id)
+            if old is not None:
+                old.stop_requested.set()
+            self.jobs[campaign_id] = job
+            thread = threading.Thread(
+                target=run, args=(self, job), name=f"vault-import-{campaign_id}", daemon=True
+            )
+            self.threads[campaign_id] = thread
+        thread.start()
+        return job
+
+    def start_unless_running(self, campaign_id: int, vault_path: str, excludes: list[str]):
+        with self.lock:
+            job = self.jobs.get(campaign_id)
+        if job is not None and job.state == "running":
+            return job
+        return self.start(campaign_id, vault_path, excludes)
+
+    def forget(self, campaign_id: int) -> None:
+        """Stop the campaign's job and drop its details (the vault was cleared)."""
+        with self.lock:
+            job = self.jobs.pop(campaign_id, None)
+        if job is not None:
+            job.stop_requested.set()
+
+    def wait(self, campaign_id: int, timeout: float = STOP_WAIT_SECONDS) -> ImportJob | None:
+        job = self.get(campaign_id)
+        if job is not None:
+            job.finished.wait(timeout)
+        return job
+
+    def shutdown(self) -> None:
+        with self.lock:
+            jobs = list(self.jobs.values())
+            threads = list(self.threads.values())
+        for job in jobs:
+            job.stop_requested.set()
+        for thread in threads:
+            thread.join(STOP_WAIT_SECONDS)
+
+
+# --- The job --------------------------------------------------------------------------
+
+
+def run(jobs: ImportJobs, job: ImportJob) -> None:
+    connection = None
+    try:
+        connection = connect(jobs.db_path)
+        connection.autocommit = True  # transactions are opened explicitly below
+        import_vault(jobs, job, connection)
+        job.state = "done"
+        logger.info(
+            "vault import for campaign %d: %d notes, %d added, %d updated, %d unchanged, "
+            "%d removed, %d warnings",
+            job.campaign_id,
+            job.total,
+            job.added,
+            job.updated,
+            job.unchanged,
+            job.removed,
+            len(job.warnings),
+        )
+    except Stopped:
+        job.state = "stopped"
+    except Exception as error:
+        job.state = "failed"
+        job.error = describe(error)
+        logger.exception("vault import for campaign %d failed", job.campaign_id)
+    finally:
+        if connection is not None:
+            connection.close()
+        job.finished_at = utc_now()
+        job.finished.set()
+
+
+def describe(error: Exception) -> str:
+    if isinstance(error, VaultMissing):
+        return (
+            "The vault folder isn't there any more. If it moved, set its new path;"
+            " the entries from the last import are kept until then."
+        )
+    if isinstance(error, OSError) and error.strerror:
+        return f"The vault couldn't be read: {error.strerror}."
+    return "The import stopped because of an unexpected error. The server log has details."
+
+
+def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connection) -> None:
+    root = Path(job.vault_path)
+    if not root.is_dir():
+        # A missing folder scans as empty, which would remove every entry. An
+        # unplugged drive or a signed-out iCloud shouldn't wipe the campaign's lore.
+        raise VaultMissing
+    rules = replace(default_rules(), extra_excludes=job.excludes)
+    found = scan(root, rules)
+    job.total = len(found.notes)
+    job.skipped = [(item.path, item.reason) for item in found.skipped]
+    job.waiting = list(found.waiting)
+    job.phase = "reading"
+
+    known = dict(
+        connection.execute(
+            "SELECT vault_file, content_hash FROM lore_entries"
+            " WHERE campaign_id = ? AND source = 'vault'",
+            (job.campaign_id,),
+        ).fetchall()
+    )
+    keep = set(found.notes) | set(found.waiting)  # a note waiting on iCloud isn't gone
+    noted: set[str] = set()
+
+    for path in found.notes:
+        if job.stop_requested.is_set():
+            raise Stopped
+        try:
+            note = read_note(root, path, rules)
+        except OSError as error:
+            job.warnings.append(NoteWarning(path, f"couldn't be read: {error.strerror or error}"))
+            noted.add(path)
+            job.read += 1
+            continue  # its entry, if any, stays as it was
+        for message in note.warnings:
+            job.warnings.append(NoteWarning(path, message))
+            noted.add(path)
+        if known.get(path) == note.content_hash:
+            job.unchanged += 1
+        else:
+            with write(jobs, job, connection):
+                upsert(connection, job.campaign_id, note)
+            if path in known:
+                job.updated += 1
+            else:
+                job.added += 1
+        job.read += 1
+
+    job.phase = "finishing"
+    with write(jobs, job, connection):
+        gone = [
+            (entry_id,)
+            for entry_id, vault_file in connection.execute(
+                "SELECT id, vault_file FROM lore_entries"
+                " WHERE campaign_id = ? AND source = 'vault'",
+                (job.campaign_id,),
+            )
+            if vault_file not in keep
+        ]
+        connection.executemany("DELETE FROM lore_entries WHERE id = ?", gone)
+        job.removed = len(gone)
+        remove_unused_tags(connection, job.campaign_id)
+        connection.execute(
+            "UPDATE campaigns SET vault_imported_at = ?,"
+            " vault_note_count = (SELECT count(*) FROM lore_entries"
+            "   WHERE campaign_id = campaigns.id AND source = 'vault'),"
+            " vault_skipped_count = ?, vault_warning_count = ? WHERE id = ?",
+            (utc_now(), len(job.skipped), len(noted), job.campaign_id),
+        )
+
+
+@contextmanager
+def write(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connection) -> Iterator[None]:
+    """One short write transaction, taken only while the campaign still wants this job."""
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        row = connection.execute(
+            "SELECT vault_path, vault_excludes FROM campaigns WHERE id = ?", (job.campaign_id,)
+        ).fetchone()
+        wanted = row is not None and (row[0], json.loads(row[1])) == (
+            job.vault_path,
+            list(job.excludes),
+        )
+        if not wanted or job.stop_requested.is_set() or not jobs.is_current(job):
+            raise Stopped
+        yield
+        connection.execute("COMMIT")
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+
+
+def upsert(connection: sqlite3.Connection, campaign_id: int, note: VaultNote) -> None:
+    kind = classify(note.path, note.tags)
+    now = utc_now()
+    (entry_id,) = connection.execute(
+        "INSERT INTO lore_entries (campaign_id, type, name, body, fields, dm_only, source,"
+        " vault_file, content_hash, file_modified_at, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'vault', ?, ?, ?, ?, ?)"
+        " ON CONFLICT (campaign_id, vault_file) DO UPDATE SET"
+        " type = excluded.type, name = excluded.name, body = excluded.body,"
+        " fields = excluded.fields, dm_only = excluded.dm_only,"
+        " content_hash = excluded.content_hash, file_modified_at = excluded.file_modified_at,"
+        " updated_at = excluded.updated_at"
+        " RETURNING id",
+        (
+            campaign_id,
+            kind.type,
+            note.title,
+            note.body,
+            json.dumps([{"key": key, "value": value} for key, value in note.fields]),
+            int(kind.dm_only),
+            note.path,
+            note.content_hash,
+            note.modified_at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            now,
+            now,
+        ),
+    ).fetchone()
+    set_aliases(connection, entry_id, note.aliases)
+    set_tags(connection, campaign_id, entry_id, note.tags)

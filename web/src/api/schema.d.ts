@@ -208,6 +208,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Vault
+         * @description The campaign's vault, its last import, and the running import's progress.
+         */
+        get: operations["get_vault_api_campaigns__campaign_id__vault_get"];
+        /**
+         * Set Vault
+         * @description Set the vault folder (and extra excludes), then import it in the background.
+         *     A different folder replaces the old vault's entries.
+         */
+        put: operations["set_vault_api_campaigns__campaign_id__vault_put"];
+        post?: never;
+        /**
+         * Clear Vault
+         * @description Disconnect the vault and delete the entries it imported.
+         */
+        delete: operations["clear_vault_api_campaigns__campaign_id__vault_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/vault/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rescan Vault
+         * @description Import the vault again (Re-scan). Unchanged notes are skipped. If an import
+         *     is already running, this returns its progress instead of starting another.
+         */
+        post: operations["rescan_vault_api_campaigns__campaign_id__vault_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -333,6 +383,72 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** ImportProgress */
+        ImportProgress: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "stopped" | "failed";
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "scanning" | "reading" | "finishing";
+            /** Started At */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Total
+             * @description Notes found
+             */
+            total: number;
+            /**
+             * Read
+             * @description Notes read so far
+             */
+            read: number;
+            /** Added */
+            added: number;
+            /** Updated */
+            updated: number;
+            /** Unchanged */
+            unchanged: number;
+            /** Removed */
+            removed: number;
+            /** Warnings */
+            warnings: components["schemas"]["NoteWarning"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedFile"][];
+            /**
+             * Waiting
+             * @description Notes still only in iCloud, not downloaded yet
+             */
+            waiting: string[];
+            /** Error */
+            error: string | null;
+        };
+        /** LastImport */
+        LastImport: {
+            /** Finished At */
+            finished_at: string;
+            /**
+             * Notes
+             * @description Vault entries the campaign holds after it
+             */
+            notes: number;
+            /**
+             * Skipped
+             * @description Files and folders it left out
+             */
+            skipped: number;
+            /**
+             * Warnings
+             * @description Notes it read with a warning
+             */
+            warnings: number;
+        };
         /** LoreEntry */
         LoreEntry: {
             /** Id */
@@ -356,8 +472,26 @@ export interface components {
             fields: components["schemas"]["LoreField"][];
             /** Dm Only */
             dm_only: boolean;
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "vault";
+            /**
+             * Vault File
+             * @description The note's path inside the vault; vault entries only
+             */
+            vault_file: string | null;
+            /**
+             * File Modified At
+             * @description When the note's file last changed
+             */
+            file_modified_at: string | null;
+            /**
+             * Also In Vault
+             * @description A hand-written entry whose name a vault entry also has
+             */
+            also_in_vault: boolean;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -422,8 +556,26 @@ export interface components {
             tags: string[];
             /** Dm Only */
             dm_only: boolean;
-            /** Source */
-            source: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "vault";
+            /**
+             * Vault File
+             * @description The note's path inside the vault; vault entries only
+             */
+            vault_file: string | null;
+            /**
+             * File Modified At
+             * @description When the note's file last changed
+             */
+            file_modified_at: string | null;
+            /**
+             * Also In Vault
+             * @description A hand-written entry whose name a vault entry also has
+             */
+            also_in_vault: boolean;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -455,7 +607,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "campaign_not_found" | "lore_entry_not_found";
+            code: "campaign_not_found" | "lore_entry_not_found" | "lore_entry_read_only";
             /** Message */
             message: string;
         };
@@ -485,6 +637,13 @@ export interface components {
              */
             suggested_fields: string[];
         };
+        /** NoteWarning */
+        NoteWarning: {
+            /** Path */
+            path: string;
+            /** Message */
+            message: string;
+        };
         /** OllamaStatus */
         OllamaStatus: {
             /** Reachable */
@@ -495,6 +654,16 @@ export interface components {
             chat_model: string;
             /** Model Installed */
             model_installed: boolean;
+        };
+        /** SkippedFile */
+        SkippedFile: {
+            /**
+             * Path
+             * @description Inside the vault; a folder ends with "/"
+             */
+            path: string;
+            /** Reason */
+            reason: string;
         };
         /** Status */
         Status: {
@@ -532,6 +701,58 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VaultErrorDetail */
+        VaultErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "campaign_not_found" | "vault_local_only" | "vault_path_not_absolute" | "vault_folder_not_found" | "vault_not_a_folder" | "vault_has_no_notes" | "vault_not_set";
+            /** Message */
+            message: string;
+        };
+        /** VaultErrorResponse */
+        VaultErrorResponse: {
+            detail: components["schemas"]["VaultErrorDetail"];
+        };
+        /** VaultSettings */
+        VaultSettings: {
+            /**
+             * Path
+             * @description The vault's folder on this Mac, as an absolute path
+             */
+            path: string;
+            /**
+             * Excludes
+             * @description Extra paths or globs inside the vault to leave out, e.g. "Drafts/*"
+             * @default []
+             */
+            excludes?: string[];
+        };
+        /** VaultStatus */
+        VaultStatus: {
+            /**
+             * Path
+             * @description The vault's folder, or null when none is set
+             */
+            path: string | null;
+            /** Excludes */
+            excludes: string[];
+            /**
+             * Entry Count
+             * @description Lore entries imported from the vault
+             */
+            entry_count: number;
+            /** @description The last import that finished */
+            last_import: components["schemas"]["LastImport"] | null;
+            /** @description The running or latest import since LoreIQ started, with its details */
+            progress: components["schemas"]["ImportProgress"] | null;
+            /**
+             * Can Change
+             * @description Whether this device may set or clear the vault path
+             */
+            can_change: boolean;
         };
     };
     responses: never;
@@ -1046,6 +1267,15 @@ export interface operations {
                     "application/json": components["schemas"]["LoreErrorResponse"];
                 };
             };
+            /** @description A vault entry: edit it in Obsidian */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1091,6 +1321,15 @@ export interface operations {
                     "application/json": components["schemas"]["LoreErrorResponse"];
                 };
             };
+            /** @description A vault entry: edit it in Obsidian */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1129,6 +1368,206 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vault_api_campaigns__campaign_id__vault_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultStatus"];
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_vault_api_campaigns__campaign_id__vault_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultStatus"];
+                };
+            };
+            /** @description The path isn't a vault folder */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description Only this Mac may set the vault path */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_vault_api_campaigns__campaign_id__vault_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultStatus"];
+                };
+            };
+            /** @description Only this Mac may set the vault path */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rescan_vault_api_campaigns__campaign_id__vault_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultStatus"];
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description The campaign has no vault */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
                 };
             };
             /** @description Validation Error */

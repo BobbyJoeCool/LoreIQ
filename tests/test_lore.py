@@ -102,6 +102,10 @@ def test_create_returns_the_whole_entry(client, cid):
     ]
     assert entry["dm_only"] is True
     assert entry["source"] == "manual"
+    assert entry["vault_file"] is None
+    assert entry["file_modified_at"] is None
+    assert entry["also_in_vault"] is False
+    assert "content_hash" not in entry
     assert entry["created_at"] == entry["updated_at"]
     assert client.get(url(cid, entry["id"])).json() == entry
 
@@ -290,6 +294,20 @@ def test_the_list_leaves_out_body_and_fields_but_gives_an_excerpt(client, world)
 )
 def test_the_excerpt_is_plain_text(body, expected):
     assert lore.excerpt(body) == expected
+
+
+def test_the_excerpt_skips_callouts():
+    body = (
+        "> [!infobox|right]+\n> # Borin Ironhand\n> **Race:** Dwarf\n>\n> more\n\n"
+        "Borin runs the smithy."
+    )
+
+    assert lore.excerpt(body) == "Borin runs the smithy."
+
+
+def test_the_excerpt_keeps_plain_quotes_and_text_right_after_a_callout():
+    assert lore.excerpt("> A plain quote.") == "A plain quote."
+    assert lore.excerpt(">[!NOTE] Rules\n> text\nRight after.") == "Right after."
 
 
 def test_the_excerpt_skips_lines_that_are_only_markup():
@@ -557,6 +575,7 @@ def test_openapi_lists_the_lore_error_codes(client):
     assert schema["LoreErrorDetail"]["properties"]["code"]["enum"] == [
         "campaign_not_found",
         "lore_entry_not_found",
+        "lore_entry_read_only",
     ]
 
 
@@ -580,3 +599,69 @@ def test_a_deleted_campaigns_url_never_opens_a_new_campaign(client):
 
     assert campaign(client, "New") != old
     assert client.get(f"/api/campaigns/{old}").status_code == 404
+
+
+# --- Vault entries ----------------------------------------------------------------------
+
+
+def add_vault_entry(client, campaign_id, name="Borin Ironhand", path=None) -> int:
+    """A vault entry as the importer stores it (the API can't create one)."""
+    connection = connect(client.app.state.db_path)
+    try:
+        cursor = connection.execute(
+            "INSERT INTO lore_entries (campaign_id, type, name, body, source, vault_file,"
+            " content_hash, file_modified_at, created_at, updated_at)"
+            " VALUES (?, 'npc', ?, 'From the vault.', 'vault', ?, 'abc', ?, ?, ?)",
+            (campaign_id, name, path or f"People/{name}.md", NOW, NOW, NOW),
+        )
+        connection.commit()
+        return cursor.lastrowid
+    finally:
+        connection.close()
+
+
+NOW = "2026-12-04T12:00:00.000Z"
+
+
+def test_a_vault_entry_reads_with_its_file(client, cid):
+    entry_id = add_vault_entry(client, cid)
+
+    entry = client.get(url(cid, entry_id)).json()
+    (listed,) = client.get(url(cid)).json()
+
+    assert entry["source"] == listed["source"] == "vault"
+    assert entry["vault_file"] == listed["vault_file"] == "People/Borin Ironhand.md"
+    assert entry["file_modified_at"] == NOW
+    assert entry["also_in_vault"] is False
+    assert "content_hash" not in entry and "content_hash" not in listed
+
+
+def test_a_vault_entry_is_read_only(client, cid):
+    entry_id = add_vault_entry(client, cid)
+
+    edited = client.patch(url(cid, entry_id), json={"name": "Someone else"})
+    deleted = client.delete(url(cid, entry_id))
+
+    for response in (edited, deleted):
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "lore_entry_read_only"
+    assert client.get(url(cid, entry_id)).json()["name"] == "Borin Ironhand"
+
+
+def test_a_missing_entry_is_still_a_404_not_read_only(client, cid):
+    assert client.patch(url(cid, 999), json={"name": "X"}).status_code == 404
+    assert client.delete(url(cid, 999)).status_code == 404
+
+
+def test_a_manual_entry_named_like_a_vault_entry_is_flagged(client, cid):
+    add_vault_entry(client, cid, name="Ælfric Thane")
+    flagged = create(client, cid, name="ælfric thane")
+    other = create(client, cid, name="Mara")
+    elsewhere = create(client, campaign(client, "Other world"), name="Ælfric Thane")
+
+    listed = {e["id"]: e["also_in_vault"] for e in client.get(url(cid)).json()}
+
+    assert flagged["also_in_vault"] is True
+    assert listed[flagged["id"]] is True
+    assert listed[other["id"]] is False
+    assert elsewhere["also_in_vault"] is False

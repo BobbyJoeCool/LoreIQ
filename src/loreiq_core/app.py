@@ -13,6 +13,7 @@ from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
 from loreiq_core.ui import add_ui_routes
+from loreiq_core.vault_import import ImportJobs
 
 
 def configure_logging(level: str) -> None:
@@ -32,6 +33,7 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
     configure_logging(settings.log_level)
     db_path = database_path(settings.data_dir)
     chat_model = chat_model or OllamaClient(settings.ollama_url)
+    vault_jobs = ImportJobs(db_path)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -40,12 +42,14 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
         # A database LoreIQ can't use stops startup here, with its message.
         migrate(db_path)
         yield
+        vault_jobs.shutdown()
         await chat_model.aclose()
 
     app = FastAPI(title="LoreIQ", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.db_path = db_path
     app.state.chat_model = chat_model
+    app.state.vault_jobs = vault_jobs
     app.include_router(build_api_router())
     # Last, so the UI's catch-all route never shadows an API route.
     add_ui_routes(app, settings.ui_dir)

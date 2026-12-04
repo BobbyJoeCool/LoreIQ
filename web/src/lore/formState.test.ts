@@ -138,6 +138,9 @@ describe('sameContent', () => {
     fields: [{ key: 'Race', value: 'Dwarf' }],
     dm_only: false,
     source: 'manual',
+    vault_file: null,
+    file_modified_at: null,
+    also_in_vault: false,
     created_at: 't',
     updated_at: 't',
   }
