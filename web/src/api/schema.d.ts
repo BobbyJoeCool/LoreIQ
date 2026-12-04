@@ -157,7 +157,8 @@ export interface paths {
         };
         /**
          * List Lore
-         * @description The campaign's entries, sorted by name.
+         * @description The campaign's entries, sorted by name. With `q`: the entries it names first, by
+         *     name, then those whose text holds it, best match first.
          */
         get: operations["list_lore_api_campaigns__campaign_id__lore_get"];
         put?: never;
@@ -616,6 +617,11 @@ export interface components {
              * @description A hand-written entry whose name a vault entry also has
              */
             also_in_vault: boolean;
+            /**
+             * Text Match
+             * @description When a search found the entry by its text, not its names: the words around the match, the matched words marked
+             */
+            text_match?: components["schemas"]["MatchedText"][] | null;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -676,6 +682,16 @@ export interface components {
              * @description Field names the editor offers for this type
              */
             suggested_fields: string[];
+        };
+        /** MatchedText */
+        MatchedText: {
+            /** Text */
+            text: string;
+            /**
+             * Hit
+             * @description One of the words searched for
+             */
+            hit: boolean;
         };
         /** NoteWarning */
         NoteWarning: {
@@ -1191,7 +1207,7 @@ export interface operations {
                 type?: ("npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other") | null;
                 /** @description Only entries with this tag */
                 tag?: string | null;
-                /** @description Text in the name, an alias or a link alias, any case */
+                /** @description Text in the name, an alias or a link alias, any case; or every word of it in the entry's text (the last word may be the start of one) */
                 q?: string | null;
             };
             header?: never;

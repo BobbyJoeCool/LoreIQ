@@ -62,6 +62,26 @@ describe('the lore list', () => {
     expect(app.router.state.location.search).toBe('?q=smith')
   })
 
+  it('finds entries by their text too, after the ones it names, showing where it matched', async () => {
+    fakeApi([campaign(1, 'Zaonus')], [
+      ...world(),
+      entry(5, 1, 'Anvil Street', { type: 'location', body: 'Where every smith in town works.' }),
+    ])
+    renderRoute('/campaigns/1/lore')
+    await screen.findByRole('link', { name: 'Borin' })
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search lore' }), 'smith')
+
+    await vi.waitFor(() => expect(entryNames()).toEqual(['Borin', 'Anvil Street']))
+    const street = screen.getByRole('link', { name: 'Anvil Street' }).closest('li')!
+    expect(street).toHaveTextContent('Found in the text: Where every smith in town works.')
+    expect(within(street).getByText('smith', { selector: 'mark' })).toBeInTheDocument()
+    // Borin is found by his alias: his row keeps its first line, with nothing marked.
+    const borin = screen.getByRole('link', { name: 'Borin' }).closest('li')!
+    expect(borin).toHaveTextContent('A dwarf smith.')
+    expect(borin.querySelector('mark')).toBeNull()
+  })
+
   it('filters by type with the chips', async () => {
     fakeApi([campaign(1, 'Zaonus')], world())
     renderRoute('/campaigns/1/lore')

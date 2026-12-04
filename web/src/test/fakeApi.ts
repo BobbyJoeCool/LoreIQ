@@ -174,15 +174,29 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const type = url.searchParams.get('type')
       const tag = url.searchParams.get('tag')
       const q = fold(url.searchParams.get('q') ?? '')
+      // Like the API: entries a search names first, by name; then those whose text
+      // holds the search as a phrase (the real one ranks every word by BM25).
+      const named = (item: LoreEntry) => [item.name, ...item.aliases].some((name) => fold(name).includes(q))
       const found = own
         .filter((item) => !type || item.type === type)
         .filter((item) => !tag || item.tags.some((name) => fold(name) === fold(tag)))
-        .filter((item) => !q || [item.name, ...item.aliases].some((name) => fold(name).includes(q)))
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map(({ body: text, fields: _fields, link_aliases: _called, links: _links, backlinks: _back, ...rest }) => ({
-          ...rest,
-          excerpt: text.split('\n').find((line) => line.trim())?.trim() ?? '',
-        }))
+        .filter((item) => !q || named(item) || fold(item.body).includes(q))
+        .sort((a, b) => Number(!!q && !named(a)) - Number(!!q && !named(b)) || a.name.localeCompare(b.name))
+        .map(({ body: text, fields: _fields, link_aliases: _called, links: _links, backlinks: _back, ...rest }) => {
+          const at = q && !named(rest as LoreEntry) ? fold(text).indexOf(q) : -1
+          return {
+            ...rest,
+            excerpt: text.split('\n').find((line) => line.trim())?.trim() ?? '',
+            text_match:
+              at < 0
+                ? null
+                : [
+                    { text: text.slice(0, at), hit: false },
+                    { text: text.slice(at, at + q.length), hit: true },
+                    { text: text.slice(at + q.length), hit: false },
+                  ].filter((part) => part.text),
+          }
+        })
       return Response.json(found)
     }
     const item = own.find((candidate) => candidate.id === Number(match[3]))

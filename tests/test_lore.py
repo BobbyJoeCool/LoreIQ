@@ -345,13 +345,126 @@ def test_filter_by_tag_ignoring_case(client, world, tag):
         ("SMITH", ["Borin"]),  # an alias
         ("old inn", ["Ærin's Rest"]),
         ("ærin", ["Ærin's Rest"]),  # case folding beyond ASCII
-        ("o", ["Borin", "Stonehold", "Ærin's Rest"]),
+        ("o", ["Borin", "Stonehold", "Ærin's Rest", "aelric"]),  # aelric: "of" in its text
         ("nobody", []),
         ("   ", ["aelric", "Borin", "Stonehold", "Ærin's Rest"]),
     ],
 )
 def test_search_matches_names_and_aliases_anywhere(client, world, q, expected):
     assert names(client.get(url(world), params={"q": q}).json()) == expected
+
+
+def search(client, campaign_id, q, **params) -> list[dict]:
+    response = client.get(url(campaign_id), params={"q": q, **params})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_search_finds_entries_by_their_text_after_those_it_names(client, cid):
+    create(client, cid, name="Brinemoor", type="location", body="A port. The smith lives here.")
+    create(client, cid, name="Borin", body="He runs the forge.", aliases=["the Smith"])
+    create(client, cid, name="Tobble", body="Sells eels.")
+
+    found = search(client, cid, "smith")
+
+    assert names(found) == ["Borin", "Brinemoor"]
+    assert found[0]["text_match"] is None  # found by its alias
+    assert found[1]["text_match"] == [
+        {"text": "A port. The ", "hit": False},
+        {"text": "smith", "hit": True},
+        {"text": " lives here.", "hit": False},
+    ]
+
+
+def test_every_word_must_be_in_the_entry_in_any_order(client, cid):
+    create(client, cid, name="Wenna", body="Captain of the harbour watch. Fears the sea.")
+
+    assert names(search(client, cid, "sea captain")) == ["Wenna"]
+    assert names(search(client, cid, "captain desert")) == []
+
+
+def test_the_words_may_be_in_different_sections(client, cid):
+    create(
+        client, cid, name="Wenna", body="## Duty\nShe keeps the harbour.\n## Fear\nThe deep sea."
+    )
+    create(client, cid, name="Orrin", body="The harbour and the sea, both.")
+
+    assert names(search(client, cid, "harbour sea")) == ["Orrin", "Wenna"]  # one section first
+
+
+def test_entries_with_their_words_spread_out_keep_their_relevance_order(client, cid):
+    filler = " ".join(["Plenty of other things happen here."] * 6)
+    create(client, cid, name="Weak", body=f"## A\nThe harbour. {filler}\n## B\nThe sea. {filler}")
+    create(client, cid, name="Strong", body="## A\nHarbour harbour harbour.\n## B\nSea sea sea.")
+    create(client, cid, name="Together", body="The harbour and the sea.")
+
+    assert names(search(client, cid, "harbour sea")) == ["Together", "Strong", "Weak"]
+
+
+def test_a_search_typed_with_combining_accents_still_matches(client, cid):
+    create(client, cid, name="Tobble", body="He sails to Brève.")
+
+    assert names(search(client, cid, "bre\u0300ve")) == ["Tobble"]  # "e" + combining grave
+
+
+def test_the_last_word_matches_while_still_being_typed(client, cid):
+    create(client, cid, name="Wenna", body="She keeps the harbour watch.")
+
+    assert names(search(client, cid, "harbour wat")) == ["Wenna"]
+    assert names(search(client, cid, "harb watch")) == []  # only the last word is a prefix
+
+
+def test_better_text_matches_come_first(client, cid):
+    create(client, cid, name="Aldo", body="Mentions eels once, among many other things to sell.")
+    create(client, cid, name="Zed", body="Eels. Eels. Eels.")
+
+    assert names(search(client, cid, "eels")) == ["Zed", "Aldo"]
+
+
+def test_text_search_matches_without_accents(client, cid):
+    create(client, cid, name="Tobble", body="He sails to Brève.")
+
+    assert names(search(client, cid, "breve")) == ["Tobble"]
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        '"',
+        'eels"',
+        "eels OR",
+        "NOT eels",
+        "*",
+        "(eels",
+        "eels AND",
+        "name:",
+        "^eels",
+        "-",
+        "eels -",
+    ],
+)
+def test_search_text_is_never_an_fts_operator(client, cid, q):
+    create(client, cid, name="Tobble", body="Sells eels.")
+
+    found = search(client, cid, q)
+
+    assert all(entry["name"] == "Tobble" for entry in found)
+
+
+def test_text_search_stays_in_its_campaign(client, cid):
+    other = client.post("/api/campaigns", json={"name": "Elsewhere"}).json()["id"]
+    create(client, other, name="Tobble", body="Sells eels.")
+
+    assert search(client, cid, "eels") == []
+
+
+def test_text_search_combines_with_filters(client, cid):
+    create(client, cid, name="Tobble", body="Sells eels.", tags=["market"])
+    create(client, cid, name="Eel Market", type="location", body="Eels everywhere.")
+
+    assert names(search(client, cid, "sells", type="npc")) == ["Tobble"]
+    assert names(search(client, cid, "eels", type="location")) == ["Eel Market"]
+    assert names(search(client, cid, "eels", tag="market")) == ["Tobble"]
 
 
 def test_filters_combine(client, world):

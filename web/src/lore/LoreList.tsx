@@ -182,7 +182,16 @@ function EntryRow({ campaignId, entry }: { campaignId: number; entry: LoreEntryS
       {entry.aliases.length > 0 && (
         <p className={styles.aliases}>Also known as {entry.aliases.join(', ')}</p>
       )}
-      {entry.excerpt && <p className={styles.excerpt}>{entry.excerpt}</p>}
+      {entry.text_match ? (
+        <p className={styles.snippet}>
+          <span className="visually-hidden">Found in the text: </span>
+          {entry.text_match.map((part, index) =>
+            part.hit ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>,
+          )}
+        </p>
+      ) : (
+        entry.excerpt && <p className={styles.excerpt}>{entry.excerpt}</p>
+      )}
       <TagList tags={entry.tags} />
     </li>
   )
