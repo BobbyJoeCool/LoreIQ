@@ -112,9 +112,12 @@ export async function* streamChat(
       }
       received = true
       yield value
+      if (value.type !== 'token') return
     }
   } catch (error) {
     if (isAbort(error) || error instanceof ChatError) throw error
     throw new ChatError('api_unreachable', 'Lost the connection to the LoreIQ server', received)
   }
+  // Every reply ends with done or error; a body that just stops was cut short.
+  throw new ChatError('bad_response', 'The reply ended before it finished', received)
 }

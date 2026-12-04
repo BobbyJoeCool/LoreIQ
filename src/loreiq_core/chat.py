@@ -14,12 +14,14 @@ starts: the common failures (Ollama not running, model not pulled) become a
 normal 503 instead of an error buried in a 200 stream.
 """
 
+import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources import files
 from typing import Annotated, Literal
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -38,6 +40,11 @@ MAX_USER_MESSAGE = 4000
 # Only the most recent turns go to the model: small models have limited context,
 # and Phase 3 needs room in it for lore. Old turns matter least.
 MAX_HISTORY = 20
+
+# How often to check whether the browser left while waiting for the first token.
+DISCONNECT_POLL_SECONDS = 0.2
+
+logger = logging.getLogger(__name__)
 
 
 @cache
@@ -141,15 +148,38 @@ async def open_reply(
     stream = chat_model.chat_stream(
         request.app.state.settings.chat_model, build_messages(body.messages)
     )
-    try:
-        first = await anext(stream)
-    except StopAsyncIteration:
-        first = None
-    except ModelError as error:
-        await stream.aclose()
-        detail = ErrorDetail(code=error_code(error), message=str(error))
-        raise HTTPException(status_code=503, detail=detail.model_dump()) from error
-    return OpenReply(first, stream)
+    started = False
+    first: str | None = None
+    failure: ModelError | None = None
+
+    async def cancel_on_disconnect(scope: anyio.CancelScope) -> None:
+        # The streaming response watches for this once it starts; until then,
+        # nothing would notice the user pressing Stop while the model loads.
+        while not await request.is_disconnected():
+            await anyio.sleep(DISCONNECT_POLL_SECONDS)
+        scope.cancel()
+
+    async with anyio.create_task_group() as group:
+        group.start_soon(cancel_on_disconnect, group.cancel_scope)
+        try:
+            first = await anext(stream)
+            started = True
+        except StopAsyncIteration:
+            started = True
+        except ModelError as error:
+            failure = error
+        finally:
+            group.cancel_scope.cancel()
+
+    if started:
+        return OpenReply(first, stream)
+    await stream.aclose()
+    if failure is not None:
+        detail = ErrorDetail(code=error_code(failure), message=str(failure))
+        raise HTTPException(status_code=503, detail=detail.model_dump()) from failure
+    # The browser left before the reply began, so nobody reads this response.
+    logger.info("chat client left before the first token")
+    raise HTTPException(status_code=499, detail="Client closed the request")
 
 
 @router.post(

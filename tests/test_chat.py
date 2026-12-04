@@ -1,8 +1,10 @@
 import asyncio
 import json
+import socket
 import threading
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Sequence
+from contextlib import contextmanager
 
 import httpx2
 import pytest
@@ -168,6 +170,19 @@ def test_other_ollama_failure_before_streaming_is_a_503(settings):
     assert response.json()["detail"] == {"code": "ollama_error", "message": "out of memory"}
 
 
+def test_an_empty_reply_is_just_done(settings):
+    class Silent(RecordingModel):
+        async def chat_stream(self, model, messages):
+            return
+            yield  # makes this an async generator
+
+    client = TestClient(create_app(settings, chat_model=Silent()))
+    response = client.post("/api/chat", json={"messages": [user("hi")]})
+
+    assert response.status_code == 200
+    assert events(response) == [{"type": "done"}]
+
+
 def test_failure_partway_ends_the_stream_with_an_error_event(client):
     response = client.post("/api/chat", json={"messages": [user("a rumor [fake:error]")]})
 
@@ -184,10 +199,28 @@ def test_failure_partway_ends_the_stream_with_an_error_event(client):
 # --- Cancelling --------------------------------------------------------------------
 
 
+@contextmanager
+def running_server(app) -> Iterator[int]:
+    """Serve the app with a real uvicorn server on a free port; yields the port.
+    Disconnect handling depends on the server, so the in-process client can't test it."""
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="off")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 5
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.02)
+        yield server.servers[0].sockets[0].getsockname()[1]
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+
+
 def test_client_disconnect_closes_the_model_stream(settings):
     """When the user presses Stop, the browser drops the connection; the request
-    to Ollama must close so it stops generating. Runs a real uvicorn server,
-    since disconnect handling depends on the server."""
+    to Ollama must close so it stops generating."""
     closed = threading.Event()
 
     class Endless(RecordingModel):
@@ -199,18 +232,7 @@ def test_client_disconnect_closes_the_model_stream(settings):
             finally:
                 closed.set()
 
-    app = create_app(settings, chat_model=Endless())
-    server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="off")
-    )
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    try:
-        deadline = time.monotonic() + 5
-        while not server.started and time.monotonic() < deadline:
-            time.sleep(0.02)
-        port = server.servers[0].sockets[0].getsockname()[1]
-
+    with running_server(create_app(settings, chat_model=Endless())) as port:
         with (
             httpx2.Client() as http,
             http.stream(
@@ -221,6 +243,32 @@ def test_client_disconnect_closes_the_model_stream(settings):
         # Leaving the block drops the connection mid-reply.
 
         assert closed.wait(timeout=5), "the model stream was not closed after the disconnect"
-    finally:
-        server.should_exit = True
-        thread.join(timeout=5)
+
+
+def test_disconnect_before_the_first_token_closes_the_model_stream(settings):
+    """Stop pressed while the model is still loading (no token yet, no response
+    started) must also close the request to Ollama, not leave it running."""
+    started = threading.Event()
+    closed = threading.Event()
+
+    class Loading(RecordingModel):
+        async def chat_stream(self, model, messages):
+            started.set()
+            try:
+                await asyncio.sleep(60)
+                yield "too late"
+            finally:
+                closed.set()
+
+    with running_server(create_app(settings, chat_model=Loading())) as port:
+        body = json.dumps({"messages": [user("hi")]}).encode()
+        with socket.create_connection(("127.0.0.1", port)) as sock:
+            sock.sendall(
+                b"POST /api/chat HTTP/1.1\r\nHost: test\r\nContent-Type: application/json\r\n"
+                + f"Content-Length: {len(body)}\r\n\r\n".encode()
+                + body
+            )
+            assert started.wait(timeout=5), "the model stream never started"
+        # Leaving the block drops the connection before any response was sent.
+
+        assert closed.wait(timeout=5), "the model stream was not closed after the disconnect"

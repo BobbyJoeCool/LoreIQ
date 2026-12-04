@@ -98,6 +98,35 @@ describe('streamChat', () => {
     expect(error.partway).toBe(true)
   })
 
+  it('rejects a stream that ends without done or error, noting what already arrived', async () => {
+    stubFetch(async () => streamResponse(ndjson([{ type: 'token', text: 'Here are' }])))
+
+    const error = await failureOf(streamChat(messages))
+
+    expect(error.code).toBe('bad_response')
+    expect(error.message).toBe('The reply ended before it finished')
+    expect(error.partway).toBe(true)
+  })
+
+  it('rejects an empty stream as not partway', async () => {
+    stubFetch(async () => streamResponse(''))
+
+    const error = await failureOf(streamChat(messages))
+
+    expect(error.code).toBe('bad_response')
+    expect(error.partway).toBe(false)
+  })
+
+  it('stops reading after the error event', async () => {
+    const events: ChatEvent[] = [
+      { type: 'token', text: 'a' },
+      { type: 'error', code: 'ollama_error', message: 'boom' },
+    ]
+    stubFetch(async () => streamResponse(ndjson(events)))
+
+    expect(await collect(streamChat(messages))).toEqual(events)
+  })
+
   it('reports a dropped connection partway through', async () => {
     let pulls = 0
     const body = new ReadableStream<Uint8Array>({
