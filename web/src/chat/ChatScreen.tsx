@@ -22,7 +22,7 @@ export function ChatScreen() {
     // into "Campaign not found".
     void queryClient.invalidateQueries({ queryKey: campaignKeys.one(campaign.id) })
   }, [status, queryClient, campaign.id])
-  const chat = useChat(campaign.id, { onFailure })
+  const chat = useChat(campaign, { onFailure })
   const banner = bannerMessage(status.status, status.apiReachable, chat.problem)
 
   const retry = useCallback(() => {

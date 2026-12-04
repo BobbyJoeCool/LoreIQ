@@ -3,24 +3,34 @@
 // starts fresh (D7). The store sits above the router, so a chat screen can come
 // and go without losing its campaign's turns or draft.
 import { createContext, useContext } from 'react'
+import type { Campaign } from '../api/client'
 import { initialState, reducer, type Action, type State } from './chatState'
 
+export type ChatCampaign = Pick<Campaign, 'id' | 'created_at'>
+
+/** Which conversation belongs to a campaign: its id *and* when it was created.
+ *  SQLite can give a new campaign the id of one just deleted (here or on another
+ *  device), and the new campaign mustn't inherit the old one's conversation. */
+export function conversationKey(campaign: ChatCampaign): string {
+  return `${campaign.id}@${campaign.created_at}`
+}
+
 export class ChatStore {
-  private states = new Map<number, State>()
+  private states = new Map<string, State>()
   private listeners = new Set<() => void>()
   private lastId = 0
 
-  /** The campaign's conversation (the same object until it changes). */
-  get = (campaignId: number): State => this.states.get(campaignId) ?? initialState
+  /** A conversation, by conversationKey (the same object until it changes). */
+  get = (key: string): State => this.states.get(key) ?? initialState
 
-  dispatch = (campaignId: number, action: Action) => {
-    this.states.set(campaignId, reducer(this.get(campaignId), action))
+  dispatch = (key: string, action: Action) => {
+    this.states.set(key, reducer(this.get(key), action))
     this.emit()
   }
 
-  /** Drop a deleted campaign's conversation; a new campaign could reuse its id. */
-  forget = (campaignId: number) => {
-    if (this.states.delete(campaignId)) this.emit()
+  /** Drop a deleted campaign's conversation, to free its memory. */
+  forget = (key: string) => {
+    if (this.states.delete(key)) this.emit()
   }
 
   /** Turn ids, unique across every conversation and every visit to a screen. */

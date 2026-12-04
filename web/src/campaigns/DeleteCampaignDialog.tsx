@@ -2,7 +2,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ApiUnreachableError, type Campaign } from '../api/client'
 import { useDeleteCampaign } from '../api/queries'
-import { useChatStore } from '../chat/chatStore'
+import { conversationKey, useChatStore } from '../chat/chatStore'
 import { Dialog } from '../ui/Dialog'
 import formStyles from './CampaignForm.module.css'
 import { deleteWarning } from './campaign'
@@ -23,7 +23,7 @@ export function DeleteCampaignDialog({ campaign, onClose, onDeleted }: Props) {
     setError(null)
     try {
       await remove.mutateAsync(campaign.id)
-      chats.forget(campaign.id)
+      chats.forget(conversationKey(campaign))
       onDeleted?.()
       onClose()
     } catch (failure) {

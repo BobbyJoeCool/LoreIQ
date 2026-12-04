@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { ChatError, isAbort, streamChat, type ChatMessage } from '../api/client'
 import type { Action, Turn } from './chatState'
-import { useChatStore } from './chatStore'
+import { conversationKey, useChatStore, type ChatCampaign } from './chatStore'
 
 export type { ChatProblem, Turn, TurnState } from './chatState'
 
@@ -19,10 +19,12 @@ function history(turns: Turn[], text: string): ChatMessage[] {
   ]
 }
 
-export function useChat(campaignId: number, { onFailure }: { onFailure?: () => void } = {}) {
+export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () => void } = {}) {
   const store = useChatStore()
-  const state = useSyncExternalStore(store.subscribe, () => store.get(campaignId))
-  const dispatch = useCallback((action: Action) => store.dispatch(campaignId, action), [store, campaignId])
+  const campaignId = campaign.id
+  const key = conversationKey(campaign)
+  const state = useSyncExternalStore(store.subscribe, () => store.get(key))
+  const dispatch = useCallback((action: Action) => store.dispatch(key, action), [store, key])
   const controller = useRef<AbortController | null>(null)
 
   const setDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), [dispatch])
