@@ -56,7 +56,7 @@ def test_a_fresh_database_gets_every_migration(path):
 
     assert db.migrate(path) == latest
     assert version_of(path) == latest
-    assert tables(path) >= TABLES
+    assert tables(path) >= TABLES | {"lore_links"}
 
 
 def test_migrating_again_changes_nothing(path):
@@ -577,3 +577,60 @@ def test_migration_3_on_a_database_with_no_entries_ever(path):
     with raw(path) as connection:
         campaign_id = add_campaign(connection)
         assert add_entry(connection, campaign_id) == 1
+
+
+# --- Links (migration 0004) --------------------------------------------------------------
+
+
+def add_link(connection, from_entry, position, target, to_entry=None) -> None:
+    connection.execute(
+        "INSERT INTO lore_links (from_entry, position, target, to_entry) VALUES (?, ?, ?, ?)",
+        (from_entry, position, target, to_entry),
+    )
+
+
+def test_deleting_a_note_deletes_its_links_and_unresolves_links_to_it(connection):
+    campaign_id = add_campaign(connection)
+    borin = add_vault_entry(connection, campaign_id, "Borin.md", name="Borin")
+    town = add_vault_entry(connection, campaign_id, "Brinemoor.md", name="Brinemoor")
+    add_link(connection, borin, 0, "Brinemoor", town)
+    add_link(connection, town, 0, "Borin", borin)
+
+    connection.execute("DELETE FROM lore_entries WHERE id = ?", (town,))
+
+    rows = connection.execute("SELECT from_entry, target, to_entry FROM lore_links").fetchall()
+    assert [tuple(row) for row in rows] == [(borin, "Brinemoor", None)]
+
+
+def test_a_link_position_is_unique_per_note(connection):
+    borin = add_vault_entry(connection, add_campaign(connection), "Borin.md")
+    add_link(connection, borin, 0, "Brinemoor")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        add_link(connection, borin, 0, "Northreach")
+
+
+def test_migration_4_makes_the_next_import_read_every_note_again(path):
+    db.migrate(path, db.load_migrations()[:3])
+    with raw(path) as connection:
+        connection.execute(
+            "INSERT INTO campaigns (id, name, created_at, updated_at) VALUES (1, 'Z', ?, ?)",
+            (NOW, NOW),
+        )
+        connection.execute(
+            "INSERT INTO lore_entries (campaign_id, type, name, source, vault_file, content_hash,"
+            " created_at, updated_at) VALUES (1, 'npc', 'Borin', 'vault', 'Borin.md', 'abc', ?, ?)",
+            (NOW, NOW),
+        )
+        connection.execute(
+            "INSERT INTO lore_entries (campaign_id, type, name, created_at, updated_at)"
+            " VALUES (1, 'npc', 'Mara', ?, ?)",
+            (NOW, NOW),
+        )
+
+    db.migrate(path, db.load_migrations()[:4])
+
+    with raw(path) as connection:
+        rows = connection.execute("SELECT name, content_hash FROM lore_entries ORDER BY id")
+        assert rows.fetchall() == [("Borin", None), ("Mara", None)]
+        assert connection.execute("SELECT count(*) FROM lore_links").fetchone()[0] == 0

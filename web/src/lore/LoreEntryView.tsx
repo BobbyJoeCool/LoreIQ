@@ -15,7 +15,7 @@ import { EntryNotFound } from './EntryNotFound'
 import formStyles from './LoreEditor.module.css'
 import styles from './LoreEntryView.module.css'
 import { lorePath, useLoreCampaign } from './useLoreCampaign'
-import { readableVaultBody } from './vaultBody'
+import { readableVaultBody, type LinkTo } from './vaultBody'
 import { obsidianLink } from './vaultPaths'
 
 export function LoreEntryView() {
@@ -63,6 +63,9 @@ function Entry({ campaignId, entryId }: { campaignId: number; entryId: number })
           {data.aliases.length > 0 && (
             <p className={styles.aliases}>Also known as {data.aliases.join(', ')}</p>
           )}
+          {data.link_aliases.length > 0 && (
+            <p className={styles.aliases}>Called in your notes: {data.link_aliases.join(', ')}</p>
+          )}
           <TagList tags={data.tags} />
         </div>
         {data.vault_file !== null ? (
@@ -97,14 +100,46 @@ function Entry({ campaignId, entryId }: { campaignId: number; entryId: number })
       )}
 
       {data.body.trim() ? (
-        <MarkdownView text={data.vault_file === null ? data.body : readableVaultBody(data.body)} />
+        <MarkdownView
+          text={data.vault_file === null ? data.body : readableVaultBody(data.body, linkTo(campaignId, data))}
+        />
       ) : (
         <p className={pageStyles.muted}>No notes yet.</p>
+      )}
+
+      {data.backlinks.length > 0 && (
+        <section className={styles.backlinks} aria-labelledby={`linked-from-${data.id}`}>
+          <h3 id={`linked-from-${data.id}`} className={styles.subheading}>
+            Linked from
+          </h3>
+          <ul>
+            {data.backlinks.map((link) => (
+              <li key={link.id}>
+                <Link to={lorePath(campaignId, String(link.id))}>{link.name}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {deleting && <DeleteEntryDialog entry={data} onClose={() => setDeleting(false)} />}
     </Page>
   )
+}
+
+const targetKey = (target: string) => target.normalize('NFC').toLowerCase()
+
+/** Where each of the entry's wikilinks leads: its resolved entry's page. */
+function linkTo(campaignId: number, entry: LoreEntry): LinkTo {
+  const resolved = new Map(
+    entry.links.flatMap((link) =>
+      link.entry_id === null ? [] : [[targetKey(link.target), link.entry_id] as const],
+    ),
+  )
+  return (target) => {
+    const id = resolved.get(targetKey(target))
+    return id === undefined ? null : lorePath(campaignId, String(id))
+  }
 }
 
 /** Vault entries are edited in Obsidian (D41). The link names the note's file by

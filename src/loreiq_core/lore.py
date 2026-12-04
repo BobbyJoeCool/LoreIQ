@@ -5,7 +5,9 @@ entry id from another campaign is a 404, so no URL reaches across campaigns.
 Aliases and tags are sent and received as plain lists of names; tags are shared
 by a campaign's entries, created when first used and removed when unused.
 Entries imported from the campaign's Obsidian vault (source "vault") are
-read-only here: the vault is where they're edited.
+read-only here: the vault is where they're edited. Their [[wikilinks]] are in
+lore_links; text a vault shows for the same note at least twice ("the smith")
+counts as a link alias of that note, worked out when read.
 
 Write routes start with a write, never a read: in WAL mode a transaction that
 has read can't become a writer once another connection has committed, and
@@ -187,6 +189,17 @@ class LoreEntrySummary(BaseModel):
     updated_at: str
 
 
+class LinkTarget(BaseModel):
+    target: str = Field(description="A note the body links to, as written in the link")
+    entry_id: int | None = Field(description="The entry it resolves to, or null")
+
+
+class Backlink(BaseModel):
+    id: int
+    name: str
+    type: LoreTypeName
+
+
 class LoreEntry(BaseModel):
     id: int
     campaign_id: int
@@ -196,6 +209,11 @@ class LoreEntry(BaseModel):
     aliases: list[str]
     tags: list[str]
     fields: list[StoredField]
+    link_aliases: list[str] = Field(
+        description="Text the vault shows for links to this note at least twice"
+    )
+    links: list[LinkTarget] = Field(description="Each note the body links to, once")
+    backlinks: list[Backlink] = Field(description="The entries whose notes link here, by name")
     dm_only: bool
     source: Literal["manual", "vault"]
     vault_file: str | None = Field(
@@ -319,6 +337,62 @@ TAGS = """
 """
 
 
+# A link alias is shown text used for the same note at least this many times.
+LINK_ALIAS_MIN_USES = 2
+
+
+def link_aliases(db: sqlite3.Connection, campaign_id: int) -> dict[int, list[str]]:
+    """Each entry's link aliases: shown text that links to it at least twice, not
+    already its name or one of its aliases, in its most used spelling."""
+    uses: dict[int, dict[str, list[str]]] = {}
+    for to_entry, shown in db.execute(
+        "SELECT l.to_entry, l.shown FROM lore_links l JOIN lore_entries e ON e.id = l.from_entry"
+        " WHERE e.campaign_id = ? AND l.to_entry IS NOT NULL AND l.shown <> ''"
+        " ORDER BY l.from_entry, l.position",
+        (campaign_id,),
+    ):
+        uses.setdefault(to_entry, {}).setdefault(shown.casefold(), []).append(shown)
+    names = names_by_entry(db, ALIASES + " WHERE e.campaign_id = ?", (campaign_id,))
+    for entry_id, name in db.execute(
+        "SELECT id, name FROM lore_entries WHERE campaign_id = ?", (campaign_id,)
+    ):
+        names.setdefault(entry_id, []).append(name)
+    found: dict[int, list[str]] = {}
+    for entry_id, spellings in uses.items():
+        known = {name.casefold() for name in names.get(entry_id, [])}
+        found[entry_id] = sorted(
+            (
+                max(set(written), key=written.count)  # the most used spelling
+                for folded, written in spellings.items()
+                if len(written) >= LINK_ALIAS_MIN_USES and folded not in known
+            ),
+            key=str.casefold,
+        )
+    return {entry_id: aliases for entry_id, aliases in found.items() if aliases}
+
+
+def link_targets(db: sqlite3.Connection, entry_id: int) -> list[LinkTarget]:
+    seen: dict[str, LinkTarget] = {}
+    for target, to_entry in db.execute(
+        "SELECT target, to_entry FROM lore_links WHERE from_entry = ? AND target <> ''"
+        " ORDER BY position",
+        (entry_id,),
+    ):
+        seen.setdefault(target.casefold(), LinkTarget(target=target, entry_id=to_entry))
+    return list(seen.values())
+
+
+def backlinks(db: sqlite3.Connection, entry_id: int) -> list[Backlink]:
+    rows = db.execute(
+        "SELECT DISTINCT e.id, e.name, e.type FROM lore_links l"
+        " JOIN lore_entries e ON e.id = l.from_entry"
+        " WHERE l.to_entry = ? AND l.from_entry <> ?",
+        (entry_id, entry_id),
+    ).fetchall()
+    found = [Backlink(id=row["id"], name=row["name"], type=row["type"]) for row in rows]
+    return sorted(found, key=lambda link: (link.name.casefold(), link.id))
+
+
 def fetch_entry(db: sqlite3.Connection, campaign_id: int, entry_id: int) -> LoreEntry:
     row = db.execute(
         "SELECT * FROM lore_entries WHERE id = ? AND campaign_id = ?", (entry_id, campaign_id)
@@ -334,6 +408,9 @@ def fetch_entry(db: sqlite3.Connection, campaign_id: int, entry_id: int) -> Lore
         tags=tags.get(entry_id, []),
         also_in_vault=row["source"] == "manual"
         and row["name"].casefold() in vault_names(db, campaign_id),
+        link_aliases=link_aliases(db, campaign_id).get(entry_id, []),
+        links=link_targets(db, entry_id),
+        backlinks=backlinks(db, entry_id),
     )
 
 
@@ -384,7 +461,8 @@ def list_lore(
     type: Annotated[LoreTypeName | None, Query(description="Only this type")] = None,
     tag: Annotated[str | None, Query(description="Only entries with this tag")] = None,
     q: Annotated[
-        str | None, Query(description="Text in the name or an alias, any case", max_length=200)
+        str | None,
+        Query(description="Text in the name, an alias or a link alias, any case", max_length=200),
     ] = None,
 ) -> list[LoreEntrySummary]:
     """The campaign's entries, sorted by name."""
@@ -411,9 +489,10 @@ def list_lore(
     # Matched in Python, not SQL: SQLite's lower() only folds ASCII letters.
     needle = (q or "").strip().casefold()
     in_vault = vault_names(db, campaign_id)
+    called = link_aliases(db, campaign_id) if needle else {}
     entries = []
     for row in rows:
-        names = [row["name"], *aliases.get(row["id"], [])]
+        names = [row["name"], *aliases.get(row["id"], []), *called.get(row["id"], [])]
         if needle and not any(needle in name.casefold() for name in names):
             continue
         entries.append(

@@ -533,10 +533,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Text in the name or an alias, any case",
+              "description": "Text in the name, an alias or a link alias, any case",
               "title": "Q"
             },
-            "description": "Text in the name or an alias, any case"
+            "description": "Text in the name, an alias or a link alias, any case"
           }
         ],
         "responses": {
@@ -1157,6 +1157,41 @@
   },
   "components": {
     "schemas": {
+      "Backlink": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "npc",
+              "pc",
+              "location",
+              "faction",
+              "item",
+              "deity",
+              "quest",
+              "recap",
+              "lore",
+              "other"
+            ],
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "title": "Backlink"
+      },
       "Campaign": {
         "properties": {
           "id": {
@@ -1588,6 +1623,33 @@
         ],
         "title": "LastImport"
       },
+      "LinkTarget": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "title": "Target",
+            "description": "A note the body links to, as written in the link"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id",
+            "description": "The entry it resolves to, or null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "entry_id"
+        ],
+        "title": "LinkTarget"
+      },
       "LoreEntry": {
         "properties": {
           "id": {
@@ -1642,6 +1704,30 @@
             },
             "type": "array",
             "title": "Fields"
+          },
+          "link_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Link Aliases",
+            "description": "Text the vault shows for links to this note at least twice"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/LinkTarget"
+            },
+            "type": "array",
+            "title": "Links",
+            "description": "Each note the body links to, once"
+          },
+          "backlinks": {
+            "items": {
+              "$ref": "#/components/schemas/Backlink"
+            },
+            "type": "array",
+            "title": "Backlinks",
+            "description": "The entries whose notes link here, by name"
           },
           "dm_only": {
             "type": "boolean",
@@ -1703,6 +1789,9 @@
           "aliases",
           "tags",
           "fields",
+          "link_aliases",
+          "links",
+          "backlinks",
           "dm_only",
           "source",
           "vault_file",

@@ -25,4 +25,18 @@ describe('readableVaultBody', () => {
   it('reads an escaped pipe in a table link', () => {
     expect(readableVaultBody('| [[Borin Ironhand\\|Borin]] | smith |')).toBe('| Borin | smith |')
   })
+
+  it('links a wikilink to the entry it resolves to, and leaves the rest as text', () => {
+    const linkTo = (target: string) => (target === 'Brinemoor' ? '/campaigns/1/lore/4' : null)
+    expect(
+      readableVaultBody('See [[Brinemoor#The Docks|the [old docks]] and [[The Drowned Bell]].', linkTo),
+    ).toBe('See [the \\[old docks](</campaigns/1/lore/4>) and The Drowned Bell.')
+  })
+
+  it('links by the target, whatever text the link shows', () => {
+    const linkTo = (target: string) => (target === 'Borin Ironhand' ? '/campaigns/1/lore/7' : null)
+    expect(readableVaultBody('[[Borin Ironhand|the smith]] and [[Borin Ironhand]]', linkTo)).toBe(
+      '[the smith](</campaigns/1/lore/7>) and [Borin Ironhand](</campaigns/1/lore/7>)',
+    )
+  })
 })

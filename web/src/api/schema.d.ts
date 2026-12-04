@@ -262,6 +262,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Backlink */
+        Backlink: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other";
+        };
         /** Campaign */
         Campaign: {
             /** Id */
@@ -449,6 +461,19 @@ export interface components {
              */
             warnings: number;
         };
+        /** LinkTarget */
+        LinkTarget: {
+            /**
+             * Target
+             * @description A note the body links to, as written in the link
+             */
+            target: string;
+            /**
+             * Entry Id
+             * @description The entry it resolves to, or null
+             */
+            entry_id: number | null;
+        };
         /** LoreEntry */
         LoreEntry: {
             /** Id */
@@ -470,6 +495,21 @@ export interface components {
             tags: string[];
             /** Fields */
             fields: components["schemas"]["StoredField"][];
+            /**
+             * Link Aliases
+             * @description Text the vault shows for links to this note at least twice
+             */
+            link_aliases: string[];
+            /**
+             * Links
+             * @description Each note the body links to, once
+             */
+            links: components["schemas"]["LinkTarget"][];
+            /**
+             * Backlinks
+             * @description The entries whose notes link here, by name
+             */
+            backlinks: components["schemas"]["Backlink"][];
             /** Dm Only */
             dm_only: boolean;
             /**
@@ -1124,7 +1164,7 @@ export interface operations {
                 type?: ("npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other") | null;
                 /** @description Only entries with this tag */
                 tag?: string | null;
-                /** @description Text in the name or an alias, any case */
+                /** @description Text in the name, an alias or a link alias, any case */
                 q?: string | null;
             };
             header?: never;
