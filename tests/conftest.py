@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 import fake_ollama
 from loreiq_core.app import create_app
+from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
 
@@ -38,10 +39,17 @@ def make_client(settings) -> Iterator[Callable[..., TestClient]]:
     default) and settings overrides. Each app is shut down after the test."""
     with ExitStack() as stack:
 
-        def make(transport: httpx2.AsyncBaseTransport | None = None, **overrides) -> TestClient:
+        def make(
+            transport: httpx2.AsyncBaseTransport | None = None,
+            model: ChatModel | None = None,
+            **overrides,
+        ) -> TestClient:
+            """`model` replaces the Ollama client outright (a test double)."""
             app_settings = settings.model_copy(update=overrides)
-            ollama = OllamaClient(FAKE_OLLAMA_URL, transport=transport or fake_ollama_transport())
-            return stack.enter_context(TestClient(create_app(app_settings, chat_model=ollama)))
+            if model is None:
+                transport = transport or fake_ollama_transport()
+                model = OllamaClient(FAKE_OLLAMA_URL, transport=transport)
+            return stack.enter_context(TestClient(create_app(app_settings, chat_model=model)))
 
         yield make
 

@@ -49,23 +49,34 @@
         }
       }
     },
-    "/api/chat": {
+    "/api/campaigns/{campaign_id}/chat": {
       "post": {
         "tags": [
           "chat"
         ],
         "summary": "Chat",
         "description": "Stream the Co-DM's reply. If the client disconnects (the user pressed Stop),\nthe stream is closed, which closes the request to Ollama and stops generation.",
-        "operationId": "chat_api_chat_post",
+        "operationId": "chat_api_campaigns__campaign_id__chat_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ChatRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -92,7 +103,17 @@
                       "error": "#/components/schemas/ErrorEvent"
                     }
                   },
-                  "title": "Streamitem Chat Api Chat Post"
+                  "title": "Streamitem Chat Api Campaigns  Campaign Id  Chat Post"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignErrorResponse"
                 }
               }
             }

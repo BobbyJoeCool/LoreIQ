@@ -53,9 +53,9 @@ describe('streamChat', () => {
     ]
     const fetchMock = stubFetch(async () => streamResponse(ndjson(events), { splitAt: [7, 30] }))
 
-    expect(await collect(streamChat(messages))).toEqual(events)
+    expect(await collect(streamChat(7, messages))).toEqual(events)
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/chat')
+    expect(url).toBe('/api/campaigns/7/chat')
     expect(init?.method).toBe('POST')
     expect(JSON.parse(init?.body as string)).toEqual({ messages })
   })
@@ -64,7 +64,7 @@ describe('streamChat', () => {
     const body = { detail: { code: 'model_not_found', message: 'The model "x" isn\'t installed.' } }
     stubFetch(async () => Response.json(body, { status: 503 }))
 
-    const error = await failureOf(streamChat(messages))
+    const error = await failureOf(streamChat(7, messages))
 
     expect(error).toBeInstanceOf(ChatError)
     expect(error.code).toBe('model_not_found')
@@ -72,12 +72,32 @@ describe('streamChat', () => {
     expect(error.partway).toBe(false)
   })
 
+  it("reports a deleted campaign as campaign_not_found", async () => {
+    stubFetch(async () =>
+      Response.json(
+        { detail: { code: 'campaign_not_found', message: "That campaign doesn't exist." } },
+        { status: 404 },
+      ),
+    )
+
+    const error = await failureOf(streamChat(7, messages))
+
+    expect(error.code).toBe('campaign_not_found')
+    expect(error.message).toBe("This campaign doesn't exist any more.")
+  })
+
+  it('treats a 404 without that code as an API error', async () => {
+    stubFetch(async () => new Response('nope', { status: 404 }))
+
+    expect((await failureOf(streamChat(7, messages))).code).toBe('api_error')
+  })
+
   it('treats a network failure as the API being unreachable', async () => {
     stubFetch(async () => {
       throw new TypeError('Failed to fetch')
     })
 
-    expect((await failureOf(streamChat(messages))).code).toBe('api_unreachable')
+    expect((await failureOf(streamChat(7, messages))).code).toBe('api_unreachable')
   })
 
   it.each([
@@ -88,19 +108,19 @@ describe('streamChat', () => {
   ])('maps HTTP %i to %s', async (status, code) => {
     stubFetch(async () => new Response('', { status }))
 
-    expect((await failureOf(streamChat(messages))).code).toBe(code)
+    expect((await failureOf(streamChat(7, messages))).code).toBe(code)
   })
 
   it('treats a 503 without an error body as the API being unreachable', async () => {
     stubFetch(async () => new Response('Service Unavailable', { status: 503 }))
 
-    expect((await failureOf(streamChat(messages))).code).toBe('api_unreachable')
+    expect((await failureOf(streamChat(7, messages))).code).toBe('api_unreachable')
   })
 
   it('rejects a line that is not a chat event, noting what already arrived', async () => {
     stubFetch(async () => streamResponse(ndjson([{ type: 'token', text: 'a' }, { nope: 1 }])))
 
-    const error = await failureOf(streamChat(messages))
+    const error = await failureOf(streamChat(7, messages))
 
     expect(error.code).toBe('bad_response')
     expect(error.partway).toBe(true)
@@ -109,7 +129,7 @@ describe('streamChat', () => {
   it('rejects a stream that ends without done or error, noting what already arrived', async () => {
     stubFetch(async () => streamResponse(ndjson([{ type: 'token', text: 'Here are' }])))
 
-    const error = await failureOf(streamChat(messages))
+    const error = await failureOf(streamChat(7, messages))
 
     expect(error.code).toBe('bad_response')
     expect(error.message).toBe('The reply ended before it finished')
@@ -119,7 +139,7 @@ describe('streamChat', () => {
   it('rejects an empty stream as not partway', async () => {
     stubFetch(async () => streamResponse(''))
 
-    const error = await failureOf(streamChat(messages))
+    const error = await failureOf(streamChat(7, messages))
 
     expect(error.code).toBe('bad_response')
     expect(error.partway).toBe(false)
@@ -132,7 +152,7 @@ describe('streamChat', () => {
     ]
     stubFetch(async () => streamResponse(ndjson(events)))
 
-    expect(await collect(streamChat(messages))).toEqual(events)
+    expect(await collect(streamChat(7, messages))).toEqual(events)
   })
 
   it('reports a dropped connection partway through', async () => {
@@ -148,7 +168,7 @@ describe('streamChat', () => {
     })
     stubFetch(async () => new Response(body, { status: 200 }))
 
-    const error = await failureOf(streamChat(messages))
+    const error = await failureOf(streamChat(7, messages))
 
     expect(error.code).toBe('api_unreachable')
     expect(error.partway).toBe(true)
@@ -162,7 +182,7 @@ describe('streamChat', () => {
     const controller = new AbortController()
     controller.abort()
 
-    await expect(collect(streamChat(messages, controller.signal))).rejects.toMatchObject({
+    await expect(collect(streamChat(7, messages, controller.signal))).rejects.toMatchObject({
       name: 'AbortError',
     })
   })

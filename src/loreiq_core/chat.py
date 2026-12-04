@@ -1,4 +1,5 @@
-"""POST /api/chat: the Co-DM persona plus the conversation, streamed back as events.
+"""POST /api/campaigns/{id}/chat: the conversation, sent to the model with the
+persona and the campaign as its system message, and streamed back as events.
 
 The reply streams as JSON Lines, one event per line:
 
@@ -25,6 +26,8 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from loreiq_core.campaigns import NOT_FOUND, Campaign, fetch
+from loreiq_core.db import connect
 from loreiq_core.models import (
     ChatModel,
     Message,
@@ -33,6 +36,7 @@ from loreiq_core.models import (
     ModelUnavailable,
     get_chat_model,
 )
+from loreiq_core.prompt import build_system_prompt
 
 router = APIRouter(tags=["chat"])
 
@@ -127,10 +131,22 @@ def error_code(error: ModelError) -> ErrorCode:
 # --- Endpoint ---------------------------------------------------------------------------
 
 
-def build_messages(history: Sequence[ChatMessage]) -> list[Message]:
-    """The persona as the system message, then the most recent turns."""
+def build_messages(history: Sequence[ChatMessage], campaign: Campaign) -> list[Message]:
+    """The system message (persona and campaign), then the most recent turns."""
     recent = history[-MAX_HISTORY:]
-    return [Message("system", persona())] + [Message(m.role, m.content) for m in recent]
+    system = Message("system", build_system_prompt(persona(), campaign))
+    return [system] + [Message(m.role, m.content) for m in recent]
+
+
+def chat_campaign(campaign_id: int, request: Request) -> Campaign:
+    """The campaign being chatted in, or a 404 before the reply starts. Read on a
+    connection of its own, closed at once: a request-long connection would stay
+    open (holding a read snapshot) for as long as the reply streams."""
+    connection = connect(request.app.state.db_path)
+    try:
+        return fetch(connection, campaign_id)
+    finally:
+        connection.close()
 
 
 @dataclass
@@ -142,11 +158,12 @@ class OpenReply:
 async def open_reply(
     body: ChatRequest,
     request: Request,
+    campaign: Annotated[Campaign, Depends(chat_campaign)],
     chat_model: Annotated[ChatModel, Depends(get_chat_model)],
 ) -> OpenReply:
     """Start the reply and wait for its first piece, before any response is sent."""
     stream = chat_model.chat_stream(
-        request.app.state.settings.chat_model, build_messages(body.messages)
+        request.app.state.settings.chat_model, build_messages(body.messages, campaign)
     )
     started = False
     first: str | None = None
@@ -183,10 +200,9 @@ async def open_reply(
 
 
 @router.post(
-    "/chat",
-    responses={
-        503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"}
-    },
+    "/campaigns/{campaign_id}/chat",
+    responses=NOT_FOUND
+    | {503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"}},
 )
 async def chat(reply: Annotated[OpenReply, Depends(open_reply)]) -> AsyncIterator[ChatEvent]:
     """Stream the Co-DM's reply. If the client disconnects (the user pressed Stop),

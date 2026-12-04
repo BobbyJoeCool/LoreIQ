@@ -1,77 +1,13 @@
-// Conversation state for the chat screen. The conversation lives only in this
-// page: reloading starts fresh (decision D7). Saving chats waits for campaigns.
-import { useCallback, useEffect, useReducer, useRef } from 'react'
-import { ChatError, isAbort, streamChat, type ChatErrorCode, type ChatMessage } from '../api/client'
+// The chat screen's conversation in one campaign. Turns and draft live in the
+// ChatStore, keyed by campaign, so they survive switching away and back (D34).
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { ChatError, isAbort, streamChat, type ChatMessage } from '../api/client'
+import type { Action, Turn } from './chatState'
+import { conversationKey, useChatStore, type ChatCampaign } from './chatStore'
+
+export type { ChatProblem, Turn, TurnState } from './chatState'
 
 export const MAX_MESSAGE_LENGTH = 4000
-
-export type TurnState = 'streaming' | 'done' | 'stopped' | 'failed'
-
-export type Turn = {
-  id: number
-  role: 'user' | 'assistant'
-  content: string
-  state: TurnState
-}
-
-export type ChatProblem = { code: ChatErrorCode; message: string; partway: boolean }
-
-type State = {
-  turns: Turn[]
-  draft: string
-  streaming: boolean
-  problem: ChatProblem | null
-}
-
-type Action =
-  | { type: 'draft'; text: string }
-  | { type: 'start'; text: string; userId: number; replyId: number }
-  | { type: 'token'; id: number; text: string }
-  | { type: 'finish'; id: number; state: TurnState }
-  | { type: 'remove'; ids: number[] }
-  | { type: 'problem'; problem: ChatProblem | null }
-  | { type: 'idle' }
-
-const initialState: State = { turns: [], draft: '', streaming: false, problem: null }
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case 'draft':
-      return { ...state, draft: action.text }
-    case 'start':
-      return {
-        ...state,
-        draft: '',
-        streaming: true,
-        problem: null,
-        turns: [
-          ...state.turns,
-          { id: action.userId, role: 'user', content: action.text, state: 'done' },
-          { id: action.replyId, role: 'assistant', content: '', state: 'streaming' },
-        ],
-      }
-    case 'token':
-      return {
-        ...state,
-        turns: state.turns.map((turn) =>
-          turn.id === action.id ? { ...turn, content: turn.content + action.text } : turn,
-        ),
-      }
-    case 'finish':
-      return {
-        ...state,
-        turns: state.turns.map((turn) =>
-          turn.id === action.id ? { ...turn, state: action.state } : turn,
-        ),
-      }
-    case 'remove':
-      return { ...state, turns: state.turns.filter((turn) => !action.ids.includes(turn.id)) }
-    case 'problem':
-      return { ...state, problem: action.problem }
-    case 'idle':
-      return { ...state, streaming: false }
-  }
-}
 
 /** What goes to the API: every turn with text, in order, then the new message. */
 function history(turns: Turn[], text: string): ChatMessage[] {
@@ -83,30 +19,34 @@ function history(turns: Turn[], text: string): ChatMessage[] {
   ]
 }
 
-export function useChat({ onFailure }: { onFailure?: () => void } = {}) {
-  const [state, dispatch] = useReducer(reducer, initialState)
+export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () => void } = {}) {
+  const store = useChatStore()
+  const campaignId = campaign.id
+  const key = conversationKey(campaign)
+  const state = useSyncExternalStore(store.subscribe, () => store.get(key))
+  const dispatch = useCallback((action: Action) => store.dispatch(key, action), [store, key])
   const controller = useRef<AbortController | null>(null)
-  const nextId = useRef(1)
 
-  const setDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), [])
+  const setDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), [dispatch])
 
-  // Leaving the screen (another campaign, another page) cancels a reply still
-  // streaming, which stops Ollama generating text nobody will see.
+  // Leaving the screen (another campaign, another page) stops a reply still
+  // streaming, like Stop: what arrived stays in the conversation, marked stopped,
+  // and Ollama stops generating text nobody is reading.
   useEffect(() => () => controller.current?.abort(), [])
 
   const send = useCallback(async () => {
     const text = state.draft
     if (!text.trim() || state.streaming) return
 
-    const userId = nextId.current++
-    const replyId = nextId.current++
+    const userId = store.nextId()
+    const replyId = store.nextId()
     const abort = new AbortController()
     controller.current = abort
     dispatch({ type: 'start', text, userId, replyId })
 
     let received = ''
     try {
-      for await (const event of streamChat(history(state.turns, text), abort.signal)) {
+      for await (const event of streamChat(campaignId, history(state.turns, text), abort.signal)) {
         if (event.type === 'token') {
           received += event.text
           dispatch({ type: 'token', id: replyId, text: event.text })
@@ -145,10 +85,10 @@ export function useChat({ onFailure }: { onFailure?: () => void } = {}) {
       controller.current = null
       dispatch({ type: 'idle' })
     }
-  }, [state.draft, state.streaming, state.turns, onFailure])
+  }, [state.draft, state.streaming, state.turns, onFailure, store, campaignId, dispatch])
 
   const stop = useCallback(() => controller.current?.abort(), [])
-  const clearProblem = useCallback(() => dispatch({ type: 'problem', problem: null }), [])
+  const clearProblem = useCallback(() => dispatch({ type: 'problem', problem: null }), [dispatch])
 
   return { ...state, setDraft, send, stop, clearProblem }
 }

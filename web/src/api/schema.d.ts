@@ -47,7 +47,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/chat": {
+    "/api/campaigns/{campaign_id}/chat": {
         parameters: {
             query?: never;
             header?: never;
@@ -61,7 +61,7 @@ export interface paths {
          * @description Stream the Co-DM's reply. If the client disconnects (the user pressed Stop),
          *     the stream is closed, which closes the request to Ollama and stops generation.
          */
-        post: operations["chat_api_chat_post"];
+        post: operations["chat_api_campaigns__campaign_id__chat_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -343,11 +343,13 @@ export interface operations {
             };
         };
     };
-    chat_api_chat_post: {
+    chat_api_campaigns__campaign_id__chat_post: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                campaign_id: number;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -363,6 +365,15 @@ export interface operations {
                 };
                 content: {
                     "application/jsonl": unknown;
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignErrorResponse"];
                 };
             };
             /** @description Validation Error */

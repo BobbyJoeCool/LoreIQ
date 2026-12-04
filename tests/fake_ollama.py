@@ -18,11 +18,14 @@ Test controls, written anywhere in the last user message:
 
 - [fake:slow]   stream slowly (about 5 words a second), e.g. to press Stop mid-reply
 - [fake:error]  send a few words, then an Ollama error line, and stop
+- [fake:campaign]  reply "Campaign: <name>", the campaign named in the system
+                   message (or "none"), so E2E can prove the prompt is scoped
 """
 
 import asyncio
 import json
 import os
+import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
@@ -54,7 +57,13 @@ def now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def reply_for(prompt: str) -> str:
+CAMPAIGN_LINE = re.compile(r'^The campaign is "(.*)"\.$', re.MULTILINE)
+
+
+def reply_for(prompt: str, system: str = "") -> str:
+    if "[fake:campaign]" in prompt:
+        found = CAMPAIGN_LINE.search(system)
+        return f"Campaign: {found[1] if found else 'none'}"
     topic = prompt.replace("[fake:slow]", "").replace("[fake:error]", "").strip()
     return (
         f"Here are three ideas about: {topic}\n\n"
@@ -109,7 +118,8 @@ async def chat(request: ChatRequest):
         return not_found(request.model)
 
     prompt = next((m.content for m in reversed(request.messages) if m.role == "user"), "")
-    text = reply_for(prompt)
+    system = next((m.content for m in request.messages if m.role == "system"), "")
+    text = reply_for(prompt, system)
 
     if not request.stream:
         return {

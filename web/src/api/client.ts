@@ -16,6 +16,7 @@ export type CampaignErrorCode = Schemas['CampaignErrorDetail']['code']
 /** Codes from the API, plus the ways the UI itself can fail to get a reply. */
 export type ChatErrorCode =
   | Schemas['ErrorDetail']['code']
+  | 'campaign_not_found'
   | 'api_unreachable'
   | 'api_error'
   | 'invalid_request'
@@ -133,6 +134,12 @@ function isChatEvent(value: unknown): value is ChatEvent {
 }
 
 async function failure(response: Response): Promise<ChatError> {
+  if (response.status === 404) {
+    const body = (await response.json().catch(() => null)) as { detail?: { code?: string } } | null
+    if (body?.detail?.code === 'campaign_not_found') {
+      return new ChatError('campaign_not_found', "This campaign doesn't exist any more.")
+    }
+  }
   if (response.status === 503) {
     const body = (await response.json().catch(() => null)) as Schemas['ErrorResponse'] | null
     if (body?.detail?.code) return new ChatError(body.detail.code, body.detail.message)
@@ -149,16 +156,18 @@ async function failure(response: Response): Promise<ChatError> {
 }
 
 /**
- * Send the conversation and stream the Co-DM's reply as events. Aborting the
- * signal (the Stop button) cancels the request, which stops generation in Ollama.
+ * Send the conversation in a campaign and stream the Co-DM's reply as events.
+ * Aborting the signal (the Stop button) cancels the request, which stops
+ * generation in Ollama.
  */
 export async function* streamChat(
+  campaignId: number,
   messages: ChatMessage[],
   signal?: AbortSignal,
 ): AsyncGenerator<ChatEvent, void, undefined> {
   let response: Response
   try {
-    response = await fetch('/api/chat', {
+    response = await fetch(`/api/campaigns/${campaignId}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages }),

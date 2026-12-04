@@ -1,4 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
+import { useOutletContext } from 'react-router'
+import type { Campaign } from '../api/client'
+import { campaignKeys } from '../api/queries'
 import { bannerMessage } from './bannerMessage'
 import styles from './ChatScreen.module.css'
 import { Composer } from './Composer'
@@ -7,9 +11,18 @@ import { StatusBanner } from '../ui/StatusBanner'
 import { useChat } from './useChat'
 import { useStatus } from './useStatus'
 
+/** The chat in the campaign from the route (CampaignLayout provides it). */
 export function ChatScreen() {
+  const campaign = useOutletContext<Campaign>()
+  const queryClient = useQueryClient()
   const status = useStatus()
-  const chat = useChat({ onFailure: status.refresh })
+  const onFailure = useCallback(() => {
+    void status.refresh()
+    // A campaign deleted on another device: reloading it turns this screen
+    // into "Campaign not found".
+    void queryClient.invalidateQueries({ queryKey: campaignKeys.one(campaign.id) })
+  }, [status, queryClient, campaign.id])
+  const chat = useChat(campaign, { onFailure })
   const banner = bannerMessage(status.status, status.apiReachable, chat.problem)
 
   const retry = useCallback(() => {

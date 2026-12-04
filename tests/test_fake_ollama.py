@@ -77,3 +77,28 @@ def test_words_split_joins_back_to_the_original():
     text = "One two\n\nthree. **Four**"
 
     assert "".join(fake_ollama.words(text)) == text
+
+
+@pytest.mark.parametrize(
+    ("system", "expected"),
+    [
+        ('Co-DM.\n\nThe campaign is "The "Iron" Coast".\n', 'Campaign: The "Iron" Coast'),
+        ('Persona.\n\nThe campaign is "Zaonus".\nAbout it:\nLow magic.\n', "Campaign: Zaonus"),
+        ("No campaign here.", "Campaign: none"),
+    ],
+)
+async def test_campaign_control_names_the_campaign_in_the_system_message(
+    fake_ollama_client, system, expected
+):
+    body = {
+        "model": fake_ollama.MODEL,
+        "stream": False,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": "which one? [fake:campaign]"},
+        ],
+    }
+
+    response = await fake_ollama_client.post("/api/chat", json=body)
+
+    assert response.json()["message"]["content"] == expected

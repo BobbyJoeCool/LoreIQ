@@ -7,7 +7,8 @@ from loreiq_core import openapi
 def test_schema_describes_the_streamed_chat_events():
     spec = json.loads(openapi.schema_json())
 
-    stream = spec["paths"]["/api/chat"]["post"]["responses"]["200"]["content"]["application/jsonl"]
+    chat = spec["paths"]["/api/campaigns/{campaign_id}/chat"]["post"]
+    stream = chat["responses"]["200"]["content"]["application/jsonl"]
     refs = {item["$ref"] for item in stream["itemSchema"]["oneOf"]}
     assert refs == {
         "#/components/schemas/TokenEvent",
@@ -19,7 +20,7 @@ def test_schema_describes_the_streamed_chat_events():
 def test_schema_describes_the_503_error_and_the_status_report():
     spec = json.loads(openapi.schema_json())
 
-    chat_503 = spec["paths"]["/api/chat"]["post"]["responses"]["503"]
+    chat_503 = spec["paths"]["/api/campaigns/{campaign_id}/chat"]["post"]["responses"]["503"]
     assert chat_503["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorResponse")
     assert {"Status", "OllamaStatus", "Health", "ChatRequest"} <= set(spec["components"]["schemas"])
 

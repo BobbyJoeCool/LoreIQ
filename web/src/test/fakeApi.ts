@@ -53,6 +53,17 @@ export function fakeApi(initial: Campaign[] = []) {
       state.campaigns.unshift(created)
       return Response.json(created, { status: 201 })
     }
+    const chat = path.match(/^\/api\/campaigns\/(\d+)\/chat$/)
+    if (chat && method === 'POST') {
+      const found = state.campaigns.find((item) => item.id === Number(chat[1]))
+      if (!found) return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+      const messages = (body as unknown as { messages: { content: string }[] }).messages
+      const text = `${found.name} heard: ${messages[messages.length - 1].content}`
+      const lines = [{ type: 'token', text }, { type: 'done' }]
+      return new Response(lines.map((item) => JSON.stringify(item)).join('\n') + '\n', {
+        headers: { 'Content-Type': 'application/jsonl' },
+      })
+    }
     const match = path.match(/^\/api\/campaigns\/(\d+)(\/open)?$/)
     const found = match && state.campaigns.find((item) => item.id === Number(match[1]))
     if (!found) return error(404, 'campaign_not_found', "That campaign doesn't exist.")
