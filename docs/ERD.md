@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 1** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`).
+**Schema version 2** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, then `0002_ids_never_reused.sql`).
 
 ## Contents
 
@@ -27,7 +27,7 @@ erDiagram
     tags ||--o{ lore_entry_tags : "is applied by"
 
     campaigns {
-        INTEGER id PK
+        INTEGER id PK "never reused"
         TEXT name UK "unique, ignoring case"
         TEXT description "read by the Co-DM"
         TEXT created_at "UTC, ISO 8601"
@@ -36,7 +36,7 @@ erDiagram
     }
 
     lore_entries {
-        INTEGER id PK
+        INTEGER id PK "never reused"
         INTEGER campaign_id FK
         TEXT type "npc, pc, location, faction, item, deity, quest, recap, lore, other"
         TEXT name "may repeat"
@@ -81,7 +81,7 @@ One row per campaign.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `id` | INTEGER | Primary key |
+| `id` | INTEGER | Primary key, never reused (`AUTOINCREMENT`) |
 | `name` | TEXT | 1–100 characters; unique, ignoring case |
 | `description` | TEXT | Up to 2,000 characters, may be empty. Sent to the model with every chat message, so a line like "low magic, grim, the gods are dead" shapes every answer |
 | `created_at`, `updated_at` | TEXT | UTC timestamps, ISO 8601 |
@@ -93,7 +93,7 @@ One row per piece of lore.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `id` | INTEGER | Primary key |
+| `id` | INTEGER | Primary key, never reused (`AUTOINCREMENT`) |
 | `campaign_id` | INTEGER | The campaign it belongs to |
 | `type` | TEXT | One of ten: `npc`, `pc` (player character), `location`, `faction`, `item`, `deity`, `quest` (plot or quest), `recap` (session recap), `lore` (world lore), `other` |
 | `name` | TEXT | 1–200 characters. Names may repeat: two NPCs called Tom in different towns are normal |
@@ -130,6 +130,8 @@ Every foreign key is `ON DELETE CASCADE`, so deleting a campaign removes everyth
 **Aliases and tags get tables; fields are JSON.** Aliases are looked up ("which entry is called Thorin?"), and so are tags (filtering, listing them for autocomplete), so both need indexes, which means rows. Fields are only ever shown with their entry and searched as text, so an ordered list stored on the entry is enough, and keeps their order without a position column. SQLite's JSON functions can still query them if that changes.
 
 **Integer ids.** One user, one database file. Integers keep URLs short (`/campaigns/3/lore/41`) and tests readable. A globally unique id can be added as a column if sync or sharing ever needs one.
+
+**Campaign and entry ids are never reused** (`AUTOINCREMENT`, migration 2). A plain `INTEGER PRIMARY KEY` gives a new row the highest id plus one, so deleting the newest campaign or entry let the next one take its id. An old link or an editor still open in another tab then reached a different row, and saving that editor overwrote an entry it never loaded. Tags and the link tables keep plain keys: nothing outside the database holds their ids.
 
 **Text timestamps in UTC.** `2026-12-04T14:03:22Z` is readable when inspecting the database, sorts correctly as text, and goes straight into JSON.
 

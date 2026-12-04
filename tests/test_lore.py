@@ -558,3 +558,25 @@ def test_openapi_lists_the_lore_error_codes(client):
         "campaign_not_found",
         "lore_entry_not_found",
     ]
+
+
+def test_saving_a_deleted_entry_never_reaches_its_replacement(client, cid):
+    """An editor left open on an entry that's since been deleted and replaced (in
+    another tab) gets a 404 on save, instead of overwriting the new entry."""
+    old = create(client, cid, name="Borin")
+    client.delete(url(cid, old["id"]))
+    replacement = create(client, cid, name="Mara")
+
+    response = client.patch(url(cid, old["id"]), json={"name": "Borin", "body": "Stale draft."})
+
+    assert response.status_code == 404
+    assert replacement["id"] != old["id"]
+    assert client.get(url(cid, replacement["id"])).json()["name"] == "Mara"
+
+
+def test_a_deleted_campaigns_url_never_opens_a_new_campaign(client):
+    old = campaign(client, "Old")
+    client.delete(f"/api/campaigns/{old}")
+
+    assert campaign(client, "New") != old
+    assert client.get(f"/api/campaigns/{old}").status_code == 404

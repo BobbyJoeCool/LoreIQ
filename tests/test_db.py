@@ -396,3 +396,67 @@ def test_utc_now_is_iso_with_milliseconds_and_sorts_as_text():
     assert len(first) == len("2026-12-04T14:03:22.123Z")
     assert first.endswith("Z")
     assert first <= second
+
+
+# --- Ids are never reused (migration 0002) ---------------------------------------------
+
+
+def test_a_deleted_campaigns_id_is_never_reused(connection):
+    first = add_campaign(connection, "First")
+    newest = add_campaign(connection, "Newest")
+    connection.execute("DELETE FROM campaigns WHERE id = ?", (newest,))
+
+    replacement = add_campaign(connection, "Replacement")
+
+    assert replacement not in (first, newest)
+
+
+def test_a_deleted_entrys_id_is_never_reused(connection):
+    campaign_id = add_campaign(connection)
+    newest = add_entry(connection, campaign_id, name="Borin")
+    connection.execute("DELETE FROM lore_entries WHERE id = ?", (newest,))
+
+    assert add_entry(connection, campaign_id, name="Mara") != newest
+
+
+def test_migration_2_keeps_every_row_and_link(path):
+    """A database made by version 1 comes through the table rebuild intact."""
+    db.migrate(path, db.load_migrations()[:1])
+    with raw(path) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(
+            "INSERT INTO campaigns (id, name, description, created_at, updated_at,"
+            " last_opened_at) VALUES (3, 'Zaonus', 'Grim.', ?, ?, ?)",
+            (NOW, NOW, NOW),
+        )
+        connection.execute(
+            "INSERT INTO lore_entries (id, campaign_id, type, name, body, fields, dm_only,"
+            " created_at, updated_at) VALUES (7, 3, 'npc', 'Borin', 'A smith.',"
+            ' \'[{"key": "Race", "value": "Dwarf"}]\', 1, ?, ?)',
+            (NOW, NOW),
+        )
+        connection.execute("INSERT INTO lore_aliases VALUES (7, 'the Smith')")
+        connection.execute("INSERT INTO tags (id, campaign_id, name) VALUES (4, 3, 'dwarf')")
+        connection.execute("INSERT INTO lore_entry_tags VALUES (7, 4)")
+        before = {
+            table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES
+        }
+
+    db.migrate(path)
+
+    with raw(path) as connection:
+        after = {table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES}
+        assert after == before
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        # The rebuilt tables keep their constraints and indexes, and the links still
+        # cascade: deleting the campaign takes everything with it.
+        connection.execute("PRAGMA foreign_keys = ON")
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO campaigns (name, created_at, updated_at) VALUES ('zaonus', ?, ?)",
+                (NOW, NOW),
+            )
+        connection.execute("DELETE FROM campaigns WHERE id = 3")
+        left = {t: connection.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
+        assert set(left.values()) == {0}
