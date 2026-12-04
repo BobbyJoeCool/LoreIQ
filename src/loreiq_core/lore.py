@@ -4,6 +4,8 @@ Entries always live under their campaign (/api/campaigns/{id}/lore/...): an
 entry id from another campaign is a 404, so no URL reaches across campaigns.
 Aliases and tags are sent and received as plain lists of names; tags are shared
 by a campaign's entries, created when first used and removed when unused.
+Entries imported from the campaign's Obsidian vault (source "vault") are
+read-only here: the vault is where they're edited.
 
 Write routes start with a write, never a read: in WAL mode a transaction that
 has read can't become a writer once another connection has committed, and
@@ -13,6 +15,7 @@ SQLite fails at once instead of waiting (see the campaign PATCH).
 import json
 import re
 import sqlite3
+from collections.abc import Iterator
 from functools import cache
 from importlib.resources import files
 from typing import Annotated, Literal
@@ -82,6 +85,13 @@ def list_lore_types() -> list[LoreType]:
 class LoreField(BaseModel):
     key: FieldKey
     value: FieldValue
+
+
+class StoredField(BaseModel):
+    """A field as stored. Imported notes aren't held to the editor's limits (D67)."""
+
+    key: str
+    value: str
 
 
 def unique_labels(labels: list[str], limit: int, what: str) -> list[str]:
@@ -165,7 +175,14 @@ class LoreEntrySummary(BaseModel):
     aliases: list[str]
     tags: list[str]
     dm_only: bool
-    source: str
+    source: Literal["manual", "vault"]
+    vault_file: str | None = Field(
+        description="The note's path inside the vault; vault entries only"
+    )
+    file_modified_at: str | None = Field(description="When the note's file last changed")
+    also_in_vault: bool = Field(
+        description="A hand-written entry whose name a vault entry also has"
+    )
     created_at: str
     updated_at: str
 
@@ -178,9 +195,16 @@ class LoreEntry(BaseModel):
     body: str
     aliases: list[str]
     tags: list[str]
-    fields: list[LoreField]
+    fields: list[StoredField]
     dm_only: bool
-    source: str
+    source: Literal["manual", "vault"]
+    vault_file: str | None = Field(
+        description="The note's path inside the vault; vault entries only"
+    )
+    file_modified_at: str | None = Field(description="When the note's file last changed")
+    also_in_vault: bool = Field(
+        description="A hand-written entry whose name a vault entry also has"
+    )
     created_at: str
     updated_at: str
 
@@ -191,7 +215,7 @@ class Tag(BaseModel):
 
 
 class LoreErrorDetail(BaseModel):
-    code: Literal["campaign_not_found", "lore_entry_not_found"]
+    code: Literal["campaign_not_found", "lore_entry_not_found", "lore_entry_read_only"]
     message: str
 
 
@@ -202,6 +226,7 @@ class LoreErrorResponse(BaseModel):
 NOT_FOUND = {
     404: {"model": LoreErrorResponse, "description": "No such campaign, or no such entry in it"}
 }
+READ_ONLY = {409: {"model": LoreErrorResponse, "description": "A vault entry: edit it in Obsidian"}}
 
 
 # --- Queries ---------------------------------------------------------------------------
@@ -209,6 +234,20 @@ NOT_FOUND = {
 
 def entry_not_found():
     return api_error(404, "lore_entry_not_found", "That lore entry doesn't exist.")
+
+
+def read_only():
+    return api_error(
+        409,
+        "lore_entry_read_only",
+        "This entry comes from the campaign's Obsidian vault. Edit it in Obsidian.",
+    )
+
+
+def refuse_change(db: sqlite3.Connection, campaign_id: int, entry_id: int):
+    """Why a write that matched no manual entry changed nothing: 404 or read-only."""
+    fetch_entry(db, campaign_id, entry_id)  # raises the 404
+    return read_only()
 
 
 def without(row: sqlite3.Row, *columns: str) -> dict:
@@ -234,8 +273,24 @@ def plain_line(line: str) -> str:
     return EMPHASIS.sub("", line).strip()
 
 
+CALLOUT_START = re.compile(r"^\s*>\s*\[![\w-]+")
+
+
+def outside_callouts(body: str) -> Iterator[str]:
+    """The body's lines, leaving out Obsidian callouts (`> [!infobox]` and the `>`
+    lines under it), so a vault note's infobox doesn't become its excerpt."""
+    in_callout = False
+    for line in body.splitlines():
+        if CALLOUT_START.match(line):
+            in_callout = True
+        elif not line.lstrip().startswith(">"):
+            in_callout = False
+        if not in_callout:
+            yield line
+
+
 def excerpt(body: str) -> str:
-    line = next((plain for raw in body.splitlines() if (plain := plain_line(raw))), "")
+    line = next((plain for raw in outside_callouts(body) if (plain := plain_line(raw))), "")
     return line if len(line) <= EXCERPT_LENGTH else line[: EXCERPT_LENGTH - 1].rstrip() + "…"
 
 
@@ -248,6 +303,15 @@ def names_by_entry(db: sqlite3.Connection, sql: str, params: tuple) -> dict[int,
 
 
 ALIASES = "SELECT a.entry_id, a.alias FROM lore_aliases a JOIN lore_entries e ON e.id = a.entry_id"
+VAULT_NAMES = "SELECT DISTINCT name FROM lore_entries WHERE campaign_id = ? AND source = 'vault'"
+
+
+def vault_names(db: sqlite3.Connection, campaign_id: int) -> set[str]:
+    """The names of the campaign's vault entries, folded, for the "also in the vault"
+    flag (compared in Python: SQLite's NOCASE only folds ASCII)."""
+    return {name.casefold() for (name,) in db.execute(VAULT_NAMES, (campaign_id,))}
+
+
 TAGS = """
     SELECT et.entry_id, t.name FROM lore_entry_tags et
     JOIN tags t ON t.id = et.tag_id
@@ -264,10 +328,12 @@ def fetch_entry(db: sqlite3.Connection, campaign_id: int, entry_id: int) -> Lore
     aliases = names_by_entry(db, ALIASES + " WHERE e.id = ? ORDER BY a.rowid", (entry_id,))
     tags = names_by_entry(db, TAGS + " WHERE e.id = ? ORDER BY t.name COLLATE NOCASE", (entry_id,))
     return LoreEntry(
-        **without(row, "fields"),
+        **without(row, "fields", "content_hash"),
         fields=json.loads(row["fields"]),
         aliases=aliases.get(entry_id, []),
         tags=tags.get(entry_id, []),
+        also_in_vault=row["source"] == "manual"
+        and row["name"].casefold() in vault_names(db, campaign_id),
     )
 
 
@@ -344,6 +410,7 @@ def list_lore(
 
     # Matched in Python, not SQL: SQLite's lower() only folds ASCII letters.
     needle = (q or "").strip().casefold()
+    in_vault = vault_names(db, campaign_id)
     entries = []
     for row in rows:
         names = [row["name"], *aliases.get(row["id"], [])]
@@ -351,10 +418,11 @@ def list_lore(
             continue
         entries.append(
             LoreEntrySummary(
-                **without(row, "body", "fields"),
+                **without(row, "body", "fields", "content_hash"),
                 excerpt=excerpt(row["body"]),
                 aliases=aliases.get(row["id"], []),
                 tags=tags.get(row["id"], []),
+                also_in_vault=row["source"] == "manual" and row["name"].casefold() in in_vault,
             )
         )
     entries.sort(key=lambda entry: (entry.name.casefold(), entry.id))
@@ -396,14 +464,14 @@ def get_lore(campaign_id: int, entry_id: int, db: Db) -> LoreEntry:
     return fetch_entry(db, campaign_id, entry_id)
 
 
-@router.patch("/campaigns/{campaign_id}/lore/{entry_id}", responses=NOT_FOUND)
+@router.patch("/campaigns/{campaign_id}/lore/{entry_id}", responses=NOT_FOUND | READ_ONLY)
 def update_lore(campaign_id: int, entry_id: int, body: LoreEntryUpdate, db: Db) -> LoreEntry:
     fields = None if body.fields is None else [item.model_dump() for item in body.fields]
     cursor = db.execute(
         "UPDATE lore_entries SET type = coalesce(?, type), name = coalesce(?, name),"
         " body = coalesce(?, body), fields = coalesce(?, fields),"
         " dm_only = coalesce(?, dm_only), updated_at = ?"
-        " WHERE id = ? AND campaign_id = ?",
+        " WHERE id = ? AND campaign_id = ? AND source = 'manual'",
         (
             body.type,
             body.name,
@@ -416,7 +484,7 @@ def update_lore(campaign_id: int, entry_id: int, body: LoreEntryUpdate, db: Db) 
         ),
     )
     if cursor.rowcount == 0:
-        raise entry_not_found()
+        raise refuse_change(db, campaign_id, entry_id)
     if body.aliases is not None:
         set_aliases(db, entry_id, body.aliases)
     if body.tags is not None:
@@ -426,13 +494,18 @@ def update_lore(campaign_id: int, entry_id: int, body: LoreEntryUpdate, db: Db) 
     return fetch_entry(db, campaign_id, entry_id)
 
 
-@router.delete("/campaigns/{campaign_id}/lore/{entry_id}", status_code=204, responses=NOT_FOUND)
+@router.delete(
+    "/campaigns/{campaign_id}/lore/{entry_id}",
+    status_code=204,
+    responses=NOT_FOUND | READ_ONLY,
+)
 def delete_lore(campaign_id: int, entry_id: int, db: Db) -> Response:
     cursor = db.execute(
-        "DELETE FROM lore_entries WHERE id = ? AND campaign_id = ?", (entry_id, campaign_id)
+        "DELETE FROM lore_entries WHERE id = ? AND campaign_id = ? AND source = 'manual'",
+        (entry_id, campaign_id),
     )
     if cursor.rowcount == 0:
-        raise entry_not_found()
+        raise refuse_change(db, campaign_id, entry_id)
     remove_unused_tags(db, campaign_id)
     db.commit()
     return Response(status_code=204)

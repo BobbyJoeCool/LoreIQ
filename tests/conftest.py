@@ -12,6 +12,7 @@ from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
 
 FAKE_OLLAMA_URL = "http://fake-ollama"
+LOCAL_ADDRESS = ("127.0.0.1", 50000)
 
 
 @pytest.fixture
@@ -42,14 +43,17 @@ def make_client(settings) -> Iterator[Callable[..., TestClient]]:
         def make(
             transport: httpx2.AsyncBaseTransport | None = None,
             model: ChatModel | None = None,
+            address: tuple[str, int] = LOCAL_ADDRESS,
             **overrides,
         ) -> TestClient:
-            """`model` replaces the Ollama client outright (a test double)."""
+            """`model` replaces the Ollama client outright (a test double); `address`
+            is where requests come from (this Mac by default)."""
             app_settings = settings.model_copy(update=overrides)
             if model is None:
                 transport = transport or fake_ollama_transport()
                 model = OllamaClient(FAKE_OLLAMA_URL, transport=transport)
-            return stack.enter_context(TestClient(create_app(app_settings, chat_model=model)))
+            app = create_app(app_settings, chat_model=model)
+            return stack.enter_context(TestClient(app, client=address))
 
         yield make
 

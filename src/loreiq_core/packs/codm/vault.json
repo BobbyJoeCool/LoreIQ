@@ -2,5 +2,40 @@
   "skip_folders": ["Templates", "Images", "Maps", "Random Unused Stuff", "*Indexes"],
   "max_note_bytes": 1048576,
   "plugin_blocks": ["leaflet", "calendarium", "ccard", "aat-*", "dataview", "dataviewjs", "meta-bind*", "tracker"],
-  "infobox_callouts": ["infobox"]
+  "infobox_callouts": ["infobox"],
+  "folder_types": {
+    "People/NPCs": "npc",
+    "People/Player Characters": "pc",
+    "People/Bad Guys": "npc",
+    "Locations": "location",
+    "Planes of Existance": "location",
+    "Organizations": "faction",
+    "Pantheon": "deity",
+    "Plotlines and Quests": "quest",
+    "Session Recaps": "recap",
+    "Recaps 2": "recap",
+    "History and Lore": "lore",
+    "World Information": "lore",
+    "Magics": "lore",
+    "Stories": "lore",
+    "Homebrew Magic Items": "item",
+    "Miscellany": "other",
+    "Non-RAW Rules": "other"
+  },
+  "dm_only_folders": ["People/Bad Guys", "Plotlines and Quests"],
+  "tag_types": {
+    "npc": "npc",
+    "pc": "pc",
+    "deity": "deity",
+    "quest": "quest",
+    "recap": "recap",
+    "location": "location",
+    "town": "location",
+    "country": "location",
+    "shop": "location",
+    "organization": "faction",
+    "history": "lore",
+    "lore": "lore"
+  },
+  "dm_only_tags": ["secret", "dm-only"]
 }

@@ -754,6 +754,16 @@
               }
             }
           },
+          "409": {
+            "description": "A vault entry: edit it in Obsidian",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -798,6 +808,16 @@
           },
           "404": {
             "description": "No such campaign, or no such entry in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A vault entry: edit it in Obsidian",
             "content": {
               "application/json": {
                 "schema": {
@@ -859,6 +879,264 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/vault": {
+      "get": {
+        "tags": [
+          "vault"
+        ],
+        "summary": "Get Vault",
+        "description": "The campaign's vault, its last import, and the running import's progress.",
+        "operationId": "get_vault_api_campaigns__campaign_id__vault_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "vault"
+        ],
+        "summary": "Set Vault",
+        "description": "Set the vault folder (and extra excludes), then import it in the background.\nA different folder replaces the old vault's entries.",
+        "operationId": "set_vault_api_campaigns__campaign_id__vault_put",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only this Mac may set the vault path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The path isn't a vault folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "vault"
+        ],
+        "summary": "Clear Vault",
+        "description": "Disconnect the vault and delete the entries it imported.",
+        "operationId": "clear_vault_api_campaigns__campaign_id__vault_delete",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only this Mac may set the vault path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/vault/import": {
+      "post": {
+        "tags": [
+          "vault"
+        ],
+        "summary": "Rescan Vault",
+        "description": "Import the vault again (Re-scan). Unchanged notes are skipped. If an import\nis already running, this returns its progress instead of starting another.",
+        "operationId": "rescan_vault_api_campaigns__campaign_id__vault_import_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The campaign has no vault",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
                 }
               }
             }
@@ -1164,6 +1442,152 @@
         ],
         "title": "Health"
       },
+      "ImportProgress": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "stopped",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "scanning",
+              "reading",
+              "finishing"
+            ],
+            "title": "Phase"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Notes found"
+          },
+          "read": {
+            "type": "integer",
+            "title": "Read",
+            "description": "Notes read so far"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/NoteWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedFile"
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
+          "waiting": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Waiting",
+            "description": "Notes still only in iCloud, not downloaded yet"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "phase",
+          "started_at",
+          "finished_at",
+          "total",
+          "read",
+          "added",
+          "updated",
+          "unchanged",
+          "removed",
+          "warnings",
+          "skipped",
+          "waiting",
+          "error"
+        ],
+        "title": "ImportProgress"
+      },
+      "LastImport": {
+        "properties": {
+          "finished_at": {
+            "type": "string",
+            "title": "Finished At"
+          },
+          "notes": {
+            "type": "integer",
+            "title": "Notes",
+            "description": "Vault entries the campaign holds after it"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "description": "Files and folders it left out"
+          },
+          "warnings": {
+            "type": "integer",
+            "title": "Warnings",
+            "description": "Notes it read with a warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finished_at",
+          "notes",
+          "skipped",
+          "warnings"
+        ],
+        "title": "LastImport"
+      },
       "LoreEntry": {
         "properties": {
           "id": {
@@ -1214,7 +1638,7 @@
           },
           "fields": {
             "items": {
-              "$ref": "#/components/schemas/LoreField"
+              "$ref": "#/components/schemas/StoredField"
             },
             "type": "array",
             "title": "Fields"
@@ -1225,7 +1649,40 @@
           },
           "source": {
             "type": "string",
+            "enum": [
+              "manual",
+              "vault"
+            ],
             "title": "Source"
+          },
+          "vault_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault File",
+            "description": "The note's path inside the vault; vault entries only"
+          },
+          "file_modified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Modified At",
+            "description": "When the note's file last changed"
+          },
+          "also_in_vault": {
+            "type": "boolean",
+            "title": "Also In Vault",
+            "description": "A hand-written entry whose name a vault entry also has"
           },
           "created_at": {
             "type": "string",
@@ -1248,6 +1705,9 @@
           "fields",
           "dm_only",
           "source",
+          "vault_file",
+          "file_modified_at",
+          "also_in_vault",
           "created_at",
           "updated_at"
         ],
@@ -1380,7 +1840,40 @@
           },
           "source": {
             "type": "string",
+            "enum": [
+              "manual",
+              "vault"
+            ],
             "title": "Source"
+          },
+          "vault_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault File",
+            "description": "The note's path inside the vault; vault entries only"
+          },
+          "file_modified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Modified At",
+            "description": "When the note's file last changed"
+          },
+          "also_in_vault": {
+            "type": "boolean",
+            "title": "Also In Vault",
+            "description": "A hand-written entry whose name a vault entry also has"
           },
           "created_at": {
             "type": "string",
@@ -1402,6 +1895,9 @@
           "tags",
           "dm_only",
           "source",
+          "vault_file",
+          "file_modified_at",
+          "also_in_vault",
           "created_at",
           "updated_at"
         ],
@@ -1526,7 +2022,8 @@
             "type": "string",
             "enum": [
               "campaign_not_found",
-              "lore_entry_not_found"
+              "lore_entry_not_found",
+              "lore_entry_read_only"
             ],
             "title": "Code"
           },
@@ -1614,6 +2111,24 @@
         ],
         "title": "LoreType"
       },
+      "NoteWarning": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "message"
+        ],
+        "title": "NoteWarning"
+      },
       "OllamaStatus": {
         "properties": {
           "reachable": {
@@ -1642,6 +2157,25 @@
         ],
         "title": "OllamaStatus"
       },
+      "SkippedFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Inside the vault; a folder ends with \"/\""
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "reason"
+        ],
+        "title": "SkippedFile"
+      },
       "Status": {
         "properties": {
           "ollama": {
@@ -1653,6 +2187,25 @@
           "ollama"
         ],
         "title": "Status"
+      },
+      "StoredField": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "StoredField",
+        "description": "A field as stored. Imported notes aren't held to the editor's limits (D67)."
       },
       "Tag": {
         "properties": {
@@ -1731,6 +2284,138 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VaultErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "campaign_not_found",
+              "vault_local_only",
+              "vault_path_not_absolute",
+              "vault_folder_not_found",
+              "vault_not_a_folder",
+              "vault_has_no_notes",
+              "vault_not_set"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "VaultErrorDetail"
+      },
+      "VaultErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/VaultErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "VaultErrorResponse"
+      },
+      "VaultSettings": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path",
+            "description": "The vault's folder on this Mac, as an absolute path"
+          },
+          "excludes": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Excludes",
+            "description": "Extra paths or globs inside the vault to leave out, e.g. \"Drafts/*\"",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "VaultSettings"
+      },
+      "VaultStatus": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path",
+            "description": "The vault's folder, or null when none is set"
+          },
+          "excludes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Excludes"
+          },
+          "entry_count": {
+            "type": "integer",
+            "title": "Entry Count",
+            "description": "Lore entries imported from the vault"
+          },
+          "last_import": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastImport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last import that finished"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The running or latest import since LoreIQ started, with its details"
+          },
+          "can_change": {
+            "type": "boolean",
+            "title": "Can Change",
+            "description": "Whether this device may set or clear the vault path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "excludes",
+          "entry_count",
+          "last_import",
+          "progress",
+          "can_change"
+        ],
+        "title": "VaultStatus"
       }
     }
   }

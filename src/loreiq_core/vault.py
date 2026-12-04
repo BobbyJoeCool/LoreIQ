@@ -71,6 +71,9 @@ class VaultScan:
     notes: list[str]  # note paths inside the vault, sorted
     skipped: list[Skipped]
     waiting: list[str]  # notes only in iCloud for now, by the note's own path
+    # Folders that couldn't be listed ("" for the vault itself): their notes are
+    # unknown, not gone.
+    unreadable: list[str] = field(default_factory=list)
 
 
 def nfc(text: str) -> str:
@@ -85,8 +88,13 @@ def scan(root: Path, rules: VaultRules | None = None) -> VaultScan:
     notes: list[str] = []
     skipped: list[Skipped] = []
     waiting: list[str] = []
+    unreadable: list[str] = []
 
-    for folder, subfolders, filenames in os.walk(root):
+    def cant_list(error: OSError) -> None:
+        relative = Path(error.filename).relative_to(root).as_posix()
+        unreadable.append("" if relative == "." else nfc(relative))
+
+    for folder, subfolders, filenames in os.walk(root, onerror=cant_list):
         relative = Path(folder).relative_to(root)
         for name in sorted(subfolders):
             path = nfc((relative / name).as_posix())
@@ -106,7 +114,9 @@ def scan(root: Path, rules: VaultRules | None = None) -> VaultScan:
             else:
                 notes.append(path)
 
-    return VaultScan(sorted(notes), sorted(skipped, key=lambda s: s.path), sorted(waiting))
+    return VaultScan(
+        sorted(notes), sorted(skipped, key=lambda s: s.path), sorted(waiting), sorted(unreadable)
+    )
 
 
 def folder_skip_reason(path: str, name: str, *, top_level: bool, rules: VaultRules) -> str:

@@ -12,6 +12,12 @@ erDiagram
         TEXT created_at "UTC, ISO 8601"
         TEXT updated_at "UTC, ISO 8601"
         TEXT last_opened_at "nullable; which campaign opens first"
+        TEXT vault_path "nullable; the Obsidian vault folder"
+        TEXT vault_excludes "JSON list of extra paths to leave out"
+        TEXT vault_imported_at "nullable; last finished import"
+        INTEGER vault_note_count "nullable; notes it imported"
+        INTEGER vault_skipped_count "nullable; files it left out"
+        INTEGER vault_warning_count "nullable; notes read with a warning"
     }
 
     lore_entries {
@@ -22,7 +28,10 @@ erDiagram
         TEXT body "Markdown"
         TEXT fields "JSON list of key and value, in order"
         INTEGER dm_only "0 or 1"
-        TEXT source "manual; vault and recap later"
+        TEXT source "manual or vault; recap later"
+        TEXT vault_file "nullable; path inside the vault, unique per campaign"
+        TEXT content_hash "nullable; sha256 of the vault file"
+        TEXT file_modified_at "nullable; when the vault file changed"
         TEXT created_at "UTC, ISO 8601"
         TEXT updated_at "UTC, ISO 8601"
     }

@@ -340,7 +340,9 @@ def test_every_lore_type_is_accepted(connection, type_):
     "values",
     [
         {"type": "dragon"},
-        {"source": "vault"},  # allowed from Phase 3 on, by a migration
+        {"source": "imported"},
+        {"source": "vault"},  # a vault entry must say which file it came from
+        {"vault_file": "People/Borin.md"},  # ...and a manual one can't
         {"dm_only": 2},
         {"fields": "not json"},
         {"fields": '{"Race": "Dwarf"}'},  # fields are an ordered list, not an object
@@ -442,7 +444,7 @@ def test_migration_2_keeps_every_row_and_link(path):
             table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES
         }
 
-    db.migrate(path)
+    db.migrate(path, db.load_migrations()[:2])
 
     with raw(path) as connection:
         after = {table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES}
@@ -460,3 +462,118 @@ def test_migration_2_keeps_every_row_and_link(path):
         connection.execute("DELETE FROM campaigns WHERE id = 3")
         left = {t: connection.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
         assert set(left.values()) == {0}
+
+
+# --- Vault columns (migration 0003) ------------------------------------------------------
+
+
+def add_vault_entry(connection, campaign_id, vault_file, **values) -> int:
+    return add_entry(connection, campaign_id, source="vault", vault_file=vault_file, **values)
+
+
+def test_a_vault_file_is_unique_per_campaign(connection):
+    first, second = add_campaign(connection), add_campaign(connection, "Other world")
+    add_vault_entry(connection, first, "People/Borin.md")
+    add_vault_entry(connection, second, "People/Borin.md")  # another campaign: fine
+
+    with pytest.raises(sqlite3.IntegrityError):
+        add_vault_entry(connection, first, "People/Borin.md")
+
+
+def test_manual_entries_need_no_vault_file(connection):
+    campaign_id = add_campaign(connection)
+    add_entry(connection, campaign_id)
+    add_entry(connection, campaign_id)
+
+    assert count(connection, "lore_entries") == 2
+
+
+def test_vault_excludes_must_be_a_json_list(connection):
+    campaign_id = add_campaign(connection)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(
+            "UPDATE campaigns SET vault_excludes = '\"Drafts\"' WHERE id = ?", (campaign_id,)
+        )
+
+
+def version_2_database(path) -> None:
+    """A database made by version 2, with a campaign, an entry, an alias and a tag,
+    whose newest entry (id 9) was deleted."""
+    db.migrate(path, db.load_migrations()[:2])
+    with raw(path) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(
+            "INSERT INTO campaigns (id, name, description, created_at, updated_at,"
+            " last_opened_at) VALUES (3, 'Zaonus', 'Grim.', ?, ?, ?)",
+            (NOW, NOW, NOW),
+        )
+        for entry_id in (7, 9):
+            connection.execute(
+                "INSERT INTO lore_entries (id, campaign_id, type, name, body, fields, dm_only,"
+                " created_at, updated_at) VALUES (?, 3, 'npc', 'Borin', 'A smith.',"
+                ' \'[{"key": "Race", "value": "Dwarf"}]\', 1, ?, ?)',
+                (entry_id, NOW, NOW),
+            )
+        connection.execute("DELETE FROM lore_entries WHERE id = 9")
+        connection.execute("INSERT INTO lore_aliases VALUES (7, 'the Smith')")
+        connection.execute("INSERT INTO tags (id, campaign_id, name) VALUES (4, 3, 'dwarf')")
+        connection.execute("INSERT INTO lore_entry_tags VALUES (7, 4)")
+
+
+def test_migration_3_keeps_every_row_and_link(path):
+    version_2_database(path)
+    with raw(path) as connection:
+        before = {
+            table: connection.execute(f"SELECT * FROM {table}").fetchall() for table in TABLES
+        }
+
+    db.migrate(path, db.load_migrations()[:3])
+
+    with raw(path) as connection:
+        connection.row_factory = sqlite3.Row
+        campaign = dict(connection.execute("SELECT * FROM campaigns").fetchone())
+        entry = dict(connection.execute("SELECT * FROM lore_entries").fetchone())
+        connection.row_factory = None
+        assert campaign == {
+            "id": 3, "name": "Zaonus", "description": "Grim.", "created_at": NOW,
+            "updated_at": NOW, "last_opened_at": NOW, "vault_path": None,
+            "vault_excludes": "[]", "vault_imported_at": None, "vault_note_count": None,
+            "vault_skipped_count": None, "vault_warning_count": None,
+        }  # fmt: skip
+        assert entry == {
+            "id": 7, "campaign_id": 3, "type": "npc", "name": "Borin", "body": "A smith.",
+            "fields": '[{"key": "Race", "value": "Dwarf"}]', "dm_only": 1, "source": "manual",
+            "vault_file": None, "content_hash": None, "file_modified_at": None,
+            "created_at": NOW, "updated_at": NOW,
+        }  # fmt: skip
+        for table in TABLES - {"campaigns", "lore_entries"}:
+            assert connection.execute(f"SELECT * FROM {table}").fetchall() == before[table]
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("DELETE FROM campaigns WHERE id = 3")
+        left = {t: connection.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
+        assert set(left.values()) == {0}
+
+
+def test_migration_3_keeps_the_entry_id_counter(path):
+    """Entry 9 was deleted before the rebuild; its id still isn't handed out again."""
+    version_2_database(path)
+
+    db.migrate(path, db.load_migrations()[:3])
+
+    with raw(path) as connection:
+        connection.execute("PRAGMA foreign_keys = ON")
+        new_id = add_entry(connection, 3, name="Mara")
+        assert new_id == 10
+
+
+def test_migration_3_on_a_database_with_no_entries_ever(path):
+    db.migrate(path, db.load_migrations()[:2])
+
+    db.migrate(path, db.load_migrations()[:3])
+
+    with raw(path) as connection:
+        campaign_id = add_campaign(connection)
+        assert add_entry(connection, campaign_id) == 1

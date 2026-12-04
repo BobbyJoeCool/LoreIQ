@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 2** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, then `0002_ids_never_reused.sql`).
+**Schema version 3** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, then `0003_obsidian_vault.sql`).
 
 ## Contents
 
@@ -33,6 +33,12 @@ erDiagram
         TEXT created_at "UTC, ISO 8601"
         TEXT updated_at "UTC, ISO 8601"
         TEXT last_opened_at "nullable; which campaign opens first"
+        TEXT vault_path "nullable; the Obsidian vault folder"
+        TEXT vault_excludes "JSON list of extra paths to leave out"
+        TEXT vault_imported_at "nullable; last finished import"
+        INTEGER vault_note_count "nullable; notes it imported"
+        INTEGER vault_skipped_count "nullable; files it left out"
+        INTEGER vault_warning_count "nullable; notes read with a warning"
     }
 
     lore_entries {
@@ -43,7 +49,10 @@ erDiagram
         TEXT body "Markdown"
         TEXT fields "JSON list of key and value, in order"
         INTEGER dm_only "0 or 1"
-        TEXT source "manual; vault and recap later"
+        TEXT source "manual or vault; recap later"
+        TEXT vault_file "nullable; path inside the vault, unique per campaign"
+        TEXT content_hash "nullable; sha256 of the vault file"
+        TEXT file_modified_at "nullable; when the vault file changed"
         TEXT created_at "UTC, ISO 8601"
         TEXT updated_at "UTC, ISO 8601"
     }
@@ -71,7 +80,7 @@ How to read it: `||--o{` means "one to zero or more". One campaign holds any num
 
 Everything LoreIQ knows about a world is a **lore entry**: an NPC, a town, a god, a session recap. Entries belong to a **campaign**, and a campaign is the unit everything else hangs off: the chat runs inside one, and deleting one removes everything in it.
 
-Every kind of lore goes in the same table, whoever wrote it. Today entries are written in LoreIQ (`source = 'manual'`). Later, notes imported from an Obsidian vault and recaps drafted from a session log join the same table with their own `source`. Search, prompts and the lore screens then read one table instead of combining several.
+Every kind of lore goes in the same table, whoever wrote it. Entries are either written in LoreIQ (`source = 'manual'`) or imported from the campaign's Obsidian vault (`source = 'vault'`). Later, recaps drafted from a session log join the same table with their own `source`. Search, prompts and the lore screens read one table instead of combining several.
 
 ## Tables
 
@@ -86,6 +95,9 @@ One row per campaign.
 | `description` | TEXT | Up to 2,000 characters, may be empty. Sent to the model with every chat message, so a line like "low magic, grim, the gods are dead" shapes every answer |
 | `created_at`, `updated_at` | TEXT | UTC timestamps, ISO 8601 |
 | `last_opened_at` | TEXT | When the campaign was last opened, or empty. LoreIQ opens the most recent one at start, on any device |
+| `vault_path` | TEXT | The campaign's Obsidian vault: an absolute folder path on the Mac running LoreIQ, or empty. Only a request from that Mac may set it |
+| `vault_excludes` | TEXT | The campaign's own extra paths or globs to leave out of the import (`["Drafts/*"]`), as a JSON list. The CoDM pack's skip list applies on top |
+| `vault_imported_at`, `vault_note_count`, `vault_skipped_count`, `vault_warning_count` | TEXT, INTEGER | A summary of the last import that finished: when, how many notes it holds, how many files it left out, how many notes it read with a warning. Empty until the first import. The file-by-file list stays in the running app's memory |
 
 ### `lore_entries`
 
@@ -100,7 +112,10 @@ One row per piece of lore.
 | `body` | TEXT | Markdown, up to 50,000 characters |
 | `fields` | TEXT | Structured facts as an ordered JSON list, e.g. `[{"key": "Race", "value": "Dwarf"}, {"key": "Occupation", "value": "Smith"}]`. Up to 50, kept in the order written |
 | `dm_only` | INTEGER | 1 for secrets (villains, plot twists) that player-facing features must leave out |
-| `source` | TEXT | Where it came from: `manual` today |
+| `source` | TEXT | Where it came from: `manual` (written in LoreIQ) or `vault` (imported, read-only in LoreIQ) |
+| `vault_file` | TEXT | A vault entry's path inside the vault (`People/NPCs/Borin Ironhand.md`), unique per campaign; empty for manual entries |
+| `content_hash` | TEXT | A vault entry's file hash (SHA-256). A re-import skips a note whose hash hasn't changed |
+| `file_modified_at` | TEXT | When a vault entry's file last changed |
 | `created_at`, `updated_at` | TEXT | UTC timestamps, ISO 8601 |
 
 ### `lore_aliases`
@@ -125,13 +140,17 @@ Every foreign key is `ON DELETE CASCADE`, so deleting a campaign removes everyth
 
 ## Design Choices
 
-**One table for all lore, with a `source` column.** Vault notes, hand-written entries and recaps are the same kind of thing to everything that reads them. A `CHECK` limits `source` to the values in use (`manual` for now); the migration that adds vault import widens it.
+**One table for all lore, with a `source` column.** Vault notes, hand-written entries and recaps are the same kind of thing to everything that reads them. A `CHECK` limits `source` to the values in use (`manual` and `vault`), and another ties `vault_file` to vault entries: a vault entry always names its file, a manual one never does.
+
+**Vault entries are keyed by their file.** The import upserts on (`campaign_id`, `vault_file`), so a note that changes keeps its entry and id, and an entry whose file is gone is deleted. Changing or clearing a campaign's vault deletes its vault entries. Two campaigns on the same vault each get their own copy. A hand-written entry with the same name as a vault note stays; the lore screens flag it.
+
+**The import summary is saved; its details aren't.** The campaign keeps when the last import finished and its counts, so the vault panel can say "225 notes, imported yesterday" after a restart. The list of warnings and skipped files is rebuilt by the next import, so it isn't worth a table.
 
 **Aliases and tags get tables; fields are JSON.** Aliases are looked up ("which entry is called Thorin?"), and so are tags (filtering, listing them for autocomplete), so both need indexes, which means rows. Fields are only ever shown with their entry and searched as text, so an ordered list stored on the entry is enough, and keeps their order without a position column. SQLite's JSON functions can still query them if that changes.
 
 **Integer ids.** One user, one database file. Integers keep URLs short (`/campaigns/3/lore/41`) and tests readable. A globally unique id can be added as a column if sync or sharing ever needs one.
 
-**Campaign and entry ids are never reused** (`AUTOINCREMENT`, migration 2). A plain `INTEGER PRIMARY KEY` gives a new row the highest id plus one, so deleting the newest campaign or entry let the next one take its id. An old link or an editor still open in another tab then reached a different row, and saving that editor overwrote an entry it never loaded. Tags and the link tables keep plain keys: nothing outside the database holds their ids.
+**Campaign and entry ids are never reused** (`AUTOINCREMENT`, migration 2; migration 3 rebuilds `lore_entries` again and carries its counter over). A plain `INTEGER PRIMARY KEY` gives a new row the highest id plus one, so deleting the newest campaign or entry let the next one take its id. An old link or an editor still open in another tab then reached a different row, and saving that editor overwrote an entry it never loaded. Tags and the link tables keep plain keys: nothing outside the database holds their ids.
 
 **Text timestamps in UTC.** `2026-12-04T14:03:22Z` is readable when inspecting the database, sorts correctly as text, and goes straight into JSON.
 
@@ -139,7 +158,7 @@ Every foreign key is `ON DELETE CASCADE`, so deleting a campaign removes everyth
 
 **Validation in the API, with the database as a backstop.** Length limits and "not blank" are checked by the API, which answers with a message naming the field. The database's `CHECK` constraints (allowed types and sources, `dm_only` being 0 or 1, `fields` being a JSON list) catch bugs, not user mistakes.
 
-**Indexes for the lookups that happen.** Entries are listed per campaign, grouped by type and sorted by name (`lore_entries_by_campaign`); aliases are looked up by text (`lore_aliases_by_alias`); entries are found by tag (`lore_entry_tags_by_tag`).
+**Indexes for the lookups that happen.** Entries are listed per campaign, grouped by type and sorted by name (`lore_entries_by_campaign`); vault entries are found by file (`lore_entries_vault_file`, which also keeps a file to one entry per campaign); aliases are looked up by text (`lore_aliases_by_alias`); entries are found by tag (`lore_entry_tags_by_tag`).
 
 ## Where the Database Lives
 
@@ -178,6 +197,6 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
-- **Obsidian import:** a vault folder per campaign; vault notes as lore entries (`source = 'vault'`) with their file path; a table of wikilinks between entries; chunks of each entry with full-text and vector search indexes.
+- **Obsidian search:** a table of wikilinks between entries; chunks of each entry with full-text and vector search indexes.
 - **Settings:** per-mode model choices stored in the database.
 - **Session log:** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).
