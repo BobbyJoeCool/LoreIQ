@@ -561,3 +561,33 @@ def test_escaped_separators_in_table_links():
         Link("Brinemoor", "The Docks", "docks", embed=False),
     ]
     assert "| the smith | docks |" in note.text
+
+
+def test_leaving_a_nested_infobox_returns_to_the_outer_callout():
+    note = parse(
+        "> [!info] Rumors\n> > [!infobox] Witness\n> > **Name:** Borin\n> The king is a ghost.\n"
+    )
+
+    assert note.fields == [("Name", "Borin")]
+    assert note.text == "Rumors\nThe king is a ghost."
+
+
+def test_only_a_bare_run_of_fence_characters_closes_a_fence():
+    note = parse(
+        "```dataview\n"
+        "LIST FROM [[Query]]\n"
+        "```not-a-closing-fence\n"
+        "WHERE [[Also query]]\n"
+        "````\n"
+        "# Lore\n"
+        "See [[Brinemoor]]."
+    )
+
+    assert note.text == "Lore\nSee Brinemoor."
+    assert note.links == [Link("Brinemoor", "", "", embed=False)]
+
+
+def test_a_shorter_run_doesnt_close_a_longer_fence():
+    note = parse("````\nshown code\n```\nstill code\n````\nAfter.")
+
+    assert note.text == "shown code\n```\nstill code\nAfter."

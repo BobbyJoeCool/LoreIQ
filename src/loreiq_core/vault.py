@@ -345,7 +345,9 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
     fence = ""  # the open code fence, or ""
     fence_depth = 0  # the quote depth it opened at: it ends when the quote does
     dropping = False  # inside a plugin block
-    callout = ""  # the type of the callout being read, or ""
+    # The callout type at each quote depth ("" for a plain quote), so leaving a
+    # nested callout returns to the one around it.
+    callouts: list[str] = []
 
     for raw in COMMENT.sub("", body).split("\n"):
         prefix = re.match(r"(?:\s*>\s?)*", raw)[0]  # every quote level
@@ -356,13 +358,13 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
             if depth < fence_depth:
                 fence = ""  # the quote ended, and its code block with it
             else:
-                if line.strip().startswith(fence):
+                if closes(line, fence):
                     fence = ""
                 elif not dropping:
                     blocks.lines.append((None, line))
                 continue
-        if not quoted:
-            callout = ""
+        del callouts[depth:]
+        callouts += [""] * (depth - len(callouts))
         opened = FENCE.match(line)
         if opened:
             fence, fence_depth = opened[1] or opened[3], depth
@@ -372,8 +374,9 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
         if quoted:
             header = CALLOUT_HEADER.match(line)
             if header:
-                callout = header[1].casefold()
+                callouts[-1] = header[1].casefold()
                 line = header[2]  # the callout's title, if it has one
+        callout = next((kind for kind in reversed(callouts) if kind), "")
         in_infobox = bool(callout) and matches(callout, rules.infobox_callouts)
 
         if INLINE_QUERY.search(line):
@@ -392,6 +395,12 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
                 line = heading[2]
             blocks.lines.append((None, clean(line)))
     return blocks
+
+
+def closes(line: str, fence: str) -> bool:
+    """A closing fence is only a run of the opening character, at least as long."""
+    run = line.strip()
+    return len(run) >= len(fence) and set(run) == {fence[0]}
 
 
 def clean(line: str) -> str:
