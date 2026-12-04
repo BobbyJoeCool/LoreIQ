@@ -98,124 +98,128 @@ export function LoreForm({ initial: given, types, tagSuggestions, submitLabel, s
 
   return (
     <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
-      <div className={styles.field}>
-        <label htmlFor={ids.name}>Name</label>
-        <input
-          id={ids.name}
-          value={form.name}
-          maxLength={LIMITS.name}
-          required
-          autoComplete="off"
-          onChange={(event) => set({ name: event.target.value })}
-        />
-      </div>
-
-      <div className={styles.inline}>
+      {/* Locked while saving: the request carries the form as it was at Save, and
+          success navigates away, so anything typed meanwhile would be lost. */}
+      <fieldset className={styles.lock} disabled={saving}>
         <div className={styles.field}>
-          <label htmlFor={ids.type}>Type</label>
-          <select
-            id={ids.type}
-            value={form.type}
-            onChange={(event) =>
-              setForm((current) => changeType(types, current, event.target.value as LoreTypeName))
-            }
-          >
-            {types.map((item) => (
-              <option key={item.type} value={item.type}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <label className={styles.checkbox} htmlFor={ids.dm}>
+          <label htmlFor={ids.name}>Name</label>
           <input
-            id={ids.dm}
-            type="checkbox"
-            checked={form.dmOnly}
-            onChange={(event) => set({ dmOnly: event.target.checked })}
+            id={ids.name}
+            value={form.name}
+            maxLength={LIMITS.name}
+            required
+            autoComplete="off"
+            onChange={(event) => set({ name: event.target.value })}
           />
-          DM only
-        </label>
-      </div>
-
-      <ChipInput
-        label="Aliases"
-        noun="alias"
-        values={form.aliases}
-        onChange={(aliases) => set({ aliases })}
-        pending={aliasText}
-        onPendingChange={setAliasText}
-        limit={LIMITS.aliases}
-        hint="Other names it goes by. Type one and press Enter."
-      />
-      <ChipInput
-        label="Tags"
-        noun="tag"
-        values={form.tags}
-        onChange={(tags) => set({ tags })}
-        pending={tagText}
-        onPendingChange={setTagText}
-        limit={LIMITS.tags}
-        suggestions={tagSuggestions}
-        hint="Type a tag and press Enter. Tags you've used before are suggested."
-      />
-
-      <FieldRows
-        rows={form.fields}
-        onChange={(fields) => {
-          set({ fields })
-          setFieldErrors({})
-        }}
-        suggestions={suggestionsFor(types, form.type)}
-        errors={fieldErrors}
-      />
-
-      <div className={styles.field}>
-        <div className={styles.bodyTop}>
-          <label htmlFor={ids.body}>Notes</label>
-          <div className={styles.toggle} role="group" aria-label="Notes view">
-            <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-              Write
-            </button>
-            <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
-              Preview
-            </button>
-          </div>
         </div>
-        {preview ? (
-          <div className={styles.preview} aria-label="Notes preview" role="region">
-            {form.body.trim() ? (
-              <MarkdownView text={form.body} />
-            ) : (
-              <p className={styles.hint}>Nothing to preview yet.</p>
-            )}
-          </div>
-        ) : (
-          <textarea
-            id={ids.body}
-            className={styles.body}
-            value={form.body}
-            rows={12}
-            maxLength={LIMITS.body}
-            onChange={(event) => set({ body: event.target.value })}
-          />
-        )}
-        <p className={styles.hint}>Markdown works: **bold**, *italics*, lists, headings.</p>
-      </div>
 
-      {formError && (
-        <p className={styles.error} role="alert">
-          {formError}
-        </p>
-      )}
-      <div className={styles.actions}>
-        <button type="button" className={styles.secondary} onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" disabled={!form.name.trim() || saving}>
-          {saving ? 'Saving…' : submitLabel}
-        </button>
-      </div>
+        <div className={styles.inline}>
+          <div className={styles.field}>
+            <label htmlFor={ids.type}>Type</label>
+            <select
+              id={ids.type}
+              value={form.type}
+              onChange={(event) =>
+                setForm((current) => changeType(types, current, event.target.value as LoreTypeName))
+              }
+            >
+              {types.map((item) => (
+                <option key={item.type} value={item.type}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className={styles.checkbox} htmlFor={ids.dm}>
+            <input
+              id={ids.dm}
+              type="checkbox"
+              checked={form.dmOnly}
+              onChange={(event) => set({ dmOnly: event.target.checked })}
+            />
+            DM only
+          </label>
+        </div>
+
+        <ChipInput
+          label="Aliases"
+          noun="alias"
+          values={form.aliases}
+          onChange={(aliases) => set({ aliases })}
+          pending={aliasText}
+          onPendingChange={setAliasText}
+          limit={LIMITS.aliases}
+          hint="Other names it goes by. Type one and press Enter."
+        />
+        <ChipInput
+          label="Tags"
+          noun="tag"
+          values={form.tags}
+          onChange={(tags) => set({ tags })}
+          pending={tagText}
+          onPendingChange={setTagText}
+          limit={LIMITS.tags}
+          suggestions={tagSuggestions}
+          hint="Type a tag and press Enter. Tags you've used before are suggested."
+        />
+
+        <FieldRows
+          rows={form.fields}
+          onChange={(fields) => {
+            set({ fields })
+            setFieldErrors({})
+          }}
+          suggestions={suggestionsFor(types, form.type)}
+          errors={fieldErrors}
+        />
+
+        <div className={styles.field}>
+          <div className={styles.bodyTop}>
+            <label htmlFor={ids.body}>Notes</label>
+            <div className={styles.toggle} role="group" aria-label="Notes view">
+              <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
+                Write
+              </button>
+              <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
+                Preview
+              </button>
+            </div>
+          </div>
+          {preview ? (
+            <div className={styles.preview} aria-label="Notes preview" role="region">
+              {form.body.trim() ? (
+                <MarkdownView text={form.body} />
+              ) : (
+                <p className={styles.hint}>Nothing to preview yet.</p>
+              )}
+            </div>
+          ) : (
+            <textarea
+              id={ids.body}
+              className={styles.body}
+              value={form.body}
+              rows={12}
+              maxLength={LIMITS.body}
+              onChange={(event) => set({ body: event.target.value })}
+            />
+          )}
+          <p className={styles.hint}>Markdown works: **bold**, *italics*, lists, headings.</p>
+        </div>
+
+        {formError && (
+          <p className={styles.error} role="alert">
+            {formError}
+          </p>
+        )}
+        <div className={styles.actions}>
+          <button type="button" className={styles.secondary} onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="submit" disabled={!form.name.trim() || saving}>
+            {saving ? 'Saving…' : submitLabel}
+          </button>
+        </div>
+      </fieldset>
 
       {blocker.state === 'blocked' && (
         <Dialog title="Discard your changes?" onClose={() => blocker.reset()}>

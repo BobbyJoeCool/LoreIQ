@@ -4,8 +4,18 @@
   gap: 1.1rem;
 }
 
-.form > p {
+.form > p,
+.lock > p {
   margin: 0;
+}
+
+/* Disables every control while saving, without changing the layout. */
+.lock {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 
 .field {

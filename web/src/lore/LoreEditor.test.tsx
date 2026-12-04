@@ -343,6 +343,36 @@ describe('editing a lore entry', () => {
     expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('Old notes. New thought.')
   })
 
+  it('locks the form while saving, so nothing typed then is lost', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')], [borin()])
+    renderRoute('/campaigns/1/lore/7/edit')
+    await screen.findByRole('heading', { name: 'Edit Borin' })
+    let release = () => {}
+    api.hold = new Promise((resolve) => (release = resolve))
+
+    await userEvent.click(save('Save'))
+
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toBeDisabled()
+    expect(name()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Add field' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await act(async () => release())
+    expect(await screen.findByRole('heading', { level: 2, name: 'Borin' })).toBeInTheDocument()
+  })
+
+  it('unlocks the form when saving fails', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')], [borin()])
+    renderRoute('/campaigns/1/lore/7/edit')
+    await screen.findByRole('heading', { name: 'Edit Borin' })
+    api.down = true
+
+    await userEvent.click(save('Save'))
+
+    expect(await screen.findByText(/Can't reach the LoreIQ server/)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toBeEnabled()
+  })
+
   it('says so when the entry was deleted while being edited', async () => {
     const api = fakeApi([campaign(1, 'Zaonus')], [borin()])
     renderRoute('/campaigns/1/lore/7/edit')
