@@ -30,13 +30,15 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
     own Settings, and a ChatModel wired to the fake Ollama."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
-    # Before anything else: an app with an unusable database shouldn't start.
     db_path = database_path(settings.data_dir)
-    migrate(db_path)
     chat_model = chat_model or OllamaClient(settings.ollama_url)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # At server startup, not in create_app: building the app without serving it
+        # (generating the OpenAPI schema) must never create or migrate a database.
+        # A database LoreIQ can't use stops startup here, with its message.
+        migrate(db_path)
         yield
         await chat_model.aclose()
 

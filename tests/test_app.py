@@ -2,6 +2,7 @@ import logging
 import sqlite3
 
 import pytest
+from fastapi.testclient import TestClient
 
 from loreiq_core.app import configure_logging, create_app
 from loreiq_core.db import DatabaseError
@@ -23,8 +24,6 @@ def test_loreiq_logs_get_one_handler_at_the_configured_level(settings):
 
 
 def test_the_model_client_is_closed_on_shutdown(settings):
-    from fastapi.testclient import TestClient
-
     class Closable:
         closed = False
 
@@ -44,11 +43,13 @@ def test_the_model_client_is_closed_on_shutdown(settings):
     assert model.closed
 
 
-def test_the_app_creates_its_database_in_the_data_folder(settings):
+def test_starting_the_app_creates_its_database_in_the_data_folder(settings):
     app = create_app(settings)
-
     assert app.state.db_path == settings.data_dir / "loreiq.db"
-    assert app.state.db_path.exists()
+    assert not app.state.db_path.exists()  # building the app alone touches nothing
+
+    with TestClient(app):
+        assert app.state.db_path.exists()
 
 
 def test_the_app_refuses_to_start_on_a_database_from_a_newer_version(settings):
@@ -57,5 +58,8 @@ def test_the_app_refuses_to_start_on_a_database_from_a_newer_version(settings):
     connection.execute("PRAGMA user_version = 99")
     connection.close()
 
-    with pytest.raises(DatabaseError, match="newer version of LoreIQ"):
-        create_app(settings)
+    with (
+        pytest.raises(DatabaseError, match="newer version of LoreIQ"),
+        TestClient(create_app(settings)),
+    ):
+        pass
