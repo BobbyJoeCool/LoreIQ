@@ -403,3 +403,82 @@ def test_infobox_values_lose_their_link_markup():
 
     assert note.fields == [("Home", "the port")]
     assert note.text == ""
+
+
+# --- Review fixes (PR #55) -------------------------------------------------------------
+
+
+@pytest.fixture
+def normalization_sensitive(monkeypatch):
+    """Make path lookups behave like Linux, where "é" and "e" + accent are different
+    names: a path only exists if every part of it is spelled as on disk. macOS
+    treats the two as the same, which would hide the problem."""
+    real_exists, real_iterdir = vault.Path.exists, vault.Path.iterdir
+
+    def spelled_as_on_disk(path) -> bool:
+        return all(
+            part.name in os.listdir(part.parent) for part in [path, *path.parents][:-1]
+        ) and real_exists(path)
+
+    def exists(self, *args, **kwargs):
+        return spelled_as_on_disk(self)
+
+    def iterdir(self):
+        if not spelled_as_on_disk(self):
+            raise FileNotFoundError(self)
+        return real_iterdir(self)
+
+    monkeypatch.setattr(vault.Path, "exists", exists)
+    monkeypatch.setattr(vault.Path, "iterdir", iterdir)
+
+
+def test_decomposed_folder_names_are_found_too(tmp_path, normalization_sensitive):
+    tmp_path = tmp_path.resolve()  # /private/var on macOS: every part as on disk
+    folder = tmp_path / unicodedata.normalize("NFD", "Café")
+    folder.mkdir()
+    (folder / unicodedata.normalize("NFD", "Crème.md")).write_text("A note.")
+
+    found = vault.scan(tmp_path)
+    note = vault.read_note(tmp_path, found.notes[0])
+
+    assert found.notes == ["Café/Crème.md"]
+    assert note.text == "A note."
+
+
+def test_plugin_blocks_inside_callouts_are_removed():
+    note = parse(
+        "> [!info] Map\n"
+        "> ```leaflet\n"
+        "> id: harbor\n"
+        "> image: [[Not a real link]]\n"
+        "> ```\n"
+        "> The harbor at dawn.\n"
+        "\n"
+        "After."
+    )
+
+    assert note.text == "Map\nThe harbor at dawn.\n\nAfter."
+    assert note.links == []
+
+
+def test_a_fence_opened_in_a_callout_ends_with_the_callout():
+    note = parse("> ```\n> code in a quote\n\nOutside, after the quote.")
+
+    assert note.text == "code in a quote\n\nOutside, after the quote."
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        (
+            "The guard is `INPUT[text:guard]` and carries a silver key.",
+            "The guard is and carries a silver key.",
+        ),
+        ("Distance: `VIEW[{x} / 2][math]`", ""),
+        ("Population `= this.population` souls.", "Population souls."),
+        ("`$= dv.current().name`", ""),
+        ("Plain `code` stays.", "Plain `code` stays."),
+    ],
+)
+def test_inline_queries_go_but_the_rest_of_the_line_stays(line, expected):
+    assert parse(line).text == expected

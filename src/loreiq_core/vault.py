@@ -167,9 +167,7 @@ class VaultNote:
 
 def read_note(root: Path, path: str, rules: VaultRules | None = None) -> VaultNote:
     """Read one note found by scan()."""
-    full = root / path
-    if not full.exists():  # scan() gives NFC names; the disk may hold another form
-        full = next(p for p in full.parent.iterdir() if nfc(p.name) == Path(path).name)
+    full = on_disk(root, path)
     raw = full.read_bytes()
     warnings: list[str] = []
     try:
@@ -186,6 +184,19 @@ def read_note(root: Path, path: str, rules: VaultRules | None = None) -> VaultNo
         rules=rules or default_rules(),
         warnings=warnings,
     )
+
+
+def on_disk(root: Path, path: str) -> Path:
+    """The file for a note path from scan(). scan() gives names in NFC, but a disk
+    that tells the forms apart (Linux) may hold any folder or file name decomposed,
+    so each part is looked up as spelled there."""
+    full = root
+    for part in Path(path).parts:
+        candidate = full / part
+        if not candidate.exists():
+            candidate = next((p for p in full.iterdir() if nfc(p.name) == part), candidate)
+        full = candidate
+    return full
 
 
 def parse_note(
@@ -291,7 +302,10 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FIELD_LINE = re.compile(
     r"^(?:\*\*([^*]+?):\*\*|\*\*([^*]+?)\*\*\s*:|([^*:.!?\[\]]{1,40}):)\s*(.*)$"
 )
-INLINE_QUERY = re.compile(r"`(?:INPUT|VIEW|BUTTON|META_BIND\w*)\[|`\$?=")
+# Meta Bind (`INPUT[...]`, `VIEW[...]`) and Dataview (`= ...`, `$= ...`) inline fields:
+# no meaning without their plugin. A line left with only a label ("Distance:") goes.
+INLINE_QUERY = re.compile(r"`(?:INPUT|VIEW|BUTTON|META_BIND\w*)\[[^`]*`|`\$?=[^`]*`")
+ONLY_A_LABEL = re.compile(r"[\W_]*|[^.!?]*:[\W_]*")
 WIKILINK = re.compile(r"(!?)\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]")
 MARKDOWN_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 IMAGE_FILE = re.compile(r"\.(?:png|jpe?g|gif|webp|svg|bmp|avif|heic|pdf)$", re.IGNORECASE)
@@ -311,27 +325,31 @@ class Blocks:
 def parse_blocks(body: str, rules: VaultRules) -> Blocks:
     blocks = Blocks()
     fence = ""  # the open code fence, or ""
+    fence_quoted = False  # opened inside a callout or quote, so it ends with it
     dropping = False  # inside a plugin block
     callout = ""  # the type of the callout being read, or ""
 
     for raw in COMMENT.sub("", body).split("\n"):
+        quoted = raw.lstrip().startswith(">")
+        line = re.sub(r"^\s*>\s?", "", raw) if quoted else raw
         if fence:
-            if raw.strip().startswith(fence):
-                fence = ""
-            elif not dropping:
-                blocks.lines.append((None, raw))
-            continue
-        opened = FENCE.match(raw)
+            if fence_quoted and not quoted:
+                fence = ""  # the quote ended, and its code block with it
+            else:
+                if line.strip().startswith(fence):
+                    fence = ""
+                elif not dropping:
+                    blocks.lines.append((None, line))
+                continue
+        if not quoted:
+            callout = ""
+        opened = FENCE.match(line)
         if opened:
-            fence = opened[1]
+            fence, fence_quoted = opened[1], quoted
             dropping = matches(opened[2], rules.plugin_blocks)
             continue
 
-        quoted = raw.lstrip().startswith(">")
-        line = re.sub(r"^\s*>\s?", "", raw) if quoted else raw
-        if not quoted:
-            callout = ""
-        else:
+        if quoted:
             header = CALLOUT_HEADER.match(line)
             if header:
                 callout = header[1].casefold()
@@ -339,11 +357,13 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
         in_infobox = bool(callout) and matches(callout, rules.infobox_callouts)
 
         blocks.linkable.append(line)
+        if INLINE_QUERY.search(line):
+            line = re.sub(r"[ \t]{2,}", " ", INLINE_QUERY.sub("", line)).strip()
+            if ONLY_A_LABEL.fullmatch(line):
+                continue
         if in_infobox:
             blocks.infobox_lines.append(line)
             continue  # its facts become fields; its title repeats the note's name
-        if INLINE_QUERY.search(line):
-            continue  # Meta Bind / Dataview fields: no meaning without their plugin
         heading = HEADING.match(line)
         if heading and not callout:
             blocks.lines.append(((len(heading[1]), clean(heading[2])), clean(heading[2])))
