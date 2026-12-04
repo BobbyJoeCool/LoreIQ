@@ -1,18 +1,14 @@
-import styles from './App.module.css'
-import { ChatScreen } from './chat/ChatScreen'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
+import { RouterProvider, type createBrowserRouter } from 'react-router'
 
-function App() {
+type Props = { router: ReturnType<typeof createBrowserRouter>; queryClient: QueryClient }
+
+/** The app with its providers. main.tsx gives it the browser's router; tests give
+ *  it a memory router and a fresh cache. */
+export default function App({ router, queryClient }: Props) {
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>LoreIQ</h1>
-        <span className={styles.tagline}>Co-DM</span>
-      </header>
-      <main className={styles.main}>
-        <ChatScreen />
-      </main>
-    </div>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   )
 }
-
-export default App

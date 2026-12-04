@@ -1,31 +1,58 @@
-import { render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-
-beforeEach(() => {
-  const status = {
-    ollama: { reachable: true, url: 'u', chat_model: 'fake-model', model_installed: true },
-  }
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json(status)))
-})
+import { screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { campaign, fakeApi } from './test/fakeApi'
+import { renderRoute } from './test/renderRoute'
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('App shell', () => {
-  it('shows the LoreIQ header', async () => {
-    render(<App />)
+describe('App shell and routes', () => {
+  it('shows the LoreIQ header, linking to the start page', async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
 
-    expect(screen.getByRole('heading', { level: 1, name: 'LoreIQ' })).toBeInTheDocument()
-    await screen.findByText(/Ask your Co-DM/)
+    const heading = screen.getByRole('heading', { level: 1, name: 'LoreIQ' })
+    expect(within(heading).getByRole('link')).toHaveAttribute('href', '/')
+    await screen.findByRole('link', { name: 'Zaonus' })
   })
 
-  it('shows the chat screen in the main area', async () => {
-    render(<App />)
+  it("shows a campaign's chat in the main area, with its switcher and tabs", async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns/1/chat')
 
     expect(screen.getByRole('main')).toContainElement(
       await screen.findByRole('textbox', { name: 'Message the Co-DM' }),
     )
+    expect(
+      await screen.findByRole('button', { name: 'Switch campaign, current: Zaonus' }),
+    ).toBeInTheDocument()
+    const tabs = screen.getByRole('navigation', { name: 'Campaign sections' })
+    expect(within(tabs).getByRole('link', { name: 'Chat' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('opens a campaign at its chat', async () => {
+    fakeApi([campaign(4, 'Zaonus')])
+    const app = renderRoute('/campaigns/4')
+
+    await screen.findByRole('textbox', { name: 'Message the Co-DM' })
+    expect(app.path()).toBe('/campaigns/4/chat')
+  })
+
+  it('has no switcher or tabs outside a campaign', async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+
+    await screen.findByRole('link', { name: 'Zaonus' })
+    expect(screen.queryByRole('button', { name: /Switch campaign/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+
+  it('shows "Page not found" for an unknown path', () => {
+    fakeApi()
+    renderRoute('/nowhere/at/all')
+
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: "Go to LoreIQ's start page" })).toHaveAttribute('href', '/')
   })
 })

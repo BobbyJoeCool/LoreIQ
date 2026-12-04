@@ -387,3 +387,12 @@ def test_lookups_use_their_indexes(connection):
     ).fetchall()
 
     assert "lore_aliases_by_alias" in " ".join(row["detail"] for row in plan)
+
+
+def test_utc_now_is_iso_with_milliseconds_and_sorts_as_text():
+    first = db.utc_now()
+    second = db.utc_now()
+
+    assert len(first) == len("2026-12-04T14:03:22.123Z")
+    assert first.endswith("Z")
+    assert first <= second

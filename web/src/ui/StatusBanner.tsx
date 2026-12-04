@@ -1,4 +1,4 @@
-import type { Banner } from './bannerMessage'
+import type { Banner } from '../chat/bannerMessage'
 import styles from './StatusBanner.module.css'
 
 type Props = { banner: Banner | null; checking: boolean; onRetry: () => void }

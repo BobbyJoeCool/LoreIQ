@@ -69,6 +69,8 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
    This builds the web UI and starts LoreIQ at <http://127.0.0.1:8000>. Once the UI is built, `uv run loreiq` starts it without rebuilding.
 
+4. Name your first campaign. Everything in LoreIQ belongs to a campaign; the switcher in the header moves between them, and **All campaigns…** is where you create, rename and delete them. LoreIQ opens the campaign you used last.
+
 If Ollama isn't running or the model isn't installed, the app shows a banner with the command that fixes it.
 
 ### Settings

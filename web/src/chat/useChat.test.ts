@@ -182,6 +182,29 @@ describe('useChat', () => {
     expect(result.current.turns.map((turn) => turn.role)).toEqual(['user'])
   })
 
+  it('leaving the screen mid-reply cancels the request', async () => {
+    let signal!: AbortSignal
+    streamChat.mockImplementation(async function* (_messages: ChatMessage[], given: AbortSignal) {
+      signal = given
+      yield { type: 'token', text: 'Partial' } as ChatEvent
+      await new Promise((resolve) => given.addEventListener('abort', resolve))
+      given.throwIfAborted()
+    })
+    const { result, unmount } = renderHook(() => useChat())
+
+    act(() => result.current.setDraft('go'))
+    let sending!: Promise<void>
+    act(() => {
+      sending = result.current.send()
+    })
+    await waitFor(() => expect(result.current.turns[1]?.content).toBe('Partial'))
+
+    unmount()
+    await sending
+
+    expect(signal.aborted).toBe(true)
+  })
+
   it('clearProblem clears the problem', async () => {
     streamChat.mockImplementation(replyWith([], new ChatError('ollama_error', 'x')))
     const { result } = renderHook(() => useChat())
