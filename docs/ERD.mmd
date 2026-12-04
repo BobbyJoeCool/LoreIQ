@@ -1,0 +1,44 @@
+erDiagram
+    campaigns ||--o{ lore_entries : "holds"
+    campaigns ||--o{ tags : "defines"
+    lore_entries ||--o{ lore_aliases : "is also called"
+    lore_entries ||--o{ lore_entry_tags : "is tagged with"
+    tags ||--o{ lore_entry_tags : "is applied by"
+
+    campaigns {
+        INTEGER id PK
+        TEXT name UK "unique, ignoring case"
+        TEXT description "read by the Co-DM"
+        TEXT created_at "UTC, ISO 8601"
+        TEXT updated_at "UTC, ISO 8601"
+        TEXT last_opened_at "nullable; which campaign opens first"
+    }
+
+    lore_entries {
+        INTEGER id PK
+        INTEGER campaign_id FK
+        TEXT type "npc, pc, location, faction, item, deity, quest, recap, lore, other"
+        TEXT name "may repeat"
+        TEXT body "Markdown"
+        TEXT fields "JSON list of key and value, in order"
+        INTEGER dm_only "0 or 1"
+        TEXT source "manual; vault and recap later"
+        TEXT created_at "UTC, ISO 8601"
+        TEXT updated_at "UTC, ISO 8601"
+    }
+
+    lore_aliases {
+        INTEGER entry_id PK, FK
+        TEXT alias PK "unique per entry, ignoring case"
+    }
+
+    tags {
+        INTEGER id PK
+        INTEGER campaign_id FK
+        TEXT name "unique per campaign, ignoring case"
+    }
+
+    lore_entry_tags {
+        INTEGER entry_id PK, FK
+        INTEGER tag_id PK, FK
+    }

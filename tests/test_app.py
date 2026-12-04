@@ -1,6 +1,10 @@
 import logging
+import sqlite3
+
+import pytest
 
 from loreiq_core.app import configure_logging, create_app
+from loreiq_core.db import DatabaseError
 
 
 def test_loreiq_logs_get_one_handler_at_the_configured_level(settings):
@@ -38,3 +42,20 @@ def test_the_model_client_is_closed_on_shutdown(settings):
         assert not model.closed
 
     assert model.closed
+
+
+def test_the_app_creates_its_database_in_the_data_folder(settings):
+    app = create_app(settings)
+
+    assert app.state.db_path == settings.data_dir / "loreiq.db"
+    assert app.state.db_path.exists()
+
+
+def test_the_app_refuses_to_start_on_a_database_from_a_newer_version(settings):
+    settings.data_dir.mkdir(parents=True)
+    connection = sqlite3.connect(settings.data_dir / "loreiq.db")
+    connection.execute("PRAGMA user_version = 99")
+    connection.close()
+
+    with pytest.raises(DatabaseError, match="newer version of LoreIQ"):
+        create_app(settings)

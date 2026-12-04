@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from loreiq_core import __version__
 from loreiq_core.api import build_api_router
+from loreiq_core.db import database_path, migrate
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
@@ -29,6 +30,9 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
     own Settings, and a ChatModel wired to the fake Ollama."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
+    # Before anything else: an app with an unusable database shouldn't start.
+    db_path = database_path(settings.data_dir)
+    migrate(db_path)
     chat_model = chat_model or OllamaClient(settings.ollama_url)
 
     @asynccontextmanager
@@ -38,6 +42,7 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
 
     app = FastAPI(title="LoreIQ", version=__version__, lifespan=lifespan)
     app.state.settings = settings
+    app.state.db_path = db_path
     app.state.chat_model = chat_model
     app.include_router(build_api_router())
     # Last, so the UI's catch-all route never shadows an API route.

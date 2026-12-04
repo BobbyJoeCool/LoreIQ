@@ -1,6 +1,9 @@
 """Checks on the Python build itself, for features later phases rely on."""
 
 import sqlite3
+import subprocess
+import zipfile
+from pathlib import Path
 
 
 def test_sqlite_can_load_extensions():
@@ -12,3 +15,18 @@ def test_sqlite_can_load_extensions():
         connection.enable_load_extension(True)
     finally:
         connection.close()
+
+
+def test_the_wheel_ships_the_package_data(tmp_path):
+    """Non-Python files (prompts, migrations) must be inside the built package,
+    or an install from the wheel starts without them."""
+    subprocess.run(
+        ["uv", "build", "--wheel", "--quiet", "--out-dir", str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+    )
+    (wheel,) = tmp_path.glob("*.whl")
+    names = set(zipfile.ZipFile(wheel).namelist())
+
+    assert "loreiq_core/packs/codm/persona.md" in names
+    assert "loreiq_core/migrations/0001_campaigns_and_lore.sql" in names

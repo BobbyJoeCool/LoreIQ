@@ -1,0 +1,181 @@
+# LoreIQ Database
+
+How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
+
+**Schema version 1** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`).
+
+## Contents
+
+- [The Diagram](#the-diagram)
+- [The Big Idea](#the-big-idea)
+- [Tables](#tables)
+- [Relationships and Deleting](#relationships-and-deleting)
+- [Design Choices](#design-choices)
+- [Where the Database Lives](#where-the-database-lives)
+- [Connections](#connections)
+- [Migrations and Backups](#migrations-and-backups)
+- [What Comes Next](#what-comes-next)
+
+## The Diagram
+
+```mermaid
+erDiagram
+    campaigns ||--o{ lore_entries : "holds"
+    campaigns ||--o{ tags : "defines"
+    lore_entries ||--o{ lore_aliases : "is also called"
+    lore_entries ||--o{ lore_entry_tags : "is tagged with"
+    tags ||--o{ lore_entry_tags : "is applied by"
+
+    campaigns {
+        INTEGER id PK
+        TEXT name UK "unique, ignoring case"
+        TEXT description "read by the Co-DM"
+        TEXT created_at "UTC, ISO 8601"
+        TEXT updated_at "UTC, ISO 8601"
+        TEXT last_opened_at "nullable; which campaign opens first"
+    }
+
+    lore_entries {
+        INTEGER id PK
+        INTEGER campaign_id FK
+        TEXT type "npc, pc, location, faction, item, deity, quest, recap, lore, other"
+        TEXT name "may repeat"
+        TEXT body "Markdown"
+        TEXT fields "JSON list of key and value, in order"
+        INTEGER dm_only "0 or 1"
+        TEXT source "manual; vault and recap later"
+        TEXT created_at "UTC, ISO 8601"
+        TEXT updated_at "UTC, ISO 8601"
+    }
+
+    lore_aliases {
+        INTEGER entry_id PK, FK
+        TEXT alias PK "unique per entry, ignoring case"
+    }
+
+    tags {
+        INTEGER id PK
+        INTEGER campaign_id FK
+        TEXT name "unique per campaign, ignoring case"
+    }
+
+    lore_entry_tags {
+        INTEGER entry_id PK, FK
+        INTEGER tag_id PK, FK
+    }
+```
+
+How to read it: `||--o{` means "one to zero or more". One campaign holds any number of lore entries; each lore entry belongs to exactly one campaign. `PK` is a primary key, `FK` a foreign key, `UK` a unique key.
+
+## The Big Idea
+
+Everything LoreIQ knows about a world is a **lore entry**: an NPC, a town, a god, a session recap. Entries belong to a **campaign**, and a campaign is the unit everything else hangs off: the chat runs inside one, and deleting one removes everything in it.
+
+Every kind of lore goes in the same table, whoever wrote it. Today entries are written in LoreIQ (`source = 'manual'`). Later, notes imported from an Obsidian vault and recaps drafted from a session log join the same table with their own `source`. Search, prompts and the lore screens then read one table instead of combining several.
+
+## Tables
+
+### `campaigns`
+
+One row per campaign.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER | Primary key |
+| `name` | TEXT | 1–100 characters; unique, ignoring case |
+| `description` | TEXT | Up to 2,000 characters, may be empty. Sent to the model with every chat message, so a line like "low magic, grim, the gods are dead" shapes every answer |
+| `created_at`, `updated_at` | TEXT | UTC timestamps, ISO 8601 |
+| `last_opened_at` | TEXT | When the campaign was last opened, or empty. LoreIQ opens the most recent one at start, on any device |
+
+### `lore_entries`
+
+One row per piece of lore.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER | Primary key |
+| `campaign_id` | INTEGER | The campaign it belongs to |
+| `type` | TEXT | One of ten: `npc`, `pc` (player character), `location`, `faction`, `item`, `deity`, `quest` (plot or quest), `recap` (session recap), `lore` (world lore), `other` |
+| `name` | TEXT | 1–200 characters. Names may repeat: two NPCs called Tom in different towns are normal |
+| `body` | TEXT | Markdown, up to 50,000 characters |
+| `fields` | TEXT | Structured facts as an ordered JSON list, e.g. `[{"key": "Race", "value": "Dwarf"}, {"key": "Occupation", "value": "Smith"}]`. Up to 50, kept in the order written |
+| `dm_only` | INTEGER | 1 for secrets (villains, plot twists) that player-facing features must leave out |
+| `source` | TEXT | Where it came from: `manual` today |
+| `created_at`, `updated_at` | TEXT | UTC timestamps, ISO 8601 |
+
+### `lore_aliases`
+
+Other names for an entry ("Thorin", "the Smith"). The primary key is the entry and the alias together, so an entry can't list the same alias twice (ignoring case). Up to 20 per entry, 100 characters each.
+
+### `tags` and `lore_entry_tags`
+
+Tags belong to a campaign and are shared by its entries: `tags` holds each tag once per campaign (unique, ignoring case), and `lore_entry_tags` links entries to tags (many to many). Up to 30 tags per entry, 100 characters each. A tag is removed when its last entry drops it, so the tag list never fills with dead tags.
+
+## Relationships and Deleting
+
+| From | To | Kind | On delete |
+| --- | --- | --- | --- |
+| `lore_entries.campaign_id` | `campaigns.id` | many to one | Deleting a campaign deletes its entries |
+| `tags.campaign_id` | `campaigns.id` | many to one | ...and its tags |
+| `lore_aliases.entry_id` | `lore_entries.id` | many to one | Deleting an entry deletes its aliases |
+| `lore_entry_tags.entry_id` | `lore_entries.id` | many to many (with `tag_id`) | ...and its tag links |
+| `lore_entry_tags.tag_id` | `tags.id` | many to many (with `entry_id`) | Deleting a tag removes it from every entry |
+
+Every foreign key is `ON DELETE CASCADE`, so deleting a campaign removes everything in it in one statement and nothing is ever left pointing at a row that's gone. That only works because every connection turns foreign keys on (SQLite leaves them off by default).
+
+## Design Choices
+
+**One table for all lore, with a `source` column.** Vault notes, hand-written entries and recaps are the same kind of thing to everything that reads them. A `CHECK` limits `source` to the values in use (`manual` for now); the migration that adds vault import widens it.
+
+**Aliases and tags get tables; fields are JSON.** Aliases are looked up ("which entry is called Thorin?"), and so are tags (filtering, listing them for autocomplete), so both need indexes, which means rows. Fields are only ever shown with their entry and searched as text, so an ordered list stored on the entry is enough, and keeps their order without a position column. SQLite's JSON functions can still query them if that changes.
+
+**Integer ids.** One user, one database file. Integers keep URLs short (`/campaigns/3/lore/41`) and tests readable. A globally unique id can be added as a column if sync or sharing ever needs one.
+
+**Text timestamps in UTC.** `2026-12-04T14:03:22Z` is readable when inspecting the database, sorts correctly as text, and goes straight into JSON.
+
+**Case-insensitive names with `COLLATE NOCASE`.** "Zaonus" and "zaonus" are the same campaign, and an alias can't be added twice in different case. SQLite's `NOCASE` folds only A–Z, so "Ælfric" and "ælfric" count as different; that's acceptable for names a person types.
+
+**Validation in the API, with the database as a backstop.** Length limits and "not blank" are checked by the API, which answers with a message naming the field. The database's `CHECK` constraints (allowed types and sources, `dm_only` being 0 or 1, `fields` being a JSON list) catch bugs, not user mistakes.
+
+**Indexes for the lookups that happen.** Entries are listed per campaign, grouped by type and sorted by name (`lore_entries_by_campaign`); aliases are looked up by text (`lore_aliases_by_alias`); entries are found by tag (`lore_entry_tags_by_tag`).
+
+## Where the Database Lives
+
+One SQLite file, `loreiq.db`, in LoreIQ's data folder: the platform's app-data folder by default (on macOS, `~/Library/Application Support/LoreIQ`), or wherever `LOREIQ_DATA_DIR` points. All campaigns share it. Backups sit beside it in `backups/`.
+
+## Connections
+
+LoreIQ talks to SQLite with Python's built-in `sqlite3` module and plain SQL. Search features coming later (full-text search and vector search with the `sqlite-vec` extension) are SQLite-specific SQL anyway, so an ORM wouldn't save much.
+
+Every connection:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `foreign_keys` | on | Makes the cascades above work; SQLite's default is off |
+| `journal_mode` | WAL (stored in the file) | Readers don't wait for writers, so a phone and a laptop can use LoreIQ at once |
+| busy timeout | 5 seconds | A write waits for another write to finish instead of failing |
+| transactions | explicit | A request's writes land together or not at all |
+
+## Migrations and Backups
+
+Each schema change is a numbered SQL file in `src/loreiq_core/migrations/` (`0001_campaigns_and_lore.sql`, then `0002_...`). SQLite keeps one number in the database file, `user_version`, which records the last migration applied.
+
+When LoreIQ starts, it:
+
+1. Creates the data folder and database if they don't exist.
+2. Switches the file to WAL the first time.
+3. Refuses to start, with a message, if the database is newer than the code (an older copy of LoreIQ opening a newer database).
+4. **Backs up the database** to `backups/loreiq-v<old version>-<timestamp>.db` if it has a schema and migrations are pending.
+5. Applies each pending migration in its own transaction, together with the new `user_version`. A migration that fails is rolled back completely and LoreIQ stops, leaving the database as it was.
+
+Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: each migration takes the write lock before checking the version, so the second process waits and then finds nothing to do.
+
+**Changing the schema** means: a new numbered migration file, an updated `ERD.mmd`, the same diagram pasted into this file, and an updated explanation here, all in one pull request. The tests check that the diagram matches the database the migrations produce.
+
+## What Comes Next
+
+Planned, not built yet:
+
+- **Obsidian import:** a vault folder per campaign; vault notes as lore entries (`source = 'vault'`) with their file path; a table of wikilinks between entries; chunks of each entry with full-text and vector search indexes.
+- **Settings:** per-mode model choices stored in the database.
+- **Session log:** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).
