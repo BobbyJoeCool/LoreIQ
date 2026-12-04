@@ -1,7 +1,6 @@
-from fastapi.testclient import TestClient
+import httpx2
 
 from loreiq_core import __version__
-from loreiq_core.app import create_app
 
 
 def test_health_reports_ok_and_version(client):
@@ -11,13 +10,48 @@ def test_health_reports_ok_and_version(client):
     assert response.json() == {"status": "ok", "version": __version__}
 
 
-def test_health_does_not_depend_on_ollama(settings):
+def test_health_does_not_depend_on_ollama(make_client, refusing):
     """Health means the API is up, even when Ollama is unreachable."""
-    unreachable = settings.model_copy(update={"ollama_url": "http://127.0.0.1:9"})
-    response = TestClient(create_app(unreachable)).get("/api/health")
-
-    assert response.status_code == 200
+    assert make_client(transport=refusing).get("/api/health").status_code == 200
 
 
 def test_unknown_api_route_is_404(client):
     assert client.get("/api/nope").status_code == 404
+
+
+def test_status_when_ollama_is_up_and_the_model_installed(client, settings):
+    response = client.get("/api/status")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ollama": {
+            "reachable": True,
+            "url": settings.ollama_url,
+            "chat_model": "fake-model",
+            "model_installed": True,
+        }
+    }
+
+
+def test_status_when_the_model_is_not_installed(make_client):
+    body = make_client(chat_model="gemma3:12b").get("/api/status").json()
+
+    assert body["ollama"]["reachable"] is True
+    assert body["ollama"]["model_installed"] is False
+    assert body["ollama"]["chat_model"] == "gemma3:12b"
+
+
+def test_status_when_ollama_is_unreachable_is_still_200(make_client, refusing):
+    response = make_client(transport=refusing).get("/api/status")
+
+    assert response.status_code == 200
+    assert response.json()["ollama"]["reachable"] is False
+    assert response.json()["ollama"]["model_installed"] is False
+
+
+def test_status_when_ollama_answers_with_an_error(make_client):
+    failing = httpx2.MockTransport(lambda request: httpx2.Response(500, json={"error": "boom"}))
+    body = make_client(transport=failing).get("/api/status").json()
+
+    assert body["ollama"]["reachable"] is True
+    assert body["ollama"]["model_installed"] is False

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 import httpx2
 import pytest
@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 import fake_ollama
 from loreiq_core.app import create_app
+from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
 
 FAKE_OLLAMA_URL = "http://fake-ollama"
@@ -23,9 +24,27 @@ def settings(tmp_path) -> Settings:
     )
 
 
+def fake_ollama_transport() -> httpx2.ASGITransport:
+    """Talks to the fake Ollama in-process: no port, no server."""
+    return httpx2.ASGITransport(app=fake_ollama.app)
+
+
 @pytest.fixture
-def client(settings) -> TestClient:
-    return TestClient(create_app(settings))
+def make_client(settings) -> Callable[..., TestClient]:
+    """Build a TestClient for an app whose Ollama client uses the given transport
+    (the fake Ollama by default) and settings overrides."""
+
+    def make(transport: httpx2.AsyncBaseTransport | None = None, **overrides) -> TestClient:
+        app_settings = settings.model_copy(update=overrides)
+        ollama = OllamaClient(FAKE_OLLAMA_URL, transport=transport or fake_ollama_transport())
+        return TestClient(create_app(app_settings, chat_model=ollama))
+
+    return make
+
+
+@pytest.fixture
+def client(make_client) -> TestClient:
+    return make_client()
 
 
 @pytest.fixture
@@ -35,7 +54,30 @@ def anyio_backend() -> str:
 
 @pytest.fixture
 async def fake_ollama_client() -> AsyncIterator[httpx2.AsyncClient]:
-    """An HTTP client wired to the fake Ollama in-process: no port, no server."""
-    transport = httpx2.ASGITransport(app=fake_ollama.app)
-    async with httpx2.AsyncClient(transport=transport, base_url=FAKE_OLLAMA_URL) as client:
+    """A raw HTTP client wired to the fake Ollama, for testing the fake itself."""
+    async with httpx2.AsyncClient(
+        transport=fake_ollama_transport(), base_url=FAKE_OLLAMA_URL
+    ) as client:
         yield client
+
+
+@pytest.fixture
+async def ollama() -> AsyncIterator[OllamaClient]:
+    """The real Ollama client, pointed at the fake Ollama."""
+    client = OllamaClient(FAKE_OLLAMA_URL, transport=fake_ollama_transport())
+    yield client
+    await client.aclose()
+
+
+def refusing_transport() -> httpx2.MockTransport:
+    """A transport where every connection is refused, as when Ollama isn't running."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("Connection refused", request=request)
+
+    return httpx2.MockTransport(handler)
+
+
+@pytest.fixture
+def refusing() -> httpx2.MockTransport:
+    return refusing_transport()

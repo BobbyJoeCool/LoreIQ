@@ -15,4 +15,14 @@ test.describe('smoke with Ollama down', () => {
 
     expect(response.ok()).toBe(true)
   })
+
+  test('the API reports Ollama unreachable, with a 200 response', async ({ request }) => {
+    const response = await request.get('/api/status')
+
+    expect(response.status()).toBe(200)
+    expect((await response.json()).ollama).toMatchObject({
+      reachable: false,
+      model_installed: false,
+    })
+  })
 })

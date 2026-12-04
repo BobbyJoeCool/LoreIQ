@@ -338,6 +338,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "platformdirs" },
     { name = "pydantic-settings" },
     { name = "uvicorn", extra = ["standard"] },
@@ -345,7 +346,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx2" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
@@ -354,6 +354,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi" },
+    { name = "httpx2", specifier = ">=2.17.1" },
     { name = "platformdirs" },
     { name = "pydantic-settings" },
     { name = "uvicorn", extras = ["standard"] },
@@ -361,7 +362,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx2", specifier = ">=2.17.1" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },

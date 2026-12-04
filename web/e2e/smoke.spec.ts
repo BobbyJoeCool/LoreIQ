@@ -16,6 +16,17 @@ test.describe('smoke', () => {
     expect(await response.json()).toEqual({ status: 'ok', version: expect.any(String) })
   })
 
+  test('the API reports Ollama reachable and the model installed', async ({ request }) => {
+    const response = await request.get('/api/status')
+
+    expect(response.ok()).toBe(true)
+    expect((await response.json()).ollama).toMatchObject({
+      reachable: true,
+      chat_model: 'fake-model',
+      model_installed: true,
+    })
+  })
+
   test('the PWA manifest and its icons are served', async ({ page, request }) => {
     await page.goto('/')
     const href = await page.locator('link[rel="manifest"]').getAttribute('href')

@@ -1,0 +1,69 @@
+"""What the rest of the core needs from a language model runtime.
+
+Routes depend on the ChatModel interface, never on Ollama directly. Ollama is
+one implementation (ollama.py); a later runtime, or a test double, is another.
+The interface grows only when something actually calls a new method.
+"""
+
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from fastapi import Request
+
+Role = Literal["system", "user", "assistant"]
+
+
+@dataclass(frozen=True)
+class Message:
+    role: Role
+    content: str
+
+
+class ModelError(Exception):
+    """The model runtime failed. The message is safe to show the user."""
+
+
+class ModelUnavailable(ModelError):
+    """The runtime can't be reached (not running, or not answering)."""
+
+
+class ModelNotFound(ModelError):
+    """The runtime is up, but the requested model isn't installed."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__(f'The model "{model}" isn\'t installed.')
+        self.model = model
+
+
+class ChatModel(Protocol):
+    async def list_models(self) -> list[str]:
+        """Names of the installed models."""
+        ...
+
+    def chat_stream(self, model: str, messages: Sequence[Message]) -> AsyncIterator[str]:
+        """Stream the reply as text pieces. Raises ModelError subclasses.
+
+        Closing the iterator early (the user pressed Stop, or disconnected)
+        must stop generation upstream.
+        """
+        ...
+
+    async def aclose(self) -> None:
+        """Release connections."""
+        ...
+
+
+def is_installed(model: str, installed: Sequence[str]) -> bool:
+    """Whether a model is in the installed list. A name without a tag means
+    ":latest", the way Ollama resolves it ("fake-model" == "fake-model:latest")."""
+
+    def full(name: str) -> str:
+        return name if ":" in name else f"{name}:latest"
+
+    return full(model) in {full(name) for name in installed}
+
+
+def get_chat_model(request: Request) -> ChatModel:
+    """FastAPI dependency: the app's model runtime."""
+    return request.app.state.chat_model
