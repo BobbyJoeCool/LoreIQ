@@ -1,5 +1,5 @@
 // /campaigns/:id/lore/new and /campaigns/:id/lore/:entryId/edit
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { hasCode, type LoreTypeName } from '../api/client'
 import { useCreateLore, useLoreEntry, useLoreTypes, useTags, useUpdateLore } from '../api/queries'
 import { Loading, Page } from '../ui/Page'
@@ -71,6 +71,8 @@ function EditExisting({ campaignId, entryId }: { campaignId: number; entryId: nu
   // Once the entry has loaded, the form holds the draft: a later refresh that fails
   // (server down, or the entry deleted elsewhere) must not unmount it. Saving says
   // what went wrong, and the draft stays on screen to copy.
+  // A vault entry is edited in Obsidian; its page says so and links there.
+  if (entry.data?.source === 'vault') return <Navigate to={view} replace />
   if (types.data && entry.data) {
     return (
       <Page>

@@ -1,5 +1,6 @@
 // Shared, cached API data (TanStack Query). Every screen that shows campaigns reads
 // the same cache, and a change (create, rename, delete) refreshes it everywhere.
+import { useEffect, useRef } from 'react'
 import {
   keepPreviousData,
   QueryClient,
@@ -8,23 +9,29 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import {
+  clearVault,
   createCampaign,
   createLore,
   deleteCampaign,
   deleteLore,
   getCampaign,
   getLore,
+  getVault,
   listCampaigns,
   listLore,
   listLoreTypes,
   listTags,
   openCampaign,
+  rescanVault,
+  setVault,
   updateCampaign,
   updateLore,
   type CampaignUpdate,
   type LoreEntryCreate,
   type LoreEntryUpdate,
   type LoreFilters,
+  type VaultSettings,
+  type VaultStatus,
 } from './client'
 
 export function createQueryClient() {
@@ -174,3 +181,54 @@ export function useDeleteLore(campaignId: number) {
     },
   })
 }
+
+// --- Vault --------------------------------------------------------------------
+// The vault's status sits under its campaign too. While an import runs, the
+// status is polled; when it ends, the campaign's lore is refetched.
+
+/** How often the vault status is polled while an import runs. */
+export const VAULT_POLL_MS = 1000
+
+export const vaultKeys = {
+  one: (campaignId: number) => ['campaigns', campaignId, 'vault'] as const,
+}
+
+const isRunning = (status: VaultStatus | undefined) => status?.progress?.state === 'running'
+
+export function useVault(campaignId: number) {
+  const invalidate = useInvalidateLore(campaignId)
+  const query = useQuery({
+    queryKey: vaultKeys.one(campaignId),
+    queryFn: () => getVault(campaignId),
+    refetchInterval: (current) => (isRunning(current.state.data) ? VAULT_POLL_MS : false),
+  })
+  // An import that was running and isn't any more has changed the lore.
+  const wasRunning = useRef(false)
+  const running = isRunning(query.data)
+  useEffect(() => {
+    if (wasRunning.current && !running) void invalidate()
+    wasRunning.current = running
+  }, [running, invalidate])
+  return query
+}
+
+/** A vault change returns the new status (its import just started) and may have
+ *  removed entries, so the status is stored and the lore refetched. */
+function useVaultMutation<T>(campaignId: number, call: (value: T) => Promise<VaultStatus>) {
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidateLore(campaignId)
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (status) => {
+      queryClient.setQueryData(vaultKeys.one(campaignId), status)
+      return invalidate()
+    },
+  })
+}
+
+export const useSetVault = (campaignId: number) =>
+  useVaultMutation(campaignId, (body: VaultSettings) => setVault(campaignId, body))
+export const useClearVault = (campaignId: number) =>
+  useVaultMutation(campaignId, () => clearVault(campaignId))
+export const useRescanVault = (campaignId: number) =>
+  useVaultMutation(campaignId, () => rescanVault(campaignId))

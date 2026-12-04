@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { readableVaultBody } from './vaultBody'
+
+describe('readableVaultBody', () => {
+  it('drops the infobox, whose facts are the fields table', () => {
+    const body = '\n> [!infobox|right wikipedia]+\n> # Borin\n> **Race:** Dwarf\n\n### Who He Is\n\nA smith.'
+    expect(readableVaultBody(body)).toBe('### Who He Is\n\nA smith.')
+  })
+
+  it('keeps other callouts, with their title in bold', () => {
+    expect(readableVaultBody('> [!NOTE] Rules\n> Roll twice.')).toBe('> **Rules**\n> Roll twice.')
+    expect(readableVaultBody('>[!tip]\n> Be kind.')).toBe('>\n> Be kind.')
+  })
+
+  it('keeps a plain quote right after an infobox ends', () => {
+    expect(readableVaultBody('> [!infobox]\n> x\n\n> A quote.')).toBe('> A quote.')
+  })
+
+  it('shows wikilinks as their text and leaves embeds out', () => {
+    expect(
+      readableVaultBody('See [[Brinemoor]], [[The Saltwick Guild|the Guild]] and [[Sela#Rites]]. ![[map.png]]'),
+    ).toBe('See Brinemoor, the Guild and Sela › Rites. ')
+  })
+
+  it('reads an escaped pipe in a table link', () => {
+    expect(readableVaultBody('| [[Borin Ironhand\\|Borin]] | smith |')).toBe('| Borin | smith |')
+  })
+})

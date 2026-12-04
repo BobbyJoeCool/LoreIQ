@@ -1,7 +1,7 @@
 // A stand-in for the LoreIQ API in unit tests: fetch is stubbed with an
 // in-memory campaigns store that behaves like the real routes.
 import { vi } from 'vitest'
-import type { Campaign, LoreEntry, LoreType } from '../api/client'
+import type { Campaign, ImportProgress, LoreEntry, LoreType, VaultStatus } from '../api/client'
 
 type Call = { method: string; path: string; body: unknown }
 
@@ -50,6 +50,34 @@ export function entry(id: number, campaignId: number, name: string, extra: Parti
   }
 }
 
+export function noVault(): VaultStatus {
+  return { path: null, excludes: [], entry_count: 0, last_import: null, progress: null, can_change: true }
+}
+
+/** An import's progress; `running` by default, just started. */
+export function progress(extra: Partial<ImportProgress> = {}): ImportProgress {
+  return {
+    state: 'running',
+    phase: 'reading',
+    started_at: '2026-12-04T10:00:00.000Z',
+    finished_at: null,
+    total: 0,
+    read: 0,
+    added: 0,
+    updated: 0,
+    unchanged: 0,
+    removed: 0,
+    warnings: [],
+    skipped: [],
+    waiting: [],
+    error: null,
+    ...extra,
+  }
+}
+
+/** A path the fake treats as not being a folder. */
+export const MISSING_FOLDER = '/nowhere'
+
 export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const state = {
     campaigns: initial.map((item) => ({ ...item })),
@@ -61,6 +89,49 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     hold: null as Promise<void> | null,
     /** Requests this picks out fail with a 500. */
     fail: null as ((method: string, path: string) => boolean) | null,
+    /** Each campaign's vault; a campaign missing here has none. Tests may edit
+     *  these to move an import along. */
+    vaults: new Map<number, VaultStatus>(),
+  }
+  const vaultOf = (campaignId: number) => {
+    if (!state.vaults.has(campaignId)) state.vaults.set(campaignId, noVault())
+    return state.vaults.get(campaignId)!
+  }
+  const dropVaultEntries = (campaignId: number) => {
+    state.lore = state.lore.filter((item) => !(item.campaign_id === campaignId && item.source === 'vault'))
+  }
+
+  const handleVault = (method: string, path: string, body: Record<string, unknown>): Response | null => {
+    const match = path.match(/^\/api\/campaigns\/(\d+)\/vault(\/import)?$/)
+    if (!match) return null
+    const campaignId = Number(match[1])
+    if (!state.campaigns.some((item) => item.id === campaignId)) {
+      return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+    }
+    const vault = vaultOf(campaignId)
+    if (match[2]) {
+      if (vault.path === null) return error(409, 'vault_not_set', 'This campaign has no vault folder set.')
+      if (vault.progress?.state !== 'running') vault.progress = progress()
+      return Response.json(vault, { status: 202 })
+    }
+    if (method === 'PUT') {
+      const folder = String(body.path).trim().replace(/\/+$/, '')
+      if (folder === MISSING_FOLDER) {
+        return error(400, 'vault_folder_not_found', `There's no folder at ${folder}.`)
+      }
+      if (vault.path !== folder) {
+        dropVaultEntries(campaignId)
+        Object.assign(vault, { entry_count: 0, last_import: null })
+      }
+      Object.assign(vault, { path: folder, excludes: body.excludes ?? [], progress: progress({ phase: 'scanning' }) })
+      return Response.json(vault)
+    }
+    if (method === 'DELETE') {
+      dropVaultEntries(campaignId)
+      state.vaults.set(campaignId, noVault())
+      return Response.json(state.vaults.get(campaignId))
+    }
+    return Response.json(vault)
   }
   let nextId = Math.max(0, ...initial.map((item) => item.id)) + 1
   let nextEntryId = Math.max(0, ...lore.map((item) => item.id)) + 1
@@ -122,6 +193,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const handle = (method: string, path: string, body: Record<string, string>): Response => {
     const loreResponse = handleLore(method, path, body as Partial<LoreEntry>)
     if (loreResponse) return loreResponse
+    const vaultResponse = handleVault(method, path, body)
+    if (vaultResponse) return vaultResponse
     if (path === '/api/status') {
       return Response.json({
         ollama: { reachable: true, url: 'u', chat_model: 'fake-model', model_installed: true },
