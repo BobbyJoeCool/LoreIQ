@@ -6,7 +6,7 @@ erDiagram
     tags ||--o{ lore_entry_tags : "is applied by"
 
     campaigns {
-        INTEGER id PK
+        INTEGER id PK "never reused"
         TEXT name UK "unique, ignoring case"
         TEXT description "read by the Co-DM"
         TEXT created_at "UTC, ISO 8601"
@@ -15,7 +15,7 @@ erDiagram
     }
 
     lore_entries {
-        INTEGER id PK
+        INTEGER id PK "never reused"
         INTEGER campaign_id FK
         TEXT type "npc, pc, location, faction, item, deity, quest, recap, lore, other"
         TEXT name "may repeat"

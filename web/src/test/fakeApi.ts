@@ -1,7 +1,7 @@
 // A stand-in for the LoreIQ API in unit tests: fetch is stubbed with an
 // in-memory campaigns store that behaves like the real routes.
 import { vi } from 'vitest'
-import type { Campaign } from '../api/client'
+import type { Campaign, LoreEntry, LoreType } from '../api/client'
 
 type Call = { method: string; path: string; body: unknown }
 
@@ -22,16 +22,94 @@ export function campaign(id: number, name: string, extra: Partial<Campaign> = {}
   }
 }
 
-export function fakeApi(initial: Campaign[] = []) {
+export const loreTypes: LoreType[] = [
+  { type: 'npc', label: 'NPC', suggested_fields: ['Race', 'Occupation'] },
+  { type: 'location', label: 'Location', suggested_fields: ['Region'] },
+  { type: 'faction', label: 'Faction', suggested_fields: [] },
+]
+
+export function entry(id: number, campaignId: number, name: string, extra: Partial<LoreEntry> = {}): LoreEntry {
+  const at = '2026-12-04T10:00:00.000Z'
+  return {
+    id,
+    campaign_id: campaignId,
+    type: 'npc',
+    name,
+    body: '',
+    aliases: [],
+    tags: [],
+    fields: [],
+    dm_only: false,
+    source: 'manual',
+    created_at: at,
+    updated_at: at,
+    ...extra,
+  }
+}
+
+export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const state = {
     campaigns: initial.map((item) => ({ ...item })),
+    lore: lore.map((item) => ({ ...item })),
     calls: [] as Call[],
     /** When true, every request fails as if the server were down. */
     down: false,
     /** Requests to a path hang until released; for loading states. */
     hold: null as Promise<void> | null,
+    /** Requests this picks out fail with a 500. */
+    fail: null as ((method: string, path: string) => boolean) | null,
   }
   let nextId = Math.max(0, ...initial.map((item) => item.id)) + 1
+  let nextEntryId = Math.max(0, ...lore.map((item) => item.id)) + 1
+  const fold = (text: string) => text.toLowerCase()
+
+  const handleLore = (method: string, path: string, body: Partial<LoreEntry>): Response | null => {
+    if (path === '/api/lore-types') return Response.json(loreTypes)
+    const url = new URL(path, 'http://test')
+    const match = url.pathname.match(/^\/api\/campaigns\/(\d+)\/(lore|tags)(?:\/(\d+))?$/)
+    if (!match) return null
+    const campaignId = Number(match[1])
+    if (!state.campaigns.some((item) => item.id === campaignId)) {
+      return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+    }
+    const own = state.lore.filter((item) => item.campaign_id === campaignId)
+    if (match[2] === 'tags') {
+      const counts = new Map<string, number>()
+      for (const item of own) for (const tag of item.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+      return Response.json(
+        [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => ({ name, count })),
+      )
+    }
+    if (!match[3]) {
+      if (method === 'POST') {
+        const created = entry(nextEntryId++, campaignId, body.name ?? '', body)
+        state.lore.push(created)
+        return Response.json(created, { status: 201 })
+      }
+      const type = url.searchParams.get('type')
+      const tag = url.searchParams.get('tag')
+      const q = fold(url.searchParams.get('q') ?? '')
+      const found = own
+        .filter((item) => !type || item.type === type)
+        .filter((item) => !tag || item.tags.some((name) => fold(name) === fold(tag)))
+        .filter((item) => !q || [item.name, ...item.aliases].some((name) => fold(name).includes(q)))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(({ body: text, fields: _fields, ...rest }) => ({
+          ...rest,
+          excerpt: text.split('\n').find((line) => line.trim())?.trim() ?? '',
+        }))
+      return Response.json(found)
+    }
+    const item = own.find((candidate) => candidate.id === Number(match[3]))
+    if (!item) return error(404, 'lore_entry_not_found', "That lore entry doesn't exist.")
+    if (method === 'GET') return Response.json(item)
+    if (method === 'PATCH') {
+      Object.assign(item, body, { updated_at: '2026-12-04T11:00:00.000Z' })
+      return Response.json(item)
+    }
+    state.lore = state.lore.filter((candidate) => candidate !== item)
+    return new Response(null, { status: 204 })
+  }
 
   const taken = (name: string, except?: number) =>
     state.campaigns.some(
@@ -39,6 +117,8 @@ export function fakeApi(initial: Campaign[] = []) {
     )
 
   const handle = (method: string, path: string, body: Record<string, string>): Response => {
+    const loreResponse = handleLore(method, path, body as Partial<LoreEntry>)
+    if (loreResponse) return loreResponse
     if (path === '/api/status') {
       return Response.json({
         ollama: { reachable: true, url: 'u', chat_model: 'fake-model', model_installed: true },
@@ -90,6 +170,9 @@ export function fakeApi(initial: Campaign[] = []) {
       const body = init.body ? JSON.parse(init.body as string) : undefined
       state.calls.push({ method, path: input, body })
       if (state.hold) await state.hold
+      if (state.fail?.(method, input)) {
+        return Response.json({ detail: { code: 'x', message: 'Boom.' } }, { status: 500 })
+      }
       if (state.down) throw new TypeError('Failed to fetch')
       return handle(method, input, body ?? {})
     }),

@@ -1,0 +1,81 @@
+.back {
+  margin: 0 0 0.75rem;
+}
+
+.back a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.header .heading,
+.header h2 {
+  margin-bottom: 0.25rem;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.aliases {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* Like the vault's infobox: names on the left, values on the right. */
+.fields {
+  width: 100%;
+  max-width: 28rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--surface);
+}
+
+.fields th,
+.fields td {
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.fields tr + tr th,
+.fields tr + tr td {
+  border-top: 1px solid var(--border);
+}
+
+.fields th {
+  width: 40%;
+  color: var(--text-muted);
+  font-weight: normal;
+}

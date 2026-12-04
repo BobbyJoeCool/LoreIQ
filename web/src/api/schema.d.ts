@@ -131,6 +131,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lore-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lore Types */
+        get: operations["list_lore_types_api_lore_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/lore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Lore
+         * @description The campaign's entries, sorted by name.
+         */
+        get: operations["list_lore_api_campaigns__campaign_id__lore_get"];
+        put?: never;
+        /** Create Lore */
+        post: operations["create_lore_api_campaigns__campaign_id__lore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/lore/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lore */
+        get: operations["get_lore_api_campaigns__campaign_id__lore__entry_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Lore */
+        delete: operations["delete_lore_api_campaigns__campaign_id__lore__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Lore */
+        patch: operations["update_lore_api_campaigns__campaign_id__lore__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tags
+         * @description The campaign's tags, with how many entries use each, by name.
+         */
+        get: operations["list_tags_api_campaigns__campaign_id__tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -256,6 +333,158 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** LoreEntry */
+        LoreEntry: {
+            /** Id */
+            id: number;
+            /** Campaign Id */
+            campaign_id: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other";
+            /** Name */
+            name: string;
+            /** Body */
+            body: string;
+            /** Aliases */
+            aliases: string[];
+            /** Tags */
+            tags: string[];
+            /** Fields */
+            fields: components["schemas"]["LoreField"][];
+            /** Dm Only */
+            dm_only: boolean;
+            /** Source */
+            source: string;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** LoreEntryCreate */
+        LoreEntryCreate: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other";
+            /** Name */
+            name: string;
+            /**
+             * Body
+             * @default
+             */
+            body?: string;
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases?: string[];
+            /**
+             * Tags
+             * @default []
+             */
+            tags?: string[];
+            /**
+             * Fields
+             * @default []
+             */
+            fields?: components["schemas"]["LoreField"][];
+            /**
+             * Dm Only
+             * @default false
+             */
+            dm_only?: boolean;
+        };
+        /** LoreEntrySummary */
+        LoreEntrySummary: {
+            /** Id */
+            id: number;
+            /** Campaign Id */
+            campaign_id: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other";
+            /** Name */
+            name: string;
+            /**
+             * Excerpt
+             * @description The body's first non-blank line, shortened
+             */
+            excerpt: string;
+            /** Aliases */
+            aliases: string[];
+            /** Tags */
+            tags: string[];
+            /** Dm Only */
+            dm_only: boolean;
+            /** Source */
+            source: string;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * LoreEntryUpdate
+         * @description Any of the entry's parts. Lists given here replace the entry's lists.
+         */
+        LoreEntryUpdate: {
+            /** Type */
+            type?: ("npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other") | null;
+            /** Name */
+            name?: string | null;
+            /** Body */
+            body?: string | null;
+            /** Aliases */
+            aliases?: string[] | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Fields */
+            fields?: components["schemas"]["LoreField"][] | null;
+            /** Dm Only */
+            dm_only?: boolean | null;
+        };
+        /** LoreErrorDetail */
+        LoreErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "campaign_not_found" | "lore_entry_not_found";
+            /** Message */
+            message: string;
+        };
+        /** LoreErrorResponse */
+        LoreErrorResponse: {
+            detail: components["schemas"]["LoreErrorDetail"];
+        };
+        /** LoreField */
+        LoreField: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
+        };
+        /** LoreType */
+        LoreType: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other";
+            /** Label */
+            label: string;
+            /**
+             * Suggested Fields
+             * @description Field names the editor offers for this type
+             */
+            suggested_fields: string[];
+        };
         /** OllamaStatus */
         OllamaStatus: {
             /** Reachable */
@@ -270,6 +499,16 @@ export interface components {
         /** Status */
         Status: {
             ollama: components["schemas"]["OllamaStatus"];
+        };
+        /** Tag */
+        Tag: {
+            /** Name */
+            name: string;
+            /**
+             * Count
+             * @description How many of the campaign's entries have this tag
+             */
+            count: number;
         };
         /** TokenEvent */
         TokenEvent: {
@@ -606,6 +845,282 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lore_types_api_lore_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreType"][];
+                };
+            };
+        };
+    };
+    list_lore_api_campaigns__campaign_id__lore_get: {
+        parameters: {
+            query?: {
+                /** @description Only this type */
+                type?: ("npc" | "pc" | "location" | "faction" | "item" | "deity" | "quest" | "recap" | "lore" | "other") | null;
+                /** @description Only entries with this tag */
+                tag?: string | null;
+                /** @description Text in the name or an alias, any case */
+                q?: string | null;
+            };
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreEntrySummary"][];
+                };
+            };
+            /** @description No such campaign, or no such entry in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_lore_api_campaigns__campaign_id__lore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoreEntryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreEntry"];
+                };
+            };
+            /** @description No such campaign, or no such entry in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lore_api_campaigns__campaign_id__lore__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreEntry"];
+                };
+            };
+            /** @description No such campaign, or no such entry in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lore_api_campaigns__campaign_id__lore__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such campaign, or no such entry in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_lore_api_campaigns__campaign_id__lore__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoreEntryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreEntry"];
+                };
+            };
+            /** @description No such campaign, or no such entry in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoreErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tags_api_campaigns__campaign_id__tags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"][];
+                };
             };
             /** @description No such campaign */
             404: {

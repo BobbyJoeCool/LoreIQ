@@ -12,6 +12,15 @@ export type Campaign = Schemas['Campaign']
 export type CampaignCreate = Schemas['CampaignCreate']
 export type CampaignUpdate = Schemas['CampaignUpdate']
 export type CampaignErrorCode = Schemas['CampaignErrorDetail']['code']
+export type LoreType = Schemas['LoreType']
+export type LoreTypeName = LoreType['type']
+export type LoreEntry = Schemas['LoreEntry']
+export type LoreEntrySummary = Schemas['LoreEntrySummary']
+export type LoreEntryCreate = Schemas['LoreEntryCreate']
+export type LoreEntryUpdate = Schemas['LoreEntryUpdate']
+export type LoreField = Schemas['LoreField']
+export type Tag = Schemas['Tag']
+export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
 
 /** Codes from the API, plus the ways the UI itself can fail to get a reply. */
 export type ChatErrorCode =
@@ -122,6 +131,29 @@ export const openCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}/open`, { method: 'POST' })
 export const deleteCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}`, { method: 'DELETE' })
+
+export const listLoreTypes = () => request<LoreType[]>('/api/lore-types')
+
+const lorePath = (campaignId: number, entryId?: number) =>
+  `/api/campaigns/${campaignId}/lore${entryId === undefined ? '' : `/${entryId}`}`
+
+export function listLore(campaignId: number, filters: LoreFilters = {}) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value?.trim()) params.set(key, value.trim())
+  }
+  const query = params.size ? `?${params}` : ''
+  return request<LoreEntrySummary[]>(lorePath(campaignId) + query)
+}
+export const getLore = (campaignId: number, entryId: number) =>
+  request<LoreEntry>(lorePath(campaignId, entryId))
+export const createLore = (campaignId: number, body: LoreEntryCreate) =>
+  request<LoreEntry>(lorePath(campaignId), json('POST', body))
+export const updateLore = (campaignId: number, entryId: number, body: LoreEntryUpdate) =>
+  request<LoreEntry>(lorePath(campaignId, entryId), json('PATCH', body))
+export const deleteLore = (campaignId: number, entryId: number) =>
+  request<void>(lorePath(campaignId, entryId), { method: 'DELETE' })
+export const listTags = (campaignId: number) => request<Tag[]>(`/api/campaigns/${campaignId}/tags`)
 
 const EVENT_TYPES = new Set(['token', 'done', 'error'])
 

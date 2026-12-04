@@ -1,0 +1,144 @@
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 1.25rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* On a phone the type chips scroll sideways instead of wrapping into a wall. */
+@media (max-width: 40rem) {
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.2rem;
+    scrollbar-width: thin;
+  }
+}
+
+.chips button {
+  flex-shrink: 0;
+  padding: 0.3rem 0.75rem;
+  border-color: var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+}
+
+.chips button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--user-bubble);
+  color: var(--text);
+}
+
+.tagFilter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tagFilter select {
+  min-width: 10rem;
+}
+
+.group {
+  margin-bottom: 1.5rem;
+}
+
+.groupHeading {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+
+.count {
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: normal;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.name {
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.name:hover {
+  text-decoration: underline;
+}
+
+.aliases,
+.excerpt {
+  margin: 0.2rem 0 0;
+}
+
+.aliases {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.excerpt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty,
+.none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  color: var(--text-muted);
+}
+
+.empty p,
+.none p {
+  margin: 0;
+  max-width: 36rem;
+}

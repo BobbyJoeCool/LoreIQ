@@ -1,0 +1,54 @@
+{
+  "types": [
+    {
+      "type": "npc",
+      "label": "NPC",
+      "suggested_fields": ["Race", "Gender", "Occupation", "Alignment", "Age", "Hair Color", "Skin Color", "Demeanor", "Voice"]
+    },
+    {
+      "type": "pc",
+      "label": "Player character",
+      "suggested_fields": ["Race", "Gender", "Class", "Subclass", "Background", "Age", "Height", "Weight"]
+    },
+    {
+      "type": "location",
+      "label": "Location",
+      "suggested_fields": ["Continent", "Country", "Region", "Settlement Size", "Ancestry", "Primary Language", "Secondary Languages", "Capital"]
+    },
+    {
+      "type": "faction",
+      "label": "Faction",
+      "suggested_fields": ["Type", "Symbol", "Motto", "Headquarters"]
+    },
+    {
+      "type": "item",
+      "label": "Item",
+      "suggested_fields": ["Type", "Rarity"]
+    },
+    {
+      "type": "deity",
+      "label": "Deity",
+      "suggested_fields": ["Alternate Titles", "Symbol", "Alignment", "Divine Domains"]
+    },
+    {
+      "type": "quest",
+      "label": "Plot or quest",
+      "suggested_fields": []
+    },
+    {
+      "type": "recap",
+      "label": "Session recap",
+      "suggested_fields": ["Start", "Main Events", "End"]
+    },
+    {
+      "type": "lore",
+      "label": "World lore",
+      "suggested_fields": []
+    },
+    {
+      "type": "other",
+      "label": "Other",
+      "suggested_fields": []
+    }
+  ]
+}

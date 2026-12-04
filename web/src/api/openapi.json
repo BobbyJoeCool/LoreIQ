@@ -427,6 +427,454 @@
           }
         }
       }
+    },
+    "/api/lore-types": {
+      "get": {
+        "tags": [
+          "lore"
+        ],
+        "summary": "List Lore Types",
+        "operationId": "list_lore_types_api_lore_types_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LoreType"
+                  },
+                  "type": "array",
+                  "title": "Response List Lore Types Api Lore Types Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/lore": {
+      "get": {
+        "tags": [
+          "lore"
+        ],
+        "summary": "List Lore",
+        "description": "The campaign's entries, sorted by name.",
+        "operationId": "list_lore_api_campaigns__campaign_id__lore_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "npc",
+                    "pc",
+                    "location",
+                    "faction",
+                    "item",
+                    "deity",
+                    "quest",
+                    "recap",
+                    "lore",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this type",
+              "title": "Type"
+            },
+            "description": "Only this type"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries with this tag",
+              "title": "Tag"
+            },
+            "description": "Only entries with this tag"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text in the name or an alias, any case",
+              "title": "Q"
+            },
+            "description": "Text in the name or an alias, any case"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LoreEntrySummary"
+                  },
+                  "title": "Response List Lore Api Campaigns  Campaign Id  Lore Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such entry in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "lore"
+        ],
+        "summary": "Create Lore",
+        "operationId": "create_lore_api_campaigns__campaign_id__lore_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoreEntryCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such entry in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/lore/{entry_id}": {
+      "get": {
+        "tags": [
+          "lore"
+        ],
+        "summary": "Get Lore",
+        "operationId": "get_lore_api_campaigns__campaign_id__lore__entry_id__get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such entry in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "lore"
+        ],
+        "summary": "Update Lore",
+        "operationId": "update_lore_api_campaigns__campaign_id__lore__entry_id__patch",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoreEntryUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such entry in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "lore"
+        ],
+        "summary": "Delete Lore",
+        "operationId": "delete_lore_api_campaigns__campaign_id__lore__entry_id__delete",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such campaign, or no such entry in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoreErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/tags": {
+      "get": {
+        "tags": [
+          "lore"
+        ],
+        "summary": "List Tags",
+        "description": "The campaign's tags, with how many entries use each, by name.",
+        "operationId": "list_tags_api_campaigns__campaign_id__tags_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Tag"
+                  },
+                  "title": "Response List Tags Api Campaigns  Campaign Id  Tags Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -716,6 +1164,456 @@
         ],
         "title": "Health"
       },
+      "LoreEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "campaign_id": {
+            "type": "integer",
+            "title": "Campaign Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "npc",
+              "pc",
+              "location",
+              "faction",
+              "item",
+              "deity",
+              "quest",
+              "recap",
+              "lore",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/LoreField"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "dm_only": {
+            "type": "boolean",
+            "title": "Dm Only"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "campaign_id",
+          "type",
+          "name",
+          "body",
+          "aliases",
+          "tags",
+          "fields",
+          "dm_only",
+          "source",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LoreEntry"
+      },
+      "LoreEntryCreate": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "npc",
+              "pc",
+              "location",
+              "faction",
+              "item",
+              "deity",
+              "quest",
+              "recap",
+              "lore",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 50000,
+            "title": "Body",
+            "default": ""
+          },
+          "aliases": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Aliases",
+            "default": []
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Tags",
+            "default": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/LoreField"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Fields",
+            "default": []
+          },
+          "dm_only": {
+            "type": "boolean",
+            "title": "Dm Only",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "name"
+        ],
+        "title": "LoreEntryCreate"
+      },
+      "LoreEntrySummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "campaign_id": {
+            "type": "integer",
+            "title": "Campaign Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "npc",
+              "pc",
+              "location",
+              "faction",
+              "item",
+              "deity",
+              "quest",
+              "recap",
+              "lore",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt",
+            "description": "The body's first non-blank line, shortened"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "dm_only": {
+            "type": "boolean",
+            "title": "Dm Only"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "campaign_id",
+          "type",
+          "name",
+          "excerpt",
+          "aliases",
+          "tags",
+          "dm_only",
+          "source",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "LoreEntrySummary"
+      },
+      "LoreEntryUpdate": {
+        "properties": {
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "npc",
+                  "pc",
+                  "location",
+                  "faction",
+                  "item",
+                  "deity",
+                  "quest",
+                  "recap",
+                  "lore",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "aliases": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "minLength": 1
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliases"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "minLength": 1
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LoreField"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "dm_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dm Only"
+          }
+        },
+        "type": "object",
+        "title": "LoreEntryUpdate",
+        "description": "Any of the entry's parts. Lists given here replace the entry's lists."
+      },
+      "LoreErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "campaign_not_found",
+              "lore_entry_not_found"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "LoreErrorDetail"
+      },
+      "LoreErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/LoreErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "LoreErrorResponse"
+      },
+      "LoreField": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "LoreField"
+      },
+      "LoreType": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "npc",
+              "pc",
+              "location",
+              "faction",
+              "item",
+              "deity",
+              "quest",
+              "recap",
+              "lore",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "suggested_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggested Fields",
+            "description": "Field names the editor offers for this type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "label",
+          "suggested_fields"
+        ],
+        "title": "LoreType"
+      },
       "OllamaStatus": {
         "properties": {
           "reachable": {
@@ -755,6 +1653,25 @@
           "ollama"
         ],
         "title": "Status"
+      },
+      "Tag": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many of the campaign's entries have this tag"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "title": "Tag"
       },
       "TokenEvent": {
         "properties": {

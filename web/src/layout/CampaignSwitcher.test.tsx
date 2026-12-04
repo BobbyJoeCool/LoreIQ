@@ -96,4 +96,14 @@ describe('the campaign switcher', () => {
 
     expect(screen.getByRole('link', { name: 'Tidewatch Isles' })).toBeInTheDocument()
   })
+
+  it('keeps the Lore section, going to the other campaign\'s lore list', async () => {
+    fakeApi(campaigns)
+    const app = renderRoute('/campaigns/1/lore')
+
+    await openSwitcher()
+    await userEvent.click(screen.getByRole('link', { name: 'Tidewatch' }))
+
+    expect(app.path()).toBe('/campaigns/2/lore')
+  })
 })
