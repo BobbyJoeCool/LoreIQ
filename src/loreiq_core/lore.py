@@ -1,0 +1,451 @@
+"""Lore entries: the NPCs, places, factions and other notes a campaign holds.
+
+Entries always live under their campaign (/api/campaigns/{id}/lore/...): an
+entry id from another campaign is a 404, so no URL reaches across campaigns.
+Aliases and tags are sent and received as plain lists of names; tags are shared
+by a campaign's entries, created when first used and removed when unused.
+
+Write routes start with a write, never a read: in WAL mode a transaction that
+has read can't become a writer once another connection has committed, and
+SQLite fails at once instead of waiting (see the campaign PATCH).
+"""
+
+import json
+import re
+import sqlite3
+from functools import cache
+from importlib.resources import files
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+
+from loreiq_core.campaigns import NOT_FOUND as CAMPAIGN_NOT_FOUND
+from loreiq_core.campaigns import fetch as fetch_campaign
+from loreiq_core.db import get_db, utc_now
+from loreiq_core.errors import api_error
+
+router = APIRouter(tags=["lore"])
+
+Db = Annotated[sqlite3.Connection, Depends(get_db)]
+
+# Limits (decision D39).
+MAX_NAME = 200
+MAX_BODY = 50_000
+MAX_LABEL = 100  # one alias or tag
+MAX_ALIASES = 20
+MAX_TAGS = 30
+MAX_FIELDS = 50
+MAX_FIELD_KEY = 50
+MAX_FIELD_VALUE = 500
+EXCERPT_LENGTH = 200
+
+LoreTypeName = Literal[
+    "npc", "pc", "location", "faction", "item", "deity", "quest", "recap", "lore", "other"
+]
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NAME)]
+Body = Annotated[str, StringConstraints(max_length=MAX_BODY)]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_LABEL)]
+FieldKey = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_FIELD_KEY)
+]
+FieldValue = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_FIELD_VALUE)]
+
+
+# --- Lore types, from the CoDM pack ------------------------------------------------
+
+
+class LoreType(BaseModel):
+    type: LoreTypeName
+    label: str
+    suggested_fields: list[str] = Field(description="Field names the editor offers for this type")
+
+
+@cache
+def lore_types() -> list[LoreType]:
+    """The pack's lore types: labels and suggested fields, in display order."""
+    data = json.loads(
+        files("loreiq_core.packs.codm").joinpath("lore_types.json").read_text(encoding="utf-8")
+    )
+    return [LoreType(**item) for item in data["types"]]
+
+
+@router.get("/lore-types")
+def list_lore_types() -> list[LoreType]:
+    return lore_types()
+
+
+# --- Models --------------------------------------------------------------------------
+
+
+class LoreField(BaseModel):
+    key: FieldKey
+    value: FieldValue
+
+
+def unique_labels(labels: list[str], limit: int, what: str) -> list[str]:
+    """Drop repeats (ignoring case, keeping the first), then check the count."""
+    seen: set[str] = set()
+    kept = []
+    for label in labels:
+        if label.casefold() not in seen:
+            seen.add(label.casefold())
+            kept.append(label)
+    if len(kept) > limit:
+        raise ValueError(f"An entry can have at most {limit} {what}.")
+    return kept
+
+
+def check_fields(fields: list[LoreField]) -> list[LoreField]:
+    seen: set[str] = set()
+    for item in fields:
+        if item.key.casefold() in seen:
+            raise ValueError(f'Two fields are called "{item.key}". Field names must differ.')
+        seen.add(item.key.casefold())
+    return fields
+
+
+class LoreEntryChanges(BaseModel):
+    """What create and update share: the checks on aliases, tags and fields."""
+
+    @field_validator("aliases", check_fields=False)
+    @classmethod
+    def _aliases(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else unique_labels(value, MAX_ALIASES, "aliases")
+
+    @field_validator("tags", check_fields=False)
+    @classmethod
+    def _tags(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else unique_labels(value, MAX_TAGS, "tags")
+
+    @field_validator("fields", check_fields=False)
+    @classmethod
+    def _fields(cls, value: list[LoreField] | None) -> list[LoreField] | None:
+        return None if value is None else check_fields(value)
+
+
+class LoreEntryCreate(LoreEntryChanges):
+    type: LoreTypeName
+    name: Name
+    body: Body = ""
+    aliases: list[Label] = []
+    tags: list[Label] = []
+    fields: list[LoreField] = Field(default=[], max_length=MAX_FIELDS)
+    dm_only: bool = False
+
+
+class LoreEntryUpdate(LoreEntryChanges):
+    """Any of the entry's parts. Lists given here replace the entry's lists."""
+
+    type: LoreTypeName | None = None
+    name: Name | None = None
+    body: Body | None = None
+    aliases: list[Label] | None = None
+    tags: list[Label] | None = None
+    fields: list[LoreField] | None = Field(default=None, max_length=MAX_FIELDS)
+    dm_only: bool | None = None
+
+    @model_validator(mode="after")
+    def at_least_one(self) -> "LoreEntryUpdate":
+        if not self.model_fields_set:
+            raise ValueError("Send at least one thing to change.")
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} can't be null.")
+        return self
+
+
+class LoreEntrySummary(BaseModel):
+    id: int
+    campaign_id: int
+    type: LoreTypeName
+    name: str
+    excerpt: str = Field(description="The body's first non-blank line, shortened")
+    aliases: list[str]
+    tags: list[str]
+    dm_only: bool
+    source: str
+    created_at: str
+    updated_at: str
+
+
+class LoreEntry(BaseModel):
+    id: int
+    campaign_id: int
+    type: LoreTypeName
+    name: str
+    body: str
+    aliases: list[str]
+    tags: list[str]
+    fields: list[LoreField]
+    dm_only: bool
+    source: str
+    created_at: str
+    updated_at: str
+
+
+class Tag(BaseModel):
+    name: str
+    count: int = Field(description="How many of the campaign's entries have this tag")
+
+
+class LoreErrorDetail(BaseModel):
+    code: Literal["campaign_not_found", "lore_entry_not_found"]
+    message: str
+
+
+class LoreErrorResponse(BaseModel):
+    detail: LoreErrorDetail
+
+
+NOT_FOUND = {
+    404: {"model": LoreErrorResponse, "description": "No such campaign, or no such entry in it"}
+}
+
+
+# --- Queries ---------------------------------------------------------------------------
+
+
+def entry_not_found():
+    return api_error(404, "lore_entry_not_found", "That lore entry doesn't exist.")
+
+
+def without(row: sqlite3.Row, *columns: str) -> dict:
+    return {key: value for key, value in dict(row).items() if key not in columns}
+
+
+# The list shows the excerpt as plain text, so the Markdown is taken out of it.
+LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)*")
+WIKILINK = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]")
+LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+# Emphasis marks hugging a word: **bold**, *italic*, __bold__, `code`. A lone
+# "2 * 3" or a snake_case name is left alone.
+EMPHASIS = re.compile(r"(?<![\w*_`])[*_`]+(?=\S)|(?<=\S)[*_`]+(?![\w*_`])")
+RULE = re.compile(r"^\s*(?:[-*_]\s*){3,}$")
+
+
+def plain_line(line: str) -> str:
+    if RULE.match(line):
+        return ""
+    line = LINE_PREFIX.sub("", line)
+    line = WIKILINK.sub(r"\1", line)
+    line = LINK.sub(r"\1", line)
+    return EMPHASIS.sub("", line).strip()
+
+
+def excerpt(body: str) -> str:
+    line = next((plain for raw in body.splitlines() if (plain := plain_line(raw))), "")
+    return line if len(line) <= EXCERPT_LENGTH else line[: EXCERPT_LENGTH - 1].rstrip() + "…"
+
+
+def names_by_entry(db: sqlite3.Connection, sql: str, params: tuple) -> dict[int, list[str]]:
+    """Run a query of (entry_id, name) rows and group the names by entry."""
+    grouped: dict[int, list[str]] = {}
+    for entry_id, name in db.execute(sql, params):
+        grouped.setdefault(entry_id, []).append(name)
+    return grouped
+
+
+ALIASES = "SELECT a.entry_id, a.alias FROM lore_aliases a JOIN lore_entries e ON e.id = a.entry_id"
+TAGS = """
+    SELECT et.entry_id, t.name FROM lore_entry_tags et
+    JOIN tags t ON t.id = et.tag_id
+    JOIN lore_entries e ON e.id = et.entry_id
+"""
+
+
+def fetch_entry(db: sqlite3.Connection, campaign_id: int, entry_id: int) -> LoreEntry:
+    row = db.execute(
+        "SELECT * FROM lore_entries WHERE id = ? AND campaign_id = ?", (entry_id, campaign_id)
+    ).fetchone()
+    if row is None:
+        raise entry_not_found()
+    aliases = names_by_entry(db, ALIASES + " WHERE e.id = ? ORDER BY a.rowid", (entry_id,))
+    tags = names_by_entry(db, TAGS + " WHERE e.id = ? ORDER BY t.name COLLATE NOCASE", (entry_id,))
+    return LoreEntry(
+        **without(row, "fields"),
+        fields=json.loads(row["fields"]),
+        aliases=aliases.get(entry_id, []),
+        tags=tags.get(entry_id, []),
+    )
+
+
+def set_aliases(db: sqlite3.Connection, entry_id: int, aliases: list[str]) -> None:
+    db.execute("DELETE FROM lore_aliases WHERE entry_id = ?", (entry_id,))
+    db.executemany(
+        "INSERT INTO lore_aliases (entry_id, alias) VALUES (?, ?)",
+        [(entry_id, alias) for alias in aliases],
+    )
+
+
+def set_tags(db: sqlite3.Connection, campaign_id: int, entry_id: int, tags: list[str]) -> None:
+    """Point the entry at these tags, creating any the campaign doesn't have yet.
+    An existing tag keeps its spelling ("Tavern" stays "Tavern" if sent as "tavern")."""
+    db.execute("DELETE FROM lore_entry_tags WHERE entry_id = ?", (entry_id,))
+    for tag in tags:
+        db.execute(
+            "INSERT INTO tags (campaign_id, name) VALUES (?, ?) "
+            "ON CONFLICT (campaign_id, name COLLATE NOCASE) DO NOTHING",
+            (campaign_id, tag),
+        )
+        db.execute(
+            "INSERT INTO lore_entry_tags (entry_id, tag_id) "
+            "SELECT ?, id FROM tags WHERE campaign_id = ? AND name = ? COLLATE NOCASE",
+            (entry_id, campaign_id, tag),
+        )
+
+
+def remove_unused_tags(db: sqlite3.Connection, campaign_id: int) -> None:
+    db.execute(
+        "DELETE FROM tags WHERE campaign_id = ? AND id NOT IN (SELECT tag_id FROM lore_entry_tags)",
+        (campaign_id,),
+    )
+
+
+def is_missing_campaign(error: sqlite3.IntegrityError) -> bool:
+    return "FOREIGN KEY" in str(error)
+
+
+# --- Routes ----------------------------------------------------------------------------
+# Plain `def`: sqlite3 blocks, so FastAPI runs these in its thread pool.
+
+
+@router.get("/campaigns/{campaign_id}/lore", responses=NOT_FOUND)
+def list_lore(
+    campaign_id: int,
+    db: Db,
+    type: Annotated[LoreTypeName | None, Query(description="Only this type")] = None,
+    tag: Annotated[str | None, Query(description="Only entries with this tag")] = None,
+    q: Annotated[
+        str | None, Query(description="Text in the name or an alias, any case", max_length=200)
+    ] = None,
+) -> list[LoreEntrySummary]:
+    """The campaign's entries, sorted by name."""
+    fetch_campaign(db, campaign_id)
+    sql = "SELECT * FROM lore_entries e WHERE e.campaign_id = ?"
+    params: list = [campaign_id]
+    if type is not None:
+        sql += " AND e.type = ?"
+        params.append(type)
+    if tag is not None and tag.strip():
+        sql += (
+            " AND EXISTS (SELECT 1 FROM lore_entry_tags et JOIN tags t ON t.id = et.tag_id"
+            " WHERE et.entry_id = e.id AND t.name = ? COLLATE NOCASE)"
+        )
+        params.append(tag.strip())
+    rows = db.execute(sql, params).fetchall()
+
+    in_campaign = " WHERE e.campaign_id = ?"
+    aliases = names_by_entry(db, ALIASES + in_campaign + " ORDER BY a.rowid", (campaign_id,))
+    tags = names_by_entry(
+        db, TAGS + in_campaign + " ORDER BY t.name COLLATE NOCASE", (campaign_id,)
+    )
+
+    # Matched in Python, not SQL: SQLite's lower() only folds ASCII letters.
+    needle = (q or "").strip().casefold()
+    entries = []
+    for row in rows:
+        names = [row["name"], *aliases.get(row["id"], [])]
+        if needle and not any(needle in name.casefold() for name in names):
+            continue
+        entries.append(
+            LoreEntrySummary(
+                **without(row, "body", "fields"),
+                excerpt=excerpt(row["body"]),
+                aliases=aliases.get(row["id"], []),
+                tags=tags.get(row["id"], []),
+            )
+        )
+    entries.sort(key=lambda entry: (entry.name.casefold(), entry.id))
+    return entries
+
+
+@router.post("/campaigns/{campaign_id}/lore", status_code=201, responses=NOT_FOUND)
+def create_lore(campaign_id: int, body: LoreEntryCreate, db: Db) -> LoreEntry:
+    now = utc_now()
+    try:
+        cursor = db.execute(
+            "INSERT INTO lore_entries"
+            " (campaign_id, type, name, body, fields, dm_only, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                campaign_id,
+                body.type,
+                body.name,
+                body.body,
+                json.dumps([item.model_dump() for item in body.fields]),
+                int(body.dm_only),
+                now,
+                now,
+            ),
+        )
+    except sqlite3.IntegrityError as error:
+        if is_missing_campaign(error):
+            fetch_campaign(db, campaign_id)  # raises the 404
+        raise  # pragma: no cover - the campaign is the only constraint left to break
+    entry_id = cursor.lastrowid
+    set_aliases(db, entry_id, body.aliases)
+    set_tags(db, campaign_id, entry_id, body.tags)
+    db.commit()
+    return fetch_entry(db, campaign_id, entry_id)
+
+
+@router.get("/campaigns/{campaign_id}/lore/{entry_id}", responses=NOT_FOUND)
+def get_lore(campaign_id: int, entry_id: int, db: Db) -> LoreEntry:
+    return fetch_entry(db, campaign_id, entry_id)
+
+
+@router.patch("/campaigns/{campaign_id}/lore/{entry_id}", responses=NOT_FOUND)
+def update_lore(campaign_id: int, entry_id: int, body: LoreEntryUpdate, db: Db) -> LoreEntry:
+    fields = None if body.fields is None else [item.model_dump() for item in body.fields]
+    cursor = db.execute(
+        "UPDATE lore_entries SET type = coalesce(?, type), name = coalesce(?, name),"
+        " body = coalesce(?, body), fields = coalesce(?, fields),"
+        " dm_only = coalesce(?, dm_only), updated_at = ?"
+        " WHERE id = ? AND campaign_id = ?",
+        (
+            body.type,
+            body.name,
+            body.body,
+            None if fields is None else json.dumps(fields),
+            None if body.dm_only is None else int(body.dm_only),
+            utc_now(),
+            entry_id,
+            campaign_id,
+        ),
+    )
+    if cursor.rowcount == 0:
+        raise entry_not_found()
+    if body.aliases is not None:
+        set_aliases(db, entry_id, body.aliases)
+    if body.tags is not None:
+        set_tags(db, campaign_id, entry_id, body.tags)
+        remove_unused_tags(db, campaign_id)
+    db.commit()
+    return fetch_entry(db, campaign_id, entry_id)
+
+
+@router.delete("/campaigns/{campaign_id}/lore/{entry_id}", status_code=204, responses=NOT_FOUND)
+def delete_lore(campaign_id: int, entry_id: int, db: Db) -> Response:
+    cursor = db.execute(
+        "DELETE FROM lore_entries WHERE id = ? AND campaign_id = ?", (entry_id, campaign_id)
+    )
+    if cursor.rowcount == 0:
+        raise entry_not_found()
+    remove_unused_tags(db, campaign_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/campaigns/{campaign_id}/tags", responses=CAMPAIGN_NOT_FOUND)
+def list_tags(campaign_id: int, db: Db) -> list[Tag]:
+    """The campaign's tags, with how many entries use each, by name."""
+    fetch_campaign(db, campaign_id)
+    rows = db.execute(
+        "SELECT t.name, count(et.entry_id) AS count FROM tags t"
+        " LEFT JOIN lore_entry_tags et ON et.tag_id = t.id"
+        " WHERE t.campaign_id = ? GROUP BY t.id ORDER BY t.name COLLATE NOCASE",
+        (campaign_id,),
+    )
+    return [Tag(name=row["name"], count=row["count"]) for row in rows]

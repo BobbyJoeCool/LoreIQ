@@ -88,7 +88,11 @@ test.describe('campaigns', () => {
     await expect(switcher(page, renamed)).toBeVisible()
   })
 
-  test('delete a campaign only after typing its name', async ({ page, campaign }) => {
+  test('delete a campaign only after typing its name', async ({ page, request, campaign, uniqueName }) => {
+    // SQLite gives a new row the highest id plus one, so a test running alongside
+    // could take a deleted campaign's id if it was the highest. Holding a higher
+    // one until the test ends keeps the deleted id unused.
+    await createCampaign(request, uniqueName('Placeholder'))
     await page.goto('/campaigns')
 
     await page.getByRole('button', { name: `Delete ${campaign.name}` }).click()

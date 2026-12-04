@@ -71,6 +71,8 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
 4. Name your first campaign. Everything in LoreIQ belongs to a campaign; the switcher in the header moves between them, and **All campaigns…** is where you create, rename and delete them. LoreIQ opens the campaign you used last.
 
+5. Add your world's lore under the campaign's **Lore** tab: NPCs, player characters, places, factions, items, gods, quests and more. Each entry has Markdown notes, aliases, tags, a few suggested fields for its type (race and occupation for an NPC, region for a place) and a **DM only** flag for secrets.
+
 If Ollama isn't running or the model isn't installed, the app shows a banner with the command that fixes it.
 
 ### Settings

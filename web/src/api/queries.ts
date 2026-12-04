@@ -1,14 +1,30 @@
 // Shared, cached API data (TanStack Query). Every screen that shows campaigns reads
 // the same cache, and a change (create, rename, delete) refreshes it everywhere.
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   createCampaign,
+  createLore,
   deleteCampaign,
+  deleteLore,
   getCampaign,
+  getLore,
   listCampaigns,
+  listLore,
+  listLoreTypes,
+  listTags,
   openCampaign,
   updateCampaign,
+  updateLore,
   type CampaignUpdate,
+  type LoreEntryCreate,
+  type LoreEntryUpdate,
+  type LoreFilters,
 } from './client'
 
 export function createQueryClient() {
@@ -77,5 +93,84 @@ export function useOpenCampaign() {
     mutationFn: openCampaign,
     // Only the list's order changes; the campaign itself doesn't need refetching.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: campaignKeys.all, exact: true }),
+  })
+}
+
+// --- Lore ---------------------------------------------------------------------
+// Lore keys sit under their campaign's key, so dropping a deleted campaign's
+// cache (removeQueries on campaignKeys.one) drops its lore too.
+
+export const loreKeys = {
+  types: ['lore-types'] as const,
+  all: (campaignId: number) => ['campaigns', campaignId, 'lore'] as const,
+  list: (campaignId: number, filters: LoreFilters) =>
+    ['campaigns', campaignId, 'lore', 'list', filters] as const,
+  one: (campaignId: number, entryId: number) =>
+    ['campaigns', campaignId, 'lore', 'entry', entryId] as const,
+  tags: (campaignId: number) => ['campaigns', campaignId, 'lore', 'tags'] as const,
+}
+
+/** The pack's types, labels and suggested fields: fixed while LoreIQ runs. */
+export function useLoreTypes() {
+  return useQuery({ queryKey: loreKeys.types, queryFn: listLoreTypes, staleTime: Infinity })
+}
+
+export function useLoreList(campaignId: number, filters: LoreFilters) {
+  return useQuery({
+    queryKey: loreKeys.list(campaignId, filters),
+    queryFn: () => listLore(campaignId, filters),
+    // While a new search loads, keep showing the last results instead of a spinner.
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useLoreEntry(campaignId: number, entryId: number) {
+  return useQuery({
+    queryKey: loreKeys.one(campaignId, entryId),
+    queryFn: () => getLore(campaignId, entryId),
+  })
+}
+
+export function useTags(campaignId: number) {
+  return useQuery({ queryKey: loreKeys.tags(campaignId), queryFn: () => listTags(campaignId) })
+}
+
+/** After a lore change: the campaign's lore (lists, entries, tags), and the
+ *  campaign itself, whose lore count may have changed. */
+function useInvalidateLore(campaignId: number) {
+  const queryClient = useQueryClient()
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: loreKeys.all(campaignId) }),
+      queryClient.invalidateQueries({ queryKey: campaignKeys.one(campaignId), exact: true }),
+      queryClient.invalidateQueries({ queryKey: campaignKeys.all, exact: true }),
+    ])
+}
+
+export function useCreateLore(campaignId: number) {
+  const invalidate = useInvalidateLore(campaignId)
+  return useMutation({
+    mutationFn: (body: LoreEntryCreate) => createLore(campaignId, body),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdateLore(campaignId: number, entryId: number) {
+  const invalidate = useInvalidateLore(campaignId)
+  return useMutation({
+    mutationFn: (body: LoreEntryUpdate) => updateLore(campaignId, entryId, body),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteLore(campaignId: number) {
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidateLore(campaignId)
+  return useMutation({
+    mutationFn: (entryId: number) => deleteLore(campaignId, entryId),
+    onSuccess: (_, entryId) => {
+      queryClient.removeQueries({ queryKey: loreKeys.one(campaignId, entryId) })
+      return invalidate()
+    },
   })
 }

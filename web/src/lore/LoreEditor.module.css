@@ -1,0 +1,184 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.form > p {
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.checkbox input {
+  width: auto;
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.hint {
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.2rem 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--user-bubble);
+}
+
+.chipRemove {
+  padding: 0 0.4rem;
+  border: none;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.fieldset legend {
+  padding: 0 0.3rem;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 2fr) 3fr auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.row .error {
+  grid-column: 1 / -1;
+}
+
+.rowActions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.rowActions button {
+  padding: 0.35rem 0.55rem;
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+/* Phones: name and value side by side, the row's buttons on their own line. */
+@media (max-width: 40rem) {
+  .row {
+    grid-template-columns: 1fr 1.4fr;
+  }
+
+  .rowActions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+.bodyTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toggle {
+  display: flex;
+}
+
+.toggle button {
+  padding: 0.25rem 0.75rem;
+  border-color: var(--border);
+  border-radius: 0;
+  color: var(--text-muted);
+}
+
+.toggle button:first-child {
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+
+.toggle button:last-child {
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.toggle button[aria-pressed='true'] {
+  background: var(--user-bubble);
+  color: var(--text);
+}
+
+.body {
+  min-height: 14rem;
+  resize: vertical;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.95rem;
+}
+
+.preview {
+  min-height: 14rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.secondary {
+  border-color: var(--border);
+  color: var(--text);
+}

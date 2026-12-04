@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { campaign, fakeApi } from './test/fakeApi'
+import { campaign, entry, fakeApi } from './test/fakeApi'
 import { renderRoute } from './test/renderRoute'
 
 afterEach(() => {
@@ -29,6 +29,17 @@ describe('App shell and routes', () => {
     ).toBeInTheDocument()
     const tabs = screen.getByRole('navigation', { name: 'Campaign sections' })
     expect(within(tabs).getByRole('link', { name: 'Chat' })).toHaveAttribute('aria-current', 'page')
+    expect(within(tabs).getByRole('link', { name: 'Lore' })).toHaveAttribute('href', '/campaigns/1/lore')
+  })
+
+  it('marks the Lore tab current on every lore screen', async () => {
+    fakeApi([campaign(1, 'Zaonus')], [entry(5, 1, 'Borin')])
+    renderRoute('/campaigns/1/lore/5')
+
+    await screen.findByRole('heading', { level: 2, name: 'Borin' })
+    const tabs = screen.getByRole('navigation', { name: 'Campaign sections' })
+    expect(within(tabs).getByRole('link', { name: 'Lore' })).toHaveAttribute('aria-current', 'page')
+    expect(within(tabs).getByRole('link', { name: 'Chat' })).not.toHaveAttribute('aria-current')
   })
 
   it('opens a campaign at its chat', async () => {

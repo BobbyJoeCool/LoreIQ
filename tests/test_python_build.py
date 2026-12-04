@@ -29,4 +29,5 @@ def test_the_wheel_ships_the_package_data(tmp_path):
     names = set(zipfile.ZipFile(wheel).namelist())
 
     assert "loreiq_core/packs/codm/persona.md" in names
+    assert "loreiq_core/packs/codm/lore_types.json" in names
     assert "loreiq_core/migrations/0001_campaigns_and_lore.sql" in names
