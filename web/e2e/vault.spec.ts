@@ -64,6 +64,18 @@ test.describe('the Obsidian vault', () => {
     })
   })
 
+  test('searching finds notes by their text, showing where', async ({ page, campaign }) => {
+    await connect(page, campaign, FIXTURE_VAULT)
+    await imported(page, FIXTURE_NOTES)
+
+    await page.getByRole('searchbox', { name: 'Search lore' }).fill('fog dock')
+
+    const brinemoor = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Brinemoor' }) })
+    await expect(brinemoor.first()).toContainText('Found in the text')
+    await expect(brinemoor.first().locator('mark').first()).toHaveText(/fog/i)
+    await expect(page.getByRole('link', { name: 'Borin Ironhand' })).toHaveCount(0)
+  })
+
   test('a vault entry is read-only and opens in Obsidian', async ({ page, campaign }) => {
     await connect(page, campaign, FIXTURE_VAULT)
     await imported(page, FIXTURE_NOTES)

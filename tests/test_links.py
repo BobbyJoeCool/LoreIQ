@@ -215,8 +215,11 @@ def test_lore_search_finds_an_entry_by_its_link_alias(client, cid, vellmark):
 
     found = client.get(f"/api/campaigns/{cid}/lore", params={"q": "THE SMITH"}).json()
 
-    # "The Smith's Daughter" matches by name; Borin only by his link alias.
-    assert [e["name"] for e in found] == ["Borin Ironhand", "The Smith's Daughter"]
+    # "The Smith's Daughter" matches by name; Borin only by his link alias. Entries
+    # that only mention "the smith" in their text come after.
+    by_name = [e["name"] for e in found if e["text_match"] is None]
+    assert by_name == ["Borin Ironhand", "The Smith's Daughter"]
+    assert [e["name"] for e in found][:2] == by_name
 
 
 def test_hand_written_entries_have_no_links(client, cid, vellmark):

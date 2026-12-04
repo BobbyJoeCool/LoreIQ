@@ -459,7 +459,7 @@
           "lore"
         ],
         "summary": "List Lore",
-        "description": "The campaign's entries, sorted by name.",
+        "description": "The campaign's entries, sorted by name. With `q`: the entries it names first, by\nname, then those whose text holds it, best match first.",
         "operationId": "list_lore_api_campaigns__campaign_id__lore_get",
         "parameters": [
           {
@@ -533,10 +533,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Text in the name, an alias or a link alias, any case",
+              "description": "Text in the name, an alias or a link alias, any case; or every word of it in the entry's text (the last word may be the start of one)",
               "title": "Q"
             },
-            "description": "Text in the name, an alias or a link alias, any case"
+            "description": "Text in the name, an alias or a link alias, any case; or every word of it in the entry's text (the last word may be the start of one)"
           }
         ],
         "responses": {
@@ -1964,6 +1964,21 @@
             "title": "Also In Vault",
             "description": "A hand-written entry whose name a vault entry also has"
           },
+          "text_match": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MatchedText"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Match",
+            "description": "When a search found the entry by its text, not its names: the words around the match, the matched words marked"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -2199,6 +2214,25 @@
           "suggested_fields"
         ],
         "title": "LoreType"
+      },
+      "MatchedText": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "hit": {
+            "type": "boolean",
+            "title": "Hit",
+            "description": "One of the words searched for"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "hit"
+        ],
+        "title": "MatchedText"
       },
       "NoteWarning": {
         "properties": {

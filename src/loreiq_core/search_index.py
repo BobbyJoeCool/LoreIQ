@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import sqlite3
 import threading
 from collections.abc import Sequence
@@ -375,3 +376,82 @@ def describe(error: ModelError, model: str) -> str:
 def get_indexer(request: Request) -> Indexer:
     """FastAPI dependency: the app's background embedder."""
     return request.app.state.indexer
+
+
+# --- Keyword search ------------------------------------------------------------------
+
+WORD = re.compile(r"\w+")
+HIT_START, HIT_END = "\x02", "\x03"  # around matched words in a snippet; never in notes
+SNIPPET_WORDS = 16
+
+
+@dataclass(frozen=True)
+class SnippetPart:
+    text: str
+    hit: bool
+
+
+@dataclass(frozen=True)
+class TextMatch:
+    rank: float  # BM25: lower is better
+    snippet: list[SnippetPart]
+
+
+def fts_terms(query: str) -> list[str]:
+    """The words of a search, as FTS5 strings: each quoted (so nothing typed is
+    an operator), the last one a prefix, since it may still be being typed."""
+    words = WORD.findall(query)
+    return [f'"{word}"' + ("*" if i == len(words) - 1 else "") for i, word in enumerate(words)]
+
+
+def keyword_search(db: sqlite3.Connection, campaign_id: int, query: str) -> dict[int, TextMatch]:
+    """The campaign's entries that hold every word of `query` (in their name,
+    aliases, headings or text), with the best match's rank and a snippet of it.
+
+    A chunk with every word ranks first; an entry whose words are spread over
+    several chunks still matches, ranked by its best chunk for each word.
+    """
+    terms = fts_terms(query)
+    if not terms:
+        return {}
+
+    def best_by_entry(match: str) -> dict[int, tuple[float, str]]:
+        best: dict[int, tuple[float, str]] = {}
+        for entry_id, rank, snippet in db.execute(
+            "SELECT c.entry_id, f.rank,"
+            # -1: the snippet comes from whichever column matched best.
+            f" snippet(lore_chunks_fts, -1, '{HIT_START}', '{HIT_END}', '…', {SNIPPET_WORDS})"
+            " FROM lore_chunks_fts f JOIN lore_chunks c ON c.id = f.rowid"
+            " JOIN lore_entries e ON e.id = c.entry_id"
+            " WHERE lore_chunks_fts MATCH ? AND e.campaign_id = ?",
+            (match, campaign_id),
+        ):
+            if entry_id not in best or rank < best[entry_id][0]:
+                best[entry_id] = (rank, snippet)
+        return best
+
+    together = best_by_entry(" AND ".join(terms))
+    found = {
+        entry_id: TextMatch(rank, snippet_parts(text))
+        for entry_id, (rank, text) in together.items()
+    }
+    if len(terms) > 1:
+        per_term = [best_by_entry(term) for term in terms]
+        spread = set.intersection(*(set(best) for best in per_term)) - set(found)
+        # After every chunk that holds all the words: BM25 ranks are negative.
+        worst = max((match.rank for match in found.values()), default=0.0)
+        for entry_id in spread:
+            rank = worst + sum(-best[entry_id][0] for best in per_term)
+            found[entry_id] = TextMatch(rank, snippet_parts(per_term[0][entry_id][1]))
+    return found
+
+
+def snippet_parts(text: str) -> list[SnippetPart]:
+    """FTS5's snippet, marked with HIT_START and HIT_END, as plain and matched parts."""
+    parts: list[SnippetPart] = []
+    for piece in re.split(f"({HIT_START}.*?{HIT_END})", text):
+        if piece.startswith(HIT_START):
+            parts.append(SnippetPart(piece[1:-1], True))
+        elif piece:
+            parts.append(SnippetPart(piece, False))
+    return parts

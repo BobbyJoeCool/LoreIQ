@@ -28,7 +28,7 @@ from loreiq_core.campaigns import NOT_FOUND as CAMPAIGN_NOT_FOUND
 from loreiq_core.campaigns import fetch as fetch_campaign
 from loreiq_core.db import get_db, utc_now
 from loreiq_core.errors import api_error
-from loreiq_core.search_index import index_entry
+from loreiq_core.search_index import index_entry, keyword_search
 
 router = APIRouter(tags=["lore"])
 
@@ -168,6 +168,11 @@ class LoreEntryUpdate(LoreEntryChanges):
         return self
 
 
+class MatchedText(BaseModel):
+    text: str
+    hit: bool = Field(description="One of the words searched for")
+
+
 class LoreEntrySummary(BaseModel):
     id: int
     campaign_id: int
@@ -184,6 +189,11 @@ class LoreEntrySummary(BaseModel):
     file_modified_at: str | None = Field(description="When the note's file last changed")
     also_in_vault: bool = Field(
         description="A hand-written entry whose name a vault entry also has"
+    )
+    text_match: list[MatchedText] | None = Field(
+        default=None,
+        description="When a search found the entry by its text, not its names: the words"
+        " around the match, the matched words marked",
     )
     created_at: str
     updated_at: str
@@ -465,10 +475,15 @@ def list_lore(
     tag: Annotated[str | None, Query(description="Only entries with this tag")] = None,
     q: Annotated[
         str | None,
-        Query(description="Text in the name, an alias or a link alias, any case", max_length=200),
+        Query(
+            description="Text in the name, an alias or a link alias, any case; or every word"
+            " of it in the entry's text (the last word may be the start of one)",
+            max_length=200,
+        ),
     ] = None,
 ) -> list[LoreEntrySummary]:
-    """The campaign's entries, sorted by name."""
+    """The campaign's entries, sorted by name. With `q`: the entries it names first, by
+    name, then those whose text holds it, best match first."""
     fetch_campaign(db, campaign_id)
     sql = "SELECT * FROM lore_entries e WHERE e.campaign_id = ?"
     params: list = [campaign_id]
@@ -493,22 +508,31 @@ def list_lore(
     needle = (q or "").strip().casefold()
     in_vault = vault_names(db, campaign_id)
     called = link_aliases(db, campaign_id) if needle else {}
-    entries = []
+    in_text = keyword_search(db, campaign_id, q) if needle else {}
+    named, found_in_text = [], []
     for row in rows:
         names = [row["name"], *aliases.get(row["id"], []), *called.get(row["id"], [])]
-        if needle and not any(needle in name.casefold() for name in names):
+        by_name = not needle or any(needle in name.casefold() for name in names)
+        match = in_text.get(row["id"])
+        if not by_name and match is None:
             continue
-        entries.append(
-            LoreEntrySummary(
-                **without(row, "body", "fields", "content_hash"),
-                excerpt=excerpt(row["body"]),
-                aliases=aliases.get(row["id"], []),
-                tags=tags.get(row["id"], []),
-                also_in_vault=row["source"] == "manual" and row["name"].casefold() in in_vault,
-            )
+        entry = LoreEntrySummary(
+            **without(row, "body", "fields", "content_hash"),
+            excerpt=excerpt(row["body"]),
+            aliases=aliases.get(row["id"], []),
+            tags=tags.get(row["id"], []),
+            also_in_vault=row["source"] == "manual" and row["name"].casefold() in in_vault,
+            text_match=None
+            if by_name
+            else [MatchedText(text=part.text, hit=part.hit) for part in match.snippet],
         )
-    entries.sort(key=lambda entry: (entry.name.casefold(), entry.id))
-    return entries
+        if by_name:
+            named.append(entry)
+        else:
+            found_in_text.append((match.rank, entry))
+    named.sort(key=lambda entry: (entry.name.casefold(), entry.id))
+    found_in_text.sort(key=lambda pair: (pair[0], pair[1].name.casefold(), pair[1].id))
+    return named + [entry for _, entry in found_in_text]
 
 
 @router.post("/campaigns/{campaign_id}/lore", status_code=201, responses=NOT_FOUND)
