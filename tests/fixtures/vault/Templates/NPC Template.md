@@ -1,0 +1,3 @@
+> [!infobox]
+> # {{title}}
+> **Race:**
