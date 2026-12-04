@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { campaign, fakeApi } from '../test/fakeApi'
@@ -64,5 +64,19 @@ describe('the start page', () => {
 
     await screen.findByRole('textbox', { name: 'Message the Co-DM' })
     expect(app.path()).toBe('/campaigns/1/chat')
+  })
+
+  it("waits for the server's current order instead of using this tab's cached one", async () => {
+    const api = fakeApi([campaign(1, 'Zaonus'), campaign(2, 'Tidewatch')])
+    const app = renderRoute('/campaigns/1/chat')
+    await screen.findByRole('button', { name: 'Switch campaign, current: Zaonus' })
+
+    // Another device opens Tidewatch; this tab's cached list still has Zaonus first.
+    api.campaigns.reverse()
+    await act(() => app.router.navigate('/'))
+
+    await vi.waitFor(() => expect(app.path()).toBe('/campaigns/2/chat'))
+    const opened = api.calls.filter((call) => call.path.endsWith('/open')).map((call) => call.path)
+    expect(opened).toEqual(['/api/campaigns/1/open', '/api/campaigns/2/open'])
   })
 })

@@ -6,8 +6,10 @@ import { FirstRun } from './FirstRun'
 
 /** `/`: the most recently opened campaign's chat, or the first-run screen (D35). */
 export function Home() {
-  const campaigns = useCampaigns()
-  if (campaigns.isPending) return <Loading what="campaigns" />
+  // Wait for the server's current order, not this tab's cached one: another
+  // device may have opened a different campaign since (D35).
+  const campaigns = useCampaigns({ fresh: true })
+  if (campaigns.isPending || campaigns.isFetching) return <Loading what="campaigns" />
   if (campaigns.isError) {
     return (
       <Page>

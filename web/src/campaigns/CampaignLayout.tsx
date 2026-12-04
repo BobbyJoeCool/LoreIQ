@@ -29,19 +29,20 @@ function CampaignScope({ id }: { id: number }) {
   }, [loaded, id, markOpened])
 
   if (campaign.isPending) return <Loading what="the campaign" />
-  if (campaign.isError) {
-    if (hasCode(campaign.error, 'campaign_not_found')) return <CampaignNotFound />
-    return (
-      <Page>
-        <QueryProblem
-          error={campaign.error}
-          retrying={campaign.isFetching}
-          onRetry={() => void campaign.refetch()}
-        />
-      </Page>
-    )
-  }
-  return <Outlet context={campaign.data} />
+  // Deleted (here or on another device): say so, even if it had loaded before.
+  if (hasCode(campaign.error, 'campaign_not_found')) return <CampaignNotFound />
+  // Loaded once: a later background refresh that fails (the server down when the
+  // tab regains focus) keeps the screen, so the chat and its draft aren't lost.
+  if (campaign.data) return <Outlet context={campaign.data} />
+  return (
+    <Page>
+      <QueryProblem
+        error={campaign.error}
+        retrying={campaign.isFetching}
+        onRetry={() => void campaign.refetch()}
+      />
+    </Page>
+  )
 }
 
 function CampaignNotFound() {

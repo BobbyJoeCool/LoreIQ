@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { campaign, fakeApi } from '../test/fakeApi'
@@ -52,5 +52,32 @@ describe('a campaign route', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByRole('textbox', { name: 'Message the Co-DM' })).toBeInTheDocument()
+  })
+
+  it('keeps the chat and its draft when a background refresh fails', async () => {
+    const api = fakeApi([campaign(2, 'Zaonus')])
+    const app = renderRoute('/campaigns/2/chat')
+    const box = await screen.findByRole('textbox', { name: 'Message the Co-DM' })
+    await userEvent.type(box, 'half-written idea')
+
+    api.down = true
+    await act(() => app.queryClient.refetchQueries())
+    // TanStack Query batches its updates to React; let them land before checking.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(app.queryClient.getQueryState(['campaigns', 2])?.status).toBe('error')
+
+    expect(screen.getByRole('textbox', { name: 'Message the Co-DM' })).toBe(box)
+    expect(box).toHaveValue('half-written idea')
+  })
+
+  it('says "Campaign not found" when a refresh finds it deleted elsewhere', async () => {
+    const api = fakeApi([campaign(2, 'Zaonus')])
+    const app = renderRoute('/campaigns/2/chat')
+    await screen.findByRole('textbox', { name: 'Message the Co-DM' })
+
+    api.campaigns = []
+    await act(() => app.queryClient.refetchQueries())
+
+    expect(await screen.findByRole('heading', { name: 'Campaign not found' })).toBeInTheDocument()
   })
 })

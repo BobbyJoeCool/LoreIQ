@@ -27,8 +27,13 @@ export const campaignKeys = {
   one: (id: number) => ['campaigns', id] as const,
 }
 
-export function useCampaigns() {
-  return useQuery({ queryKey: campaignKeys.all, queryFn: listCampaigns })
+/** `fresh`: always refetch on mount, for screens that act on the order (the start page). */
+export function useCampaigns({ fresh = false } = {}) {
+  return useQuery({
+    queryKey: campaignKeys.all,
+    queryFn: listCampaigns,
+    ...(fresh && { refetchOnMount: 'always' as const }),
+  })
 }
 
 export function useCampaign(id: number) {

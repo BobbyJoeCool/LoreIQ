@@ -7,9 +7,11 @@ import { routes } from '../routes'
 
 export function renderRoute(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] })
-  render(<App router={router} queryClient={createQueryClient()} />)
+  const queryClient = createQueryClient()
+  render(<App router={router} queryClient={queryClient} />)
   return {
     router,
+    queryClient,
     /** The current path, e.g. /campaigns/3/chat. */
     path: () => router.state.location.pathname,
     main: () => screen.getByRole('main'),
