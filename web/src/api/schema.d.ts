@@ -469,7 +469,7 @@ export interface components {
             /** Tags */
             tags: string[];
             /** Fields */
-            fields: components["schemas"]["LoreField"][];
+            fields: components["schemas"]["StoredField"][];
             /** Dm Only */
             dm_only: boolean;
             /**
@@ -668,6 +668,16 @@ export interface components {
         /** Status */
         Status: {
             ollama: components["schemas"]["OllamaStatus"];
+        };
+        /**
+         * StoredField
+         * @description A field as stored. Imported notes aren't held to the editor's limits (D67).
+         */
+        StoredField: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
         };
         /** Tag */
         Tag: {

@@ -1638,7 +1638,7 @@
           },
           "fields": {
             "items": {
-              "$ref": "#/components/schemas/LoreField"
+              "$ref": "#/components/schemas/StoredField"
             },
             "type": "array",
             "title": "Fields"
@@ -2187,6 +2187,25 @@
           "ollama"
         ],
         "title": "Status"
+      },
+      "StoredField": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "StoredField",
+        "description": "A field as stored. Imported notes aren't held to the editor's limits (D67)."
       },
       "Tag": {
         "properties": {

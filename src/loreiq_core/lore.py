@@ -87,6 +87,13 @@ class LoreField(BaseModel):
     value: FieldValue
 
 
+class StoredField(BaseModel):
+    """A field as stored. Imported notes aren't held to the editor's limits (D67)."""
+
+    key: str
+    value: str
+
+
 def unique_labels(labels: list[str], limit: int, what: str) -> list[str]:
     """Drop repeats (ignoring case, keeping the first), then check the count."""
     seen: set[str] = set()
@@ -188,7 +195,7 @@ class LoreEntry(BaseModel):
     body: str
     aliases: list[str]
     tags: list[str]
-    fields: list[LoreField]
+    fields: list[StoredField]
     dm_only: bool
     source: Literal["manual", "vault"]
     vault_file: str | None = Field(

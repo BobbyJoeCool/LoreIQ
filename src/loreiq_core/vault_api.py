@@ -173,7 +173,19 @@ def vault_folder(raw: str) -> str:
         raise api_error(
             400, "vault_has_no_notes", f"{raw} has no Markdown notes (.md files) in it."
         )
-    return unicodedata.normalize("NFC", str(path.resolve()))
+    # Kept as spelled: on a disk that tells Unicode forms apart (Linux), the NFC
+    # spelling of a decomposed folder name names a folder that doesn't exist.
+    return str(path.resolve())
+
+
+def same_folder_sql(db: sqlite3.Connection) -> None:
+    """Let SQL compare folder paths in one Unicode form (macOS may hand back either)."""
+    db.create_function(
+        "nfc",
+        1,
+        lambda text: None if text is None else unicodedata.normalize("NFC", text),
+        deterministic=True,
+    )
 
 
 def holds_notes(root: Path) -> bool:
@@ -260,17 +272,19 @@ def set_vault(campaign_id: int, body: VaultSettings, request: Request, db: Db) -
     A different folder replaces the old vault's entries."""
     require_local(request)
     folder = vault_folder(body.path)
+    same_folder_sql(db)
     deleted = db.execute(
         "DELETE FROM lore_entries WHERE campaign_id = ? AND source = 'vault'"
-        " AND (SELECT vault_path FROM campaigns WHERE id = ?) IS NOT ?",
+        " AND nfc((SELECT vault_path FROM campaigns WHERE id = ?)) IS NOT nfc(?)",
         (campaign_id, campaign_id, folder),
     ).rowcount
+    same = "nfc(vault_path) IS nfc(?)"
     cursor = db.execute(
         "UPDATE campaigns SET"
-        " vault_imported_at = CASE WHEN vault_path IS ? THEN vault_imported_at END,"
-        " vault_note_count = CASE WHEN vault_path IS ? THEN vault_note_count END,"
-        " vault_skipped_count = CASE WHEN vault_path IS ? THEN vault_skipped_count END,"
-        " vault_warning_count = CASE WHEN vault_path IS ? THEN vault_warning_count END,"
+        f" vault_imported_at = CASE WHEN {same} THEN vault_imported_at END,"
+        f" vault_note_count = CASE WHEN {same} THEN vault_note_count END,"
+        f" vault_skipped_count = CASE WHEN {same} THEN vault_skipped_count END,"
+        f" vault_warning_count = CASE WHEN {same} THEN vault_warning_count END,"
         " vault_path = ?, vault_excludes = ? WHERE id = ?",
         (folder, folder, folder, folder, folder, json.dumps(body.excludes), campaign_id),
     )

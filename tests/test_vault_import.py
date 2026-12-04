@@ -582,3 +582,48 @@ def test_a_vault_that_cant_be_listed_keeps_every_entry(client, cid, vellmark):
     assert status["progress"]["removed"] == 0
     assert len(by_file(client, cid)) == len(vault_expected.NOTES)
     assert status["progress"]["warnings"][0]["path"] == "The vault folder"
+
+
+def test_a_long_infobox_field_is_imported_and_readable(client, cid, vellmark):
+    long_value = "A very long description. " * 40
+    (vellmark / "Locations" / "Long.md").write_text(
+        f"> [!infobox]\n> **History:** {long_value}\n> **{'K' * 60}:** short\n\nText.\n"
+    )
+    set_vault(client, cid, vellmark)
+    entry_id = by_file(client, cid)["Locations/Long.md"]["id"]
+
+    response = client.get(f"/api/campaigns/{cid}/lore/{entry_id}")
+
+    assert response.status_code == 200
+    assert response.json()["fields"] == [
+        {"key": "History", "value": long_value.strip()},
+        {"key": "K" * 60, "value": "short"},
+    ]
+
+
+def test_a_decomposed_folder_name_is_stored_as_spelled(client, cid, tmp_path):
+    decomposed = tmp_path / "Cafe\u0301"
+    decomposed.mkdir()
+    (decomposed / "Note.md").write_text("A note.\n")
+
+    status = set_vault(client, cid, decomposed)
+
+    assert status["path"] == str(decomposed.resolve())
+    assert status["progress"]["state"] == "done"
+    assert list(by_file(client, cid)) == ["Note.md"]
+
+
+def test_the_same_folder_in_another_unicode_form_keeps_its_entries(client, cid, tmp_path):
+    decomposed = tmp_path / "Cafe\u0301"
+    decomposed.mkdir()
+    (decomposed / "Note.md").write_text("A note.\n")
+    composed = tmp_path / "Caf\u00e9"
+    if not composed.exists():
+        pytest.skip("this disk tells Unicode forms apart, so they are different folders")
+    set_vault(client, cid, decomposed)
+    ids = [e["id"] for e in by_file(client, cid).values()]
+
+    status = set_vault(client, cid, composed)
+
+    assert [e["id"] for e in by_file(client, cid).values()] == ids
+    assert status["last_import"] is not None
