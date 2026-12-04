@@ -799,7 +799,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "campaign_not_found" | "vault_local_only" | "vault_path_not_absolute" | "vault_folder_not_found" | "vault_not_a_folder" | "vault_has_no_notes" | "vault_not_set";
+            code: "campaign_not_found" | "vault_local_only" | "vault_path_not_absolute" | "vault_folder_not_found" | "vault_not_allowed" | "vault_not_a_folder" | "vault_has_no_notes" | "vault_not_set";
             /** Message */
             message: string;
         };

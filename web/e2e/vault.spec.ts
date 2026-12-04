@@ -1,7 +1,7 @@
 // The Obsidian vault on the Lore tab: connect the fixture vault (an invented
 // world, tests/fixtures/vault), watch it import, read its read-only entries,
 // re-scan, change and disconnect. Tests that change files work on a copy.
-import { cp, mkdtemp, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Campaign, type Page } from './fixtures.ts'
@@ -139,6 +139,21 @@ test.describe('the Obsidian vault', () => {
 
     await expect(page.getByRole('alert')).toContainText("There's no folder at")
     await expect(page.getByRole('textbox', { name: 'Vault folder' })).toBeVisible()
+  })
+
+  test('a folder LoreIQ may not read is refused with how to allow it', async ({ page, campaign }) => {
+    test.skip(process.getuid?.() === 0, 'root can read any folder')
+    const folder = await copyOfVault()
+    await chmod(folder, 0o000) // as macOS does to iCloud Drive for an app it hasn't allowed
+    try {
+      await connect(page, campaign, folder)
+
+      const alert = page.getByRole('alert')
+      await expect(alert).toContainText("LoreIQ isn't allowed to read")
+      await expect(alert).toContainText('Privacy & Security')
+    } finally {
+      await chmod(folder, 0o755)
+    }
   })
 
   test('re-scanning picks up a new note', async ({ page, campaign }) => {

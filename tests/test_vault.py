@@ -625,3 +625,26 @@ def test_a_vault_folder_that_cant_be_listed_is_reported_as_the_root(tmp_path):
 
     assert found.unreadable == [""]
     assert found.notes == []
+
+
+# --- What's at a path -----------------------------------------------------------------
+
+
+def test_folder_state_tells_a_folder_from_a_file_and_nothing(tmp_path):
+    (tmp_path / "note.md").write_text("A note.")
+
+    assert vault.folder_state(tmp_path) == "folder"
+    assert vault.folder_state(tmp_path / "note.md") == "file"
+    assert vault.folder_state(tmp_path / "nowhere") == "missing"
+    assert vault.folder_state(tmp_path / "note.md" / "inside") == "missing"
+
+
+def test_folder_state_says_not_allowed_when_a_folder_above_is_closed(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("root can open any folder")
+    (tmp_path / "Outer" / "Vault").mkdir(parents=True)
+    (tmp_path / "Outer").chmod(0o000)
+    try:
+        assert vault.folder_state(tmp_path / "Outer" / "Vault") == "not_allowed"
+    finally:
+        (tmp_path / "Outer").chmod(0o755)

@@ -31,7 +31,7 @@ from loreiq_core.db import connect, utc_now
 from loreiq_core.links import NoteIndex, is_note_target
 from loreiq_core.lore import remove_unused_tags, set_aliases, set_tags
 from loreiq_core.search_index import index_entry
-from loreiq_core.vault import Link, VaultNote, default_rules, read_note, scan
+from loreiq_core.vault import Link, VaultNote, default_rules, folder_state, read_note, scan
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,10 @@ class Stopped(Exception):
 
 class VaultMissing(Exception):
     """The vault folder isn't there (moved, renamed, or its drive is gone)."""
+
+
+class VaultNotAllowed(Exception):
+    """The vault folder is hidden from LoreIQ (macOS privacy settings, permissions)."""
 
 
 @dataclass(frozen=True)
@@ -184,6 +188,13 @@ def describe(error: Exception) -> str:
             "The vault folder isn't there any more. If it moved, set its new path;"
             " the entries from the last import are kept until then."
         )
+    if isinstance(error, VaultNotAllowed):
+        return (
+            "LoreIQ isn't allowed to read the vault folder. On a Mac, open System Settings ›"
+            " Privacy & Security › Files and Folders (or Full Disk Access), allow the app"
+            " LoreIQ runs in, such as Terminal, then restart LoreIQ. The entries from the"
+            " last import are kept until then."
+        )
     if isinstance(error, OSError) and error.strerror:
         return f"The vault couldn't be read: {error.strerror}."
     return "The import stopped because of an unexpected error. The server log has details."
@@ -191,7 +202,10 @@ def describe(error: Exception) -> str:
 
 def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connection) -> None:
     root = Path(job.vault_path)
-    if not root.is_dir():
+    state = folder_state(root)
+    if state == "not_allowed":
+        raise VaultNotAllowed
+    if state != "folder":
         # A missing folder scans as empty, which would remove every entry. An
         # unplugged drive or a signed-out iCloud shouldn't wipe the campaign's lore.
         raise VaultMissing
