@@ -237,6 +237,24 @@ def test_dm_only_lore_can_be_left_out_even_when_linked_or_named(db, vellmark):
     assert all(not e.dm_only for e in found.entries)
 
 
+def test_left_out_dm_only_lore_cant_crowd_public_lore_out_of_the_searches(client, db, cid):
+    for n in range(retriever.SEARCH_DEPTH + 1):
+        create(
+            client, cid, type="lore", name=f"Wyrm Lair {n}", body="Dragon, dragon.", dm_only=True
+        )
+    create(
+        client,
+        cid,
+        type="lore",
+        name="Harbor Notes",
+        body="Ships, tides, nets and gulls; " * 20 + "once, a dragon.",
+    )
+
+    found = retrieve(db, cid, "dragon", fake_ollama.embedding("dragon"), include_dm_only=False)
+
+    assert names(found) == ["Harbor Notes"]
+
+
 # --- The budget ----------------------------------------------------------------------
 
 
@@ -258,6 +276,29 @@ def test_a_named_entry_is_kept_before_better_scored_ones(db, vellmark):
     found = ask(db, vellmark, question, budget=cost)
 
     assert names(found)[0] == "Ysolde Venn"
+
+
+def test_a_named_entrys_other_chunks_are_kept_best_first(client, db, cid):
+    strong = "The lighthouse keeper tends the beacon every night. " * 6
+    made = create(
+        client,
+        cid,
+        type="npc",
+        name="Quill Marsh",
+        body=f"Opening words.\n\n## Weak\n\nAn aside.\n\n## Strong\n\n{strong}",
+    )
+    rows = db.execute(
+        "SELECT heading, text FROM lore_chunks WHERE entry_id = ? ORDER BY position",
+        (made["id"],),
+    ).fetchall()
+    room = sum(retriever.tokens(row["heading"], row["text"]) for row in (rows[0], rows[2]))
+    # Keyword search ranks the short "Weak" chunk first (the name is in every
+    # chunk); the vector finds "Strong", which so scores higher overall.
+    vector = fake_ollama.embedding(strong)
+
+    found = retrieve(db, cid, "Quill Marsh", vector, budget=room)
+
+    assert [chunk.heading for chunk in entry(found, "Quill Marsh").chunks] == ["", "Strong"]
 
 
 def test_chunks_are_grouped_by_entry_in_the_entrys_order(db, vellmark):

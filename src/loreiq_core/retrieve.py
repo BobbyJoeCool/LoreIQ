@@ -137,7 +137,9 @@ def named_entries(db: sqlite3.Connection, campaign_id: int, query: str) -> list[
     return sorted(first_seen, key=first_seen.__getitem__)
 
 
-def keyword_chunks(db: sqlite3.Connection, campaign_id: int, query: str) -> list[int]:
+def keyword_chunks(
+    db: sqlite3.Connection, campaign_id: int, query: str, include_dm_only: bool = True
+) -> list[int]:
     """The campaign's best chunks for any word of the query, best first (BM25:
     rare words count for more, so "the" barely matters)."""
     words = [
@@ -153,13 +155,16 @@ def keyword_chunks(db: sqlite3.Connection, campaign_id: int, query: str) -> list
         for (chunk_id,) in db.execute(
             "SELECT c.id FROM lore_chunks_fts f JOIN lore_chunks c ON c.id = f.rowid"
             " JOIN lore_entries e ON e.id = c.entry_id"
-            " WHERE lore_chunks_fts MATCH ? AND e.campaign_id = ? ORDER BY f.rank LIMIT ?",
-            (match, campaign_id, SEARCH_DEPTH),
+            " WHERE lore_chunks_fts MATCH ? AND e.campaign_id = ? AND (? OR NOT e.dm_only)"
+            " ORDER BY f.rank LIMIT ?",
+            (match, campaign_id, include_dm_only, SEARCH_DEPTH),
         )
     ]
 
 
-def vector_chunks(db: sqlite3.Connection, campaign_id: int, vector: list[float]) -> list[int]:
+def vector_chunks(
+    db: sqlite3.Connection, campaign_id: int, vector: list[float], include_dm_only: bool = True
+) -> list[int]:
     """The campaign's chunks nearest the query vector, nearest first. Measured
     against every embedded chunk of the campaign: exact, and quick at the size
     of a campaign's lore."""
@@ -167,9 +172,10 @@ def vector_chunks(db: sqlite3.Connection, campaign_id: int, vector: list[float])
         chunk_id
         for (chunk_id,) in db.execute(
             f"SELECT c.id FROM {VECTORS} v JOIN lore_chunks c ON c.id = v.chunk_id"
-            " JOIN lore_entries e ON e.id = c.entry_id WHERE e.campaign_id = ?"
+            " JOIN lore_entries e ON e.id = c.entry_id"
+            " WHERE e.campaign_id = ? AND (? OR NOT e.dm_only)"
             " ORDER BY vec_distance_cosine(v.embedding, ?) LIMIT ?",
-            (campaign_id, serialize_float32(vector), SEARCH_DEPTH),
+            (campaign_id, include_dm_only, serialize_float32(vector), SEARCH_DEPTH),
         )
     ]
 
@@ -182,6 +188,7 @@ class Candidate:
     entry: RetrievedEntry
     named_at: int | None  # its place among the named entries, if named
     hits: dict[int, float] = field(default_factory=dict)  # chunk id -> score
+    opening: list[int] = field(default_factory=list)  # a named entry's opening chunks
 
 
 def retrieve(
@@ -199,10 +206,10 @@ def retrieve(
     scores: dict[int, float] = {}
     found_by: dict[int, set[ReasonKind]] = {}
     searches: list[tuple[ReasonKind, list[int]]] = [
-        ("keyword", keyword_chunks(db, campaign_id, query))
+        ("keyword", keyword_chunks(db, campaign_id, query, include_dm_only))
     ]
     if vector is not None and has_vectors(db):
-        searches.append(("meaning", vector_chunks(db, campaign_id, vector)))
+        searches.append(("meaning", vector_chunks(db, campaign_id, vector, include_dm_only)))
     for kind, chunk_ids in searches:
         for rank, chunk_id in enumerate(chunk_ids, start=1):
             scores[chunk_id] = scores.get(chunk_id, 0.0) + 1 / (RRF_K + rank)
@@ -231,7 +238,8 @@ def retrieve(
             found.entry.reasons.append(Reason("named"))
             # Score 0: being named puts an entry first, but its links rank by
             # what the searches found. A named hub (a town) links to dozens.
-            for chunk_id in opening_chunks(db, entry_id):
+            found.opening = opening_chunks(db, entry_id)
+            for chunk_id in found.opening:
                 found.hits[chunk_id] = 0.0
     for chunk_id, score in scores.items():
         (entry_id,) = db.execute(
@@ -305,13 +313,19 @@ def tokens(heading: str, text: str) -> int:
 
 
 def fill(db: sqlite3.Connection, candidates: list[Candidate], budget: int) -> list[RetrievedEntry]:
-    """Keep chunks until the budget is used: named entries' first, then the best
-    scored. A chunk too big for what's left is passed over for smaller ones."""
+    """Keep chunks until the budget is used: named entries' first (each one's
+    opening, then its other chunks best first), then the best scored. A chunk too
+    big for what's left is passed over for smaller ones."""
+
+    def named_order(found: Candidate) -> list[int]:
+        rest = sorted(set(found.hits) - set(found.opening), key=lambda c: -found.hits[c])
+        return [*found.opening, *rest]
+
     order = [
-        (found, chunk_id, score)
+        (found, chunk_id, found.hits[chunk_id])
         for found in candidates
         if found.named_at is not None
-        for chunk_id, score in found.hits.items()
+        for chunk_id in named_order(found)
     ] + sorted(
         (
             (found, chunk_id, score)
