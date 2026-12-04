@@ -540,3 +540,24 @@ def test_plugin_blocks_in_nested_callouts_are_removed():
 
     assert note.text == "Outer\nInner\nKept."
     assert note.links == []
+
+
+def test_a_fence_in_a_nested_quote_ends_when_that_quote_does():
+    note = parse("> > ```dataview\n> > LIST FROM [[Query]]\n> The king is a ghost.\n")
+
+    assert note.text == "The king is a ghost."
+    assert note.links == []
+
+
+def test_escaped_separators_in_table_links():
+    note = parse(
+        "| Who | Where |\n"
+        "| --- | --- |\n"
+        "| [[Borin Ironhand\\|the smith]] | [[Brinemoor#The Docks\\|docks]] |\n"
+    )
+
+    assert note.links == [
+        Link("Borin Ironhand", "", "the smith", embed=False),
+        Link("Brinemoor", "The Docks", "docks", embed=False),
+    ]
+    assert "| the smith | docks |" in note.text

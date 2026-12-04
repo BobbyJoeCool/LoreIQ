@@ -322,7 +322,9 @@ FIELD_LINE = re.compile(
 # no meaning without their plugin. A line left with only a label ("Distance:") goes.
 INLINE_QUERY = re.compile(r"`(?:INPUT|VIEW|BUTTON|META_BIND\w*)\[[^`]*`|`\$?=[^`]*`")
 ONLY_A_LABEL = re.compile(r"[\W_]*|[^.!?]*:[\W_]*")
-WIKILINK = re.compile(r"(!?)\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]")
+# [[Target#Heading|shown]]. In a table the "|" is escaped as "\|"; the backslash
+# belongs to the separator, not the target or heading.
+WIKILINK = re.compile(r"(!?)\[\[([^\]|#]*?)(?:#([^\]|]*?))?(?:\\?\|([^\]]*))?\]\]")
 MARKDOWN_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 IMAGE_FILE = re.compile(r"\.(?:png|jpe?g|gif|webp|svg|bmp|avif|heic|pdf)$", re.IGNORECASE)
 COMMENT = re.compile(r"%%.*?%%|<!--.*?-->", re.DOTALL)
@@ -341,15 +343,17 @@ class Blocks:
 def parse_blocks(body: str, rules: VaultRules) -> Blocks:
     blocks = Blocks()
     fence = ""  # the open code fence, or ""
-    fence_quoted = False  # opened inside a callout or quote, so it ends with it
+    fence_depth = 0  # the quote depth it opened at: it ends when the quote does
     dropping = False  # inside a plugin block
     callout = ""  # the type of the callout being read, or ""
 
     for raw in COMMENT.sub("", body).split("\n"):
-        quoted = raw.lstrip().startswith(">")
-        line = re.sub(r"^(?:\s*>\s?)+", "", raw) if quoted else raw  # every quote level
+        prefix = re.match(r"(?:\s*>\s?)*", raw)[0]  # every quote level
+        depth = prefix.count(">")
+        quoted = depth > 0
+        line = raw[len(prefix) :]
         if fence:
-            if fence_quoted and not quoted:
+            if depth < fence_depth:
                 fence = ""  # the quote ended, and its code block with it
             else:
                 if line.strip().startswith(fence):
@@ -361,7 +365,7 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
             callout = ""
         opened = FENCE.match(line)
         if opened:
-            fence, fence_quoted = opened[1] or opened[3], quoted
+            fence, fence_depth = opened[1] or opened[3], depth
             dropping = matches(opened[2] or opened[4] or "", rules.plugin_blocks)
             continue
 
