@@ -1,5 +1,6 @@
 """Builds the FastAPI app."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -12,10 +13,21 @@ from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
 
 
+def configure_logging(level: str) -> None:
+    """Give LoreIQ's own loggers a handler. uvicorn configures only its own."""
+    logger = logging.getLogger("loreiq_core")
+    logger.setLevel(level.upper())
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+        logger.addHandler(handler)
+
+
 def create_app(settings: Settings | None = None, chat_model: ChatModel | None = None) -> FastAPI:
     """Build a fresh app. uvicorn calls this with no arguments; tests pass their
     own Settings, and a ChatModel wired to the fake Ollama."""
     settings = settings or Settings()
+    configure_logging(settings.log_level)
     chat_model = chat_model or OllamaClient(settings.ollama_url)
 
     @asynccontextmanager

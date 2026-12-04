@@ -1,0 +1,49 @@
+// Which problem the status banner shows, and its exact wording (decision D16).
+import type { Status } from '../api/client'
+import type { ChatProblem } from './useChat'
+
+export type Banner = { kind: string; text: string }
+
+/** Ollama's messages often end in a period; the sentence adds its own. */
+function clause(message: string): string {
+  return message.trim().replace(/[.!]+$/, '')
+}
+
+export function bannerMessage(
+  status: Status | null,
+  apiReachable: boolean,
+  problem: ChatProblem | null,
+): Banner | null {
+  if (!apiReachable || problem?.code === 'api_unreachable') {
+    return {
+      kind: 'api-unreachable',
+      text: "Can't reach the LoreIQ server. Make sure it's running, then press Retry.",
+    }
+  }
+  if (problem?.partway) {
+    return {
+      kind: 'stopped-early',
+      text: `The reply stopped early: ${clause(problem.message)}. Try sending again.`,
+    }
+  }
+  if (status?.ollama.reachable === false || problem?.code === 'ollama_unavailable') {
+    return {
+      kind: 'ollama-unreachable',
+      text: "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then press Retry.",
+    }
+  }
+  if (status?.ollama.model_installed === false || problem?.code === 'model_not_found') {
+    const model = status?.ollama.chat_model ?? 'the chat model'
+    return {
+      kind: 'model-missing',
+      text: `The model "${model}" isn't installed. Run \`ollama pull ${model}\`, then press Retry.`,
+    }
+  }
+  if (problem) {
+    return {
+      kind: 'other',
+      text: `Something went wrong talking to Ollama: ${clause(problem.message)}. Try sending again.`,
+    }
+  }
+  return null
+}

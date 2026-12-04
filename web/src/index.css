@@ -7,6 +7,10 @@
   --text: #ece8f4;
   --text-muted: #a49cb8;
   --accent: #c9a227;
+  --user-bubble: #2d2645;
+  --warning-bg: #3a2a12;
+  --warning-border: #8a6420;
+  --danger: #e07a6f;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: Georgia, 'Times New Roman', serif;
 
@@ -26,4 +30,25 @@
 
 body {
   margin: 0;
+}
+
+button {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

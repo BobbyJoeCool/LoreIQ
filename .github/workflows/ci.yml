@@ -38,6 +38,12 @@ jobs:
       - name: Unit tests
         run: uv run pytest
 
+      # The UI's API types are generated from this schema: it must be current.
+      - name: OpenAPI schema is up to date
+        run: |
+          uv run python -m loreiq_core.openapi
+          git diff --exit-code web/src/api/openapi.json
+
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -59,6 +65,11 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: API types are up to date
+        run: |
+          npm run gen:api
+          git diff --exit-code src/api/schema.d.ts
 
       - name: Type check
         run: npm run typecheck

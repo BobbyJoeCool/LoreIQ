@@ -1,4 +1,5 @@
 import styles from './App.module.css'
+import { ChatScreen } from './chat/ChatScreen'
 
 function App() {
   return (
@@ -7,8 +8,9 @@ function App() {
         <h1 className={styles.title}>LoreIQ</h1>
         <span className={styles.tagline}>Co-DM</span>
       </header>
-      {/* The chat screen fills this in step 1.4. */}
-      <main className={styles.main} />
+      <main className={styles.main}>
+        <ChatScreen />
+      </main>
     </div>
   )
 }

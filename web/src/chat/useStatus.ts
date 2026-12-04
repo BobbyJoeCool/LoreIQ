@@ -1,0 +1,48 @@
+// The API's report on Ollama, checked on load, on Retry, and after a failed chat.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getStatus, isAbort, type Status } from '../api/client'
+
+export type StatusState = {
+  status: Status | null
+  /** False when the LoreIQ server itself didn't answer. */
+  apiReachable: boolean
+  checking: boolean
+}
+
+export function useStatus() {
+  const [state, setState] = useState<StatusState>({
+    status: null,
+    apiReachable: true,
+    checking: true,
+  })
+  const current = useRef<AbortController | null>(null)
+
+  // Fetch the report and store it. Doesn't touch `checking` itself, so the
+  // first check on load (already `checking: true`) sets state only when it ends.
+  const load = useCallback(async () => {
+    current.current?.abort()
+    const controller = new AbortController()
+    current.current = controller
+    try {
+      const status = await getStatus(controller.signal)
+      setState({ status, apiReachable: true, checking: false })
+    } catch (error) {
+      if (isAbort(error)) return
+      setState({ status: null, apiReachable: false, checking: false })
+    }
+  }, [])
+
+  const refresh = useCallback(async () => {
+    setState((previous) => ({ ...previous, checking: true }))
+    await load()
+  }, [load])
+
+  useEffect(() => {
+    // load() sets state only after the fetch resolves, not synchronously in the effect.
+    // oxlint-disable-next-line react/set-state-in-effect
+    void load()
+    return () => current.current?.abort()
+  }, [load])
+
+  return { ...state, refresh }
+}
