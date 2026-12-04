@@ -1,7 +1,7 @@
 """A fake Ollama server for tests.
 
-Speaks the same HTTP API as Ollama for the two endpoints LoreIQ uses, so the
-real Ollama client and its error handling run in every test. Used two ways:
+Speaks the same HTTP API as Ollama for the endpoints LoreIQ uses, so the real
+Ollama client and its error handling run in every test. Used two ways:
 
 - In-process by unit tests, through httpx2's ASGI transport (no port, no server).
 - As a real server for E2E tests:
@@ -9,9 +9,11 @@ real Ollama client and its error handling run in every test. Used two ways:
 
 Behavior:
 
-- GET /api/tags lists one installed model, "fake-model".
+- GET /api/tags lists the installed models: "fake-model" (chat) and "fake-embed".
 - POST /api/chat with "fake-model" replies with three ideas about the user's last
   message, streamed word by word as NDJSON (Ollama's format).
+- POST /api/embed with "fake-embed" returns one vector per input: a hashed bag of
+  words, unit length, so texts sharing words are similar and runs are repeatable.
 - Any other model gets Ollama's real "model not found" error (404).
 
 Test controls, written anywhere in the last user message:
@@ -23,7 +25,9 @@ Test controls, written anywhere in the last user message:
 """
 
 import asyncio
+import hashlib
 import json
+import math
 import os
 import re
 from collections.abc import AsyncIterator
@@ -35,6 +39,14 @@ from pydantic import BaseModel
 
 MODEL = "fake-model"
 INSTALLED = {MODEL, f"{MODEL}:latest"}
+EMBED_MODEL = "fake-embed"
+EMBED_INSTALLED = {EMBED_MODEL, f"{EMBED_MODEL}:latest"}
+EMBED_DIMENSIONS = 256
+# Words too common to say what a text is about; left out of the vectors.
+STOPWORDS = frozenset(
+    "a an and are as at be by for from has he her his in is it its of on or she that the "  # noqa: SIM905
+    "their they this to was were who with".split()
+)
 DELAY = float(os.environ.get("FAKE_OLLAMA_DELAY", "0.01"))
 SLOW_DELAY = 0.2
 ERROR_MESSAGE = "fake failure partway through the reply"
@@ -51,6 +63,11 @@ class ChatRequest(BaseModel):
     model: str
     messages: list[Message]
     stream: bool = True
+
+
+class EmbedRequest(BaseModel):
+    model: str
+    input: str | list[str]
 
 
 def now() -> str:
@@ -96,19 +113,45 @@ def not_found(model: str) -> JSONResponse:
     )
 
 
+def installed(name: str) -> dict:
+    return {
+        "name": f"{name}:latest",
+        "model": f"{name}:latest",
+        "modified_at": "2026-01-01T00:00:00Z",
+        "size": 1,
+        "digest": "0" * 64,
+        "details": {"family": "fake", "parameter_size": "0B"},
+    }
+
+
 @app.get("/api/tags")
 def tags() -> dict:
+    return {"models": [installed(MODEL), installed(EMBED_MODEL)]}
+
+
+def embedding(text: str) -> list[float]:
+    """A hashed bag of words: each word adds 1 to a slot chosen by its hash. Unit
+    length, like Ollama's, so a dot product is the cosine similarity."""
+    vector = [0.0] * EMBED_DIMENSIONS
+    for word in re.findall(r"\w+", text.casefold()):
+        if word not in STOPWORDS:
+            digest = hashlib.blake2b(word.encode(), digest_size=4).digest()
+            vector[int.from_bytes(digest) % EMBED_DIMENSIONS] += 1.0
+    norm = math.sqrt(sum(value * value for value in vector))
+    return [value / norm for value in vector] if norm else vector
+
+
+@app.post("/api/embed")
+def embed(request: EmbedRequest):
+    if request.model not in EMBED_INSTALLED:
+        return not_found(request.model)
+    texts = [request.input] if isinstance(request.input, str) else request.input
     return {
-        "models": [
-            {
-                "name": f"{MODEL}:latest",
-                "model": f"{MODEL}:latest",
-                "modified_at": "2026-01-01T00:00:00Z",
-                "size": 1,
-                "digest": "0" * 64,
-                "details": {"family": "fake", "parameter_size": "0B"},
-            }
-        ]
+        "model": request.model,
+        "embeddings": [embedding(text) for text in texts],
+        "total_duration": 1,
+        "load_duration": 0,
+        "prompt_eval_count": sum(len(text.split()) for text in texts),
     }
 
 

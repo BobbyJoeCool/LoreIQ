@@ -24,7 +24,10 @@ async def test_tags_lists_the_fake_model(fake_ollama_client):
     response = await fake_ollama_client.get("/api/tags")
 
     assert response.status_code == 200
-    assert [m["name"] for m in response.json()["models"]] == ["fake-model:latest"]
+    assert [m["name"] for m in response.json()["models"]] == [
+        "fake-model:latest",
+        "fake-embed:latest",
+    ]
 
 
 @pytest.mark.parametrize("model", ["fake-model", "fake-model:latest"])
@@ -102,3 +105,85 @@ async def test_campaign_control_names_the_campaign_in_the_system_message(
     response = await fake_ollama_client.post("/api/chat", json=body)
 
     assert response.json()["message"]["content"] == expected
+
+
+# --- Embeddings ------------------------------------------------------------------------
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+async def embed(client, texts, model=fake_ollama.EMBED_MODEL) -> list[list[float]]:
+    response = await client.post("/api/embed", json={"model": model, "input": texts})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["model"] == model
+    return body["embeddings"]
+
+
+async def test_embed_returns_one_unit_vector_per_input(fake_ollama_client):
+    vectors = await embed(fake_ollama_client, ["Borin the smith", "A port on the cliffs"])
+
+    assert len(vectors) == 2
+    for vector in vectors:
+        assert len(vector) == fake_ollama.EMBED_DIMENSIONS
+        assert cosine(vector, vector) == pytest.approx(1.0)
+
+
+async def test_embed_accepts_a_single_string(fake_ollama_client):
+    assert len(await embed(fake_ollama_client, "Borin the smith")) == 1
+
+
+@pytest.mark.parametrize("model", ["fake-embed", "fake-embed:latest"])
+async def test_embed_answers_to_the_model_with_or_without_its_tag(fake_ollama_client, model):
+    assert len(await embed(fake_ollama_client, "Borin", model=model)) == 1
+
+
+async def test_texts_sharing_words_are_closer_than_unrelated_ones(fake_ollama_client):
+    question, related, unrelated = await embed(
+        fake_ollama_client,
+        [
+            "Who runs the forge in Brinemoor?",
+            "Borin runs the forge by the east gate of Brinemoor.",
+            "Tidecalling pulls the sea a few feet up a beach.",
+        ],
+    )
+
+    assert cosine(question, related) > cosine(question, unrelated)
+
+
+async def test_embeddings_are_the_same_every_time(fake_ollama_client):
+    first = await embed(fake_ollama_client, ["The Grey Between"])
+    second = await embed(fake_ollama_client, ["The Grey Between"])
+
+    assert first == second
+
+
+async def test_case_and_stopwords_dont_change_the_vector(fake_ollama_client):
+    plain, noisy = await embed(fake_ollama_client, ["grey between", "The GREY between, it is"])
+
+    assert plain == noisy
+
+
+async def test_a_text_with_no_words_gets_a_zero_vector(fake_ollama_client):
+    (vector,) = await embed(fake_ollama_client, ["the ... !"])
+
+    assert set(vector) == {0.0}
+
+
+async def test_embed_with_an_unknown_model_gets_ollamas_not_found_error(fake_ollama_client):
+    response = await fake_ollama_client.post(
+        "/api/embed", json={"model": "nomic-embed-text", "input": "hi"}
+    )
+
+    assert response.status_code == 404
+    assert "not found" in response.json()["error"]
+
+
+async def test_the_chat_model_cant_embed(fake_ollama_client):
+    response = await fake_ollama_client.post(
+        "/api/embed", json={"model": fake_ollama.MODEL, "input": "hi"}
+    )
+
+    assert response.status_code == 404

@@ -37,7 +37,7 @@ async def collect(stream: AsyncIterator[str]) -> str:
 
 
 async def test_list_models(ollama):
-    assert await ollama.list_models() == ["fake-model:latest"]
+    assert await ollama.list_models() == ["fake-model:latest", "fake-embed:latest"]
 
 
 async def test_chat_stream_yields_the_reply_in_pieces(ollama):
