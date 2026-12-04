@@ -81,6 +81,9 @@ class ImportJobs:
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
         self.lock = threading.Lock()
+        # Held by the vault routes from saving a campaign's vault settings until its
+        # job is started or stopped, so the job always matches the newest settings.
+        self.settings_lock = threading.Lock()
         self.jobs: dict[int, ImportJob] = {}
         self.threads: dict[int, threading.Thread] = {}
 

@@ -1,7 +1,9 @@
 """/api/campaigns/{id}/vault: a campaign's Obsidian vault and its import.
 
 Setting the vault starts an import (vault_import.py), and the UI polls GET for
-its progress. Only a request from this Mac itself may set, change or clear the
+its progress. Saving the settings and starting or stopping the job happen under
+one lock, so two overlapping requests can't leave the newest folder's import
+replaced by a stale one. Only a request from this Mac itself may set, change or clear the
 vault path (decision D70): it names a folder on this machine's disk, and LAN
 access is decided later. Changing or clearing the vault deletes the entries the
 old one imported (D66); the UI confirms that first, with the count from GET.
@@ -272,29 +274,30 @@ def set_vault(campaign_id: int, body: VaultSettings, request: Request, db: Db) -
     A different folder replaces the old vault's entries."""
     require_local(request)
     folder = vault_folder(body.path)
-    same_folder_sql(db)
-    deleted = db.execute(
-        "DELETE FROM lore_entries WHERE campaign_id = ? AND source = 'vault'"
-        " AND nfc((SELECT vault_path FROM campaigns WHERE id = ?)) IS NOT nfc(?)",
-        (campaign_id, campaign_id, folder),
-    ).rowcount
-    same = "nfc(vault_path) IS nfc(?)"
-    cursor = db.execute(
-        "UPDATE campaigns SET"
-        f" vault_imported_at = CASE WHEN {same} THEN vault_imported_at END,"
-        f" vault_note_count = CASE WHEN {same} THEN vault_note_count END,"
-        f" vault_skipped_count = CASE WHEN {same} THEN vault_skipped_count END,"
-        f" vault_warning_count = CASE WHEN {same} THEN vault_warning_count END,"
-        " vault_path = ?, vault_excludes = ? WHERE id = ?",
-        (folder, folder, folder, folder, folder, json.dumps(body.excludes), campaign_id),
-    )
-    if cursor.rowcount == 0:
-        db.rollback()
-        fetch_campaign(db, campaign_id)  # raises the 404
-    if deleted:
-        remove_unused_tags(db, campaign_id)
-    db.commit()
-    jobs_of(request).start(campaign_id, folder, body.excludes)
+    with jobs_of(request).settings_lock:
+        same_folder_sql(db)
+        deleted = db.execute(
+            "DELETE FROM lore_entries WHERE campaign_id = ? AND source = 'vault'"
+            " AND nfc((SELECT vault_path FROM campaigns WHERE id = ?)) IS NOT nfc(?)",
+            (campaign_id, campaign_id, folder),
+        ).rowcount
+        same = "nfc(vault_path) IS nfc(?)"
+        cursor = db.execute(
+            "UPDATE campaigns SET"
+            f" vault_imported_at = CASE WHEN {same} THEN vault_imported_at END,"
+            f" vault_note_count = CASE WHEN {same} THEN vault_note_count END,"
+            f" vault_skipped_count = CASE WHEN {same} THEN vault_skipped_count END,"
+            f" vault_warning_count = CASE WHEN {same} THEN vault_warning_count END,"
+            " vault_path = ?, vault_excludes = ? WHERE id = ?",
+            (folder, folder, folder, folder, folder, json.dumps(body.excludes), campaign_id),
+        )
+        if cursor.rowcount == 0:
+            db.rollback()
+            fetch_campaign(db, campaign_id)  # raises the 404
+        if deleted:
+            remove_unused_tags(db, campaign_id)
+        db.commit()
+        jobs_of(request).start(campaign_id, folder, body.excludes)
     return status(request, db, campaign_id)
 
 
@@ -302,21 +305,22 @@ def set_vault(campaign_id: int, body: VaultSettings, request: Request, db: Db) -
 def clear_vault(campaign_id: int, request: Request, db: Db) -> VaultStatus:
     """Disconnect the vault and delete the entries it imported."""
     require_local(request)
-    db.execute(
-        "DELETE FROM lore_entries WHERE campaign_id = ? AND source = 'vault'", (campaign_id,)
-    )
-    cursor = db.execute(
-        "UPDATE campaigns SET vault_path = NULL, vault_excludes = '[]',"
-        " vault_imported_at = NULL, vault_note_count = NULL, vault_skipped_count = NULL,"
-        " vault_warning_count = NULL WHERE id = ?",
-        (campaign_id,),
-    )
-    if cursor.rowcount == 0:
-        db.rollback()
-        fetch_campaign(db, campaign_id)  # raises the 404
-    remove_unused_tags(db, campaign_id)
-    db.commit()
-    jobs_of(request).forget(campaign_id)
+    with jobs_of(request).settings_lock:
+        db.execute(
+            "DELETE FROM lore_entries WHERE campaign_id = ? AND source = 'vault'", (campaign_id,)
+        )
+        cursor = db.execute(
+            "UPDATE campaigns SET vault_path = NULL, vault_excludes = '[]',"
+            " vault_imported_at = NULL, vault_note_count = NULL, vault_skipped_count = NULL,"
+            " vault_warning_count = NULL WHERE id = ?",
+            (campaign_id,),
+        )
+        if cursor.rowcount == 0:
+            db.rollback()
+            fetch_campaign(db, campaign_id)  # raises the 404
+        remove_unused_tags(db, campaign_id)
+        db.commit()
+        jobs_of(request).forget(campaign_id)
     return status(request, db, campaign_id)
 
 
@@ -324,8 +328,9 @@ def clear_vault(campaign_id: int, request: Request, db: Db) -> VaultStatus:
 def rescan_vault(campaign_id: int, request: Request, db: Db) -> VaultStatus:
     """Import the vault again (Re-scan). Unchanged notes are skipped. If an import
     is already running, this returns its progress instead of starting another."""
-    current = status(request, db, campaign_id)
-    if current.path is None:
-        raise api_error(409, "vault_not_set", "This campaign has no vault folder set.")
-    jobs_of(request).start_unless_running(campaign_id, current.path, current.excludes)
+    with jobs_of(request).settings_lock:
+        current = status(request, db, campaign_id)
+        if current.path is None:
+            raise api_error(409, "vault_not_set", "This campaign has no vault folder set.")
+        jobs_of(request).start_unless_running(campaign_id, current.path, current.excludes)
     return status(request, db, campaign_id)

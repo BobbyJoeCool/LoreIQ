@@ -627,3 +627,44 @@ def test_the_same_folder_in_another_unicode_form_keeps_its_entries(client, cid, 
 
     assert [e["id"] for e in by_file(client, cid).values()] == ids
     assert status["last_import"] is not None
+
+
+def test_overlapping_vault_changes_leave_the_newest_folders_import(client, cid, tmp_path):
+    """PUT A pauses after saving, just before starting its job; PUT B runs meanwhile.
+    Whatever order they finish in, the job left matches the folder the campaign has."""
+    import threading
+
+    first, second = tmp_path / "A", tmp_path / "B"
+    for folder in (first, second):
+        folder.mkdir()
+        (folder / f"{folder.name}.md").write_text("A note.\n")
+    jobs = client.app.state.vault_jobs
+    real_start = jobs.start
+    paused, release = threading.Event(), threading.Event()
+
+    def slow_start(campaign_id, vault_path, excludes):
+        if vault_path == str(first.resolve()):
+            paused.set()
+            release.wait(5)
+        return real_start(campaign_id, vault_path, excludes)
+
+    jobs.start = slow_start
+    put_a = threading.Thread(
+        target=client.put, args=(vault_url(cid),), kwargs={"json": {"path": str(first)}}
+    )
+    put_b = threading.Thread(
+        target=client.put, args=(vault_url(cid),), kwargs={"json": {"path": str(second)}}
+    )
+    put_a.start()
+    assert paused.wait(5)
+    put_b.start()
+    put_b.join(0.5)  # finishes at once without the lock; waits for A with it
+    release.set()
+    put_a.join(5)
+    put_b.join(5)
+
+    jobs.wait(cid, timeout=30)
+    status = client.get(vault_url(cid)).json()
+    assert status["progress"] is not None, "the job left is for a folder the campaign left"
+    assert status["progress"]["state"] == "done"
+    assert list(by_file(client, cid)) == [f"{Path(status['path']).name}.md"]
