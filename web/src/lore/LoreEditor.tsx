@@ -23,14 +23,17 @@ export function NewLoreEntry() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
 
-  if (types.isPending) return <Loading what="the editor" />
-  if (types.isError) {
-    return (
-      <Page>
-        <QueryProblem error={types.error} retrying={types.isFetching} onRetry={() => void types.refetch()} />
-      </Page>
-    )
+  if (!types.data) {
+    if (types.isError) {
+      return (
+        <Page>
+          <QueryProblem error={types.error} retrying={types.isFetching} onRetry={() => void types.refetch()} />
+        </Page>
+      )
+    }
+    return <Loading what="the editor" />
   }
+  // From here a failed refresh of the types leaves the form, and its draft, alone.
   const asked = params.get('type')
   const type = types.data.some((item) => item.type === asked) ? (asked as LoreTypeName) : 'npc'
   return (
@@ -65,6 +68,25 @@ function EditExisting({ campaignId, entryId }: { campaignId: number; entryId: nu
   const navigate = useNavigate()
   const view = lorePath(campaignId, String(entryId))
 
+  // Once the entry has loaded, the form holds the draft: a later refresh that fails
+  // (server down, or the entry deleted elsewhere) must not unmount it. Saving says
+  // what went wrong, and the draft stays on screen to copy.
+  if (types.data && entry.data) {
+    return (
+      <Page>
+        <h2 className={pageStyles.heading}>Edit {entry.data.name}</h2>
+        <LoreForm
+          initial={formFromEntry(entry.data)}
+          types={types.data}
+          tagSuggestions={tags}
+          submitLabel="Save"
+          save={update.mutateAsync}
+          onSaved={() => navigate(view, { replace: true })}
+          onCancel={() => navigate(view)}
+        />
+      </Page>
+    )
+  }
   if (types.isPending || entry.isPending) return <Loading what="the entry" />
   if (hasCode(entry.error, 'lore_entry_not_found')) return <EntryNotFound campaignId={campaignId} />
   if (types.isError || entry.isError) {
@@ -75,18 +97,5 @@ function EditExisting({ campaignId, entryId }: { campaignId: number; entryId: nu
       </Page>
     )
   }
-  return (
-    <Page>
-      <h2 className={pageStyles.heading}>Edit {entry.data.name}</h2>
-      <LoreForm
-        initial={formFromEntry(entry.data)}
-        types={types.data}
-        tagSuggestions={tags}
-        submitLabel="Save"
-        save={update.mutateAsync}
-        onSaved={() => navigate(view, { replace: true })}
-        onCancel={() => navigate(view)}
-      />
-    </Page>
-  )
+  return <Loading what="the entry" />
 }

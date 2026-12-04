@@ -213,6 +213,23 @@ describe('a new lore entry', () => {
   })
 })
 
+describe('a failed background refresh', () => {
+  it('leaves a new entry\'s draft alone', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    const app = renderRoute('/campaigns/1/lore/new')
+    await screen.findByRole('heading', { name: 'New lore entry' })
+    await userEvent.type(name(), 'Borin')
+
+    api.down = true
+    await act(async () => {
+      await app.queryClient.refetchQueries()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(name()).toHaveValue('Borin')
+  })
+})
+
 describe('leaving with unsaved changes', () => {
   it('asks first, and Keep editing stays', async () => {
     const { app } = await openNew()
@@ -292,6 +309,38 @@ describe('editing a lore entry', () => {
       aliases: ['Bo'],
       fields: [{ key: 'Race', value: 'Dwarf' }],
     })
+  })
+
+  it('keeps the draft when a background refresh fails', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')], [borin()])
+    const app = renderRoute('/campaigns/1/lore/7/edit')
+    await screen.findByRole('heading', { name: 'Edit Borin' })
+    await userEvent.type(screen.getByRole('textbox', { name: 'Notes' }), ' New thought.')
+
+    api.down = true
+    await act(async () => {
+      await app.queryClient.refetchQueries()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('Old notes. New thought.')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('keeps the draft when a refresh finds the entry deleted elsewhere', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')], [borin()])
+    const app = renderRoute('/campaigns/1/lore/7/edit')
+    await screen.findByRole('heading', { name: 'Edit Borin' })
+    await userEvent.type(screen.getByRole('textbox', { name: 'Notes' }), ' New thought.')
+
+    api.lore = []
+    await act(async () => {
+      await app.queryClient.refetchQueries()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(screen.queryByRole('heading', { name: 'Entry not found' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue('Old notes. New thought.')
   })
 
   it('says so when the entry was deleted while being edited', async () => {
