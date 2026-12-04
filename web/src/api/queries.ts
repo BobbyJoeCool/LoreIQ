@@ -194,13 +194,16 @@ export const vaultKeys = {
 }
 
 const isRunning = (status: VaultStatus | undefined) => status?.progress?.state === 'running'
+/** Still worth polling: an import is running, or the notes are being embedded. */
+const isBusy = (status: VaultStatus | undefined) =>
+  isRunning(status) || status?.search.state === 'embedding'
 
 export function useVault(campaignId: number) {
   const invalidate = useInvalidateLore(campaignId)
   const query = useQuery({
     queryKey: vaultKeys.one(campaignId),
     queryFn: () => getVault(campaignId),
-    refetchInterval: (current) => (isRunning(current.state.data) ? VAULT_POLL_MS : false),
+    refetchInterval: (current) => (isBusy(current.state.data) ? VAULT_POLL_MS : false),
   })
   // An import that was running and isn't any more has changed the lore.
   const wasRunning = useRef(false)

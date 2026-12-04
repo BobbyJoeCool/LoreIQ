@@ -146,6 +146,64 @@ describe('the vault panel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("The vault folder isn't there any more.")
   })
 
+  it('says when the notes are ready to search', async () => {
+    const api = connected()
+    api.vaults.get(1)!.search = { chunks: 1010, embedded: 1010, state: 'ready', problem: null }
+    renderRoute('/campaigns/1/lore')
+
+    expect(await within(await panel()).findByText('Search ready: 1,010 sections indexed.')).toBeInTheDocument()
+  })
+
+  it('shows indexing progress until every section is embedded', async () => {
+    const api = connected()
+    api.vaults.get(1)!.search = { chunks: 1010, embedded: 420, state: 'embedding', problem: null }
+    renderRoute('/campaigns/1/lore')
+
+    expect(await screen.findByText('Indexing for search: 420 of 1,010 sections embedded…')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Search indexing progress' })).toHaveAttribute('value', '420')
+
+    // Polled while embedding, so the panel catches the end without a reload.
+    api.vaults.get(1)!.search = { chunks: 1010, embedded: 1010, state: 'ready', problem: null }
+    expect(
+      await screen.findByText('Search ready: 1,010 sections indexed.', {}, { timeout: VAULT_POLL_MS * 3 }),
+    ).toBeInTheDocument()
+  })
+
+  it('says why embedding is waiting', async () => {
+    const api = connected()
+    api.vaults.get(1)!.search = {
+      chunks: 1010,
+      embedded: 0,
+      state: 'waiting',
+      problem: 'The embedding model "nomic-embed-text" isn\'t installed. Install it with: ollama pull nomic-embed-text',
+    }
+    renderRoute('/campaigns/1/lore')
+
+    expect(
+      await within(await panel()).findByText(
+        /^Search: 0 of 1,010 sections embedded\. The embedding model "nomic-embed-text" isn't installed/,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('shows no search line while importing, or before anything is indexed', async () => {
+    const api = connected()
+    api.vaults.get(1)!.search = { chunks: 0, embedded: 0, state: 'ready', problem: null }
+    renderRoute('/campaigns/1/lore')
+    const region = await panel()
+    expect(within(region).queryByText(/^Search/)).not.toBeInTheDocument()
+
+    api.vaults.set(1, {
+      ...api.vaults.get(1)!,
+      progress: progress({ total: 10, read: 2 }),
+      search: { chunks: 40, embedded: 3, state: 'embedding', problem: null },
+    })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Re-scan' }))
+    expect(await within(region).findByText(/^Importing:/)).toBeInTheDocument()
+    expect(within(region).queryByText(/^Indexing for search/)).not.toBeInTheDocument()
+  })
+
   it('re-scans', async () => {
     const api = connected()
     renderRoute('/campaigns/1/lore')

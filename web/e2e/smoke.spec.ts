@@ -29,7 +29,7 @@ test.describe('smoke', () => {
     expect(await response.json()).toEqual({ detail: 'Not Found' })
   })
 
-  test('the API reports Ollama reachable and the model installed', async ({ request }) => {
+  test('the API reports Ollama reachable and the models installed', async ({ request }) => {
     const response = await request.get('/api/status')
 
     expect(response.ok()).toBe(true)
@@ -37,6 +37,8 @@ test.describe('smoke', () => {
       reachable: true,
       chat_model: 'fake-model',
       model_installed: true,
+      embed_model: 'fake-embed',
+      embed_model_installed: true,
     })
   })
 

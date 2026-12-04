@@ -21,6 +21,8 @@ class OllamaStatus(BaseModel):
     url: str
     chat_model: str
     model_installed: bool
+    embed_model: str
+    embed_model_installed: bool
 
 
 class Status(BaseModel):
@@ -43,9 +45,11 @@ async def status(
     state is "Ollama is down". The UI decides what to show from the fields.
     """
     settings = request.app.state.settings
-    reachable, installed = True, False
+    reachable, installed, embed_installed = True, False, False
     try:
-        installed = is_installed(settings.chat_model, await chat_model.list_models())
+        models = await chat_model.list_models()
+        installed = is_installed(settings.chat_model, models)
+        embed_installed = is_installed(settings.embed_model, models)
     except ModelUnavailable:
         reachable = False
     except ModelError:
@@ -57,5 +61,7 @@ async def status(
             url=settings.ollama_url,
             chat_model=settings.chat_model,
             model_installed=installed,
+            embed_model=settings.embed_model,
+            embed_model_installed=embed_installed,
         )
     )

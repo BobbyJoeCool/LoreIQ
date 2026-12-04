@@ -9,9 +9,8 @@ read-only here: the vault is where they're edited. Their [[wikilinks]] are in
 lore_links; text a vault shows for the same note at least twice ("the smith")
 counts as a link alias of that note, worked out when read.
 
-Write routes start with a write, never a read: in WAL mode a transaction that
-has read can't become a writer once another connection has committed, and
-SQLite fails at once instead of waiting (see the campaign PATCH).
+Saving an entry also rewrites its chunks in the search index (search_index.py),
+in the same transaction, and wakes the background embedder once it's committed.
 """
 
 import json
@@ -22,13 +21,14 @@ from functools import cache
 from importlib.resources import files
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from loreiq_core.campaigns import NOT_FOUND as CAMPAIGN_NOT_FOUND
 from loreiq_core.campaigns import fetch as fetch_campaign
 from loreiq_core.db import get_db, utc_now
 from loreiq_core.errors import api_error
+from loreiq_core.search_index import index_entry
 
 router = APIRouter(tags=["lore"])
 
@@ -512,7 +512,7 @@ def list_lore(
 
 
 @router.post("/campaigns/{campaign_id}/lore", status_code=201, responses=NOT_FOUND)
-def create_lore(campaign_id: int, body: LoreEntryCreate, db: Db) -> LoreEntry:
+def create_lore(campaign_id: int, body: LoreEntryCreate, request: Request, db: Db) -> LoreEntry:
     now = utc_now()
     try:
         cursor = db.execute(
@@ -537,7 +537,9 @@ def create_lore(campaign_id: int, body: LoreEntryCreate, db: Db) -> LoreEntry:
     entry_id = cursor.lastrowid
     set_aliases(db, entry_id, body.aliases)
     set_tags(db, campaign_id, entry_id, body.tags)
+    index_entry(db, entry_id)
     db.commit()
+    request.app.state.indexer.poke()
     return fetch_entry(db, campaign_id, entry_id)
 
 
@@ -547,7 +549,9 @@ def get_lore(campaign_id: int, entry_id: int, db: Db) -> LoreEntry:
 
 
 @router.patch("/campaigns/{campaign_id}/lore/{entry_id}", responses=NOT_FOUND | READ_ONLY)
-def update_lore(campaign_id: int, entry_id: int, body: LoreEntryUpdate, db: Db) -> LoreEntry:
+def update_lore(
+    campaign_id: int, entry_id: int, body: LoreEntryUpdate, request: Request, db: Db
+) -> LoreEntry:
     fields = None if body.fields is None else [item.model_dump() for item in body.fields]
     cursor = db.execute(
         "UPDATE lore_entries SET type = coalesce(?, type), name = coalesce(?, name),"
@@ -572,7 +576,9 @@ def update_lore(campaign_id: int, entry_id: int, body: LoreEntryUpdate, db: Db) 
     if body.tags is not None:
         set_tags(db, campaign_id, entry_id, body.tags)
         remove_unused_tags(db, campaign_id)
+    index_entry(db, entry_id)
     db.commit()
+    request.app.state.indexer.poke()
     return fetch_entry(db, campaign_id, entry_id)
 
 
@@ -581,7 +587,7 @@ def update_lore(campaign_id: int, entry_id: int, body: LoreEntryUpdate, db: Db) 
     status_code=204,
     responses=NOT_FOUND | READ_ONLY,
 )
-def delete_lore(campaign_id: int, entry_id: int, db: Db) -> Response:
+def delete_lore(campaign_id: int, entry_id: int, request: Request, db: Db) -> Response:
     cursor = db.execute(
         "DELETE FROM lore_entries WHERE id = ? AND campaign_id = ? AND source = 'manual'",
         (entry_id, campaign_id),
@@ -590,6 +596,7 @@ def delete_lore(campaign_id: int, entry_id: int, db: Db) -> Response:
         raise refuse_change(db, campaign_id, entry_id)
     remove_unused_tags(db, campaign_id)
     db.commit()
+    request.app.state.indexer.poke()  # drops the entry's vectors
     return Response(status_code=204)
 
 

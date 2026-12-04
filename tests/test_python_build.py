@@ -35,3 +35,4 @@ def test_the_wheel_ships_the_package_data(tmp_path):
     assert "loreiq_core/migrations/0002_ids_never_reused.sql" in names
     assert "loreiq_core/migrations/0003_obsidian_vault.sql" in names
     assert "loreiq_core/migrations/0004_lore_links.sql" in names
+    assert "loreiq_core/migrations/0005_search_index.sql" in names

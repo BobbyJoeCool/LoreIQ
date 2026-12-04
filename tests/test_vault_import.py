@@ -68,6 +68,7 @@ def test_a_new_campaign_has_no_vault(client, cid):
         "last_import": None,
         "progress": None,
         "can_change": True,
+        "search": {"chunks": 0, "embedded": 0, "state": "ready", "problem": None},
     }
 
 
@@ -341,7 +342,9 @@ def test_clearing_the_vault_deletes_only_its_entries(client, cid, vellmark):
     response = client.delete(vault_url(cid))
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert body.pop("search")["chunks"] == 1  # Mara's
+    assert body == {
         "path": None,
         "excludes": [],
         "entry_count": 0,

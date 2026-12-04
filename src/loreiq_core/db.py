@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
 
+import sqlite_vec
 from fastapi import Request
 
 logger = logging.getLogger(__name__)
@@ -59,18 +60,35 @@ def load_migrations(folder=None) -> list[Migration]:
 
 def connect(path: Path) -> sqlite3.Connection:
     """A connection with LoreIQ's settings. Writes happen in a transaction that
-    commit() makes permanent; close the connection when done."""
+    commit() makes permanent; close the connection when done. Code that opens its
+    own transactions sets `autocommit = True` and starts each with BEGIN IMMEDIATE."""
     # check_same_thread=False: FastAPI may run a request's dependency and its route
     # on different worker threads. One request still uses its connection one step
     # at a time, which is what SQLite needs.
+    #
+    # isolation_level="IMMEDIATE": the first INSERT, UPDATE or DELETE opens the
+    # transaction with BEGIN IMMEDIATE, taking the write lock before anything is
+    # read, and reads before it run on their own. In WAL mode a transaction that
+    # has read can't wait for the write lock: SQLite refuses at once while another
+    # connection writes (the vault import, the search indexer). Even a statement
+    # that only writes reads first when it touches the FTS5 table (its settings).
     connection = sqlite3.connect(
-        path, timeout=BUSY_TIMEOUT_SECONDS, autocommit=True, check_same_thread=False
+        path,
+        timeout=BUSY_TIMEOUT_SECONDS,
+        isolation_level="IMMEDIATE",
+        check_same_thread=False,
     )
     connection.row_factory = sqlite3.Row
+    # sqlite-vec, for the search index's vector table (search_index.py). Loading
+    # stays switched off otherwise, so SQL can't load anything else.
+    connection.enable_load_extension(True)
+    try:
+        sqlite_vec.load(connection)
+    finally:
+        connection.enable_load_extension(False)
     # SQLite ignores foreign keys unless asked, on every connection. It must be
-    # set outside a transaction, so before switching autocommit off.
+    # set outside a transaction: no statement before it has opened one.
     connection.execute("PRAGMA foreign_keys = ON")
-    connection.autocommit = False
     return connection
 
 

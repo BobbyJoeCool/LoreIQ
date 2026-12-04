@@ -191,7 +191,14 @@ describe('streamChat', () => {
 describe('getStatus', () => {
   it('returns the status report', async () => {
     const status = {
-      ollama: { reachable: true, url: 'u', chat_model: 'gemma3:12b', model_installed: true },
+      ollama: {
+        reachable: true,
+        url: 'u',
+        chat_model: 'gemma3:12b',
+        model_installed: true,
+        embed_model: 'nomic-embed-text',
+        embed_model_installed: true,
+      },
     }
     stubFetch(async () => Response.json(status))
 

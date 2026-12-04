@@ -252,3 +252,71 @@ async def test_unreadable_model_list_is_a_model_error(body):
 
     with pytest.raises(ModelError, match="couldn't read"):
         await client.list_models()
+
+
+# --- Embeddings ------------------------------------------------------------------------
+
+
+async def test_embed_returns_one_vector_per_text_in_order(ollama):
+    vectors = await ollama.embed(fake_ollama.EMBED_MODEL, ["the smith", "the harbour"])
+
+    assert [len(vector) for vector in vectors] == [fake_ollama.EMBED_DIMENSIONS] * 2
+    assert vectors == [fake_ollama.embedding("the smith"), fake_ollama.embedding("the harbour")]
+
+
+async def test_embed_sends_the_model_and_every_text():
+    seen = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.update(path=request.url.path, body=json.loads(request.content))
+        return httpx2.Response(200, json={"embeddings": [[0.1, 0.2]]})
+
+    await mock_client(handler).embed("nomic-embed-text", ["one"])
+
+    assert seen == {"path": "/api/embed", "body": {"model": "nomic-embed-text", "input": ["one"]}}
+
+
+async def test_embed_with_an_unknown_model_raises_model_not_found(ollama):
+    with pytest.raises(ModelNotFound) as raised:
+        await ollama.embed("nomic-embed-text", ["one"])
+
+    assert raised.value.model == "nomic-embed-text"
+
+
+async def test_embed_with_ollama_down_raises_unavailable(refusing):
+    with pytest.raises(ModelUnavailable):
+        await OllamaClient(URL, transport=refusing).embed("fake-embed", ["one"])
+
+
+async def test_embed_error_status_uses_ollamas_error_text():
+    client = mock_client(lambda request: httpx2.Response(500, json={"error": "out of memory"}))
+
+    with pytest.raises(ModelError, match="out of memory"):
+        await client.embed("fake-embed", ["one"])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<html>login</html>",
+        json.dumps({"vectors": []}),
+        json.dumps({"embeddings": [[0.1]]}),  # one vector for two texts
+        json.dumps({"embeddings": [[0.1, 0.2], [0.3]]}),  # lengths differ
+        json.dumps({"embeddings": [[], []]}),
+        json.dumps({"embeddings": [["a", "b"], [0.1, 0.2]]}),
+    ],
+)
+async def test_unreadable_embeddings_are_a_model_error(body):
+    client = mock_client(lambda request: httpx2.Response(200, text=body))
+
+    with pytest.raises(ModelError, match="couldn't read"):
+        await client.embed("fake-embed", ["one", "two"])
+
+
+async def test_embedded_text_never_reaches_the_logs(ollama, caplog):
+    caplog.set_level("DEBUG", logger="loreiq_core")
+
+    await ollama.embed(fake_ollama.EMBED_MODEL, ["Borin secretly serves the Ashen King"])
+
+    assert "Ashen" not in caplog.text
+    assert "texts=1" in caplog.text

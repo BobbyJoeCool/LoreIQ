@@ -20,7 +20,7 @@ import json
 import logging
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -30,6 +30,7 @@ from loreiq_core.classify import classify
 from loreiq_core.db import connect, utc_now
 from loreiq_core.links import NoteIndex, is_note_target
 from loreiq_core.lore import remove_unused_tags, set_aliases, set_tags
+from loreiq_core.search_index import index_entry
 from loreiq_core.vault import Link, VaultNote, default_rules, read_note, scan
 
 logger = logging.getLogger(__name__)
@@ -79,8 +80,9 @@ class ImportJob:
 class ImportJobs:
     """The app's import jobs: at most one running per campaign."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, after_import: Callable[[], None] = lambda: None) -> None:
         self.db_path = db_path
+        self.after_import = after_import  # wakes the search indexer
         self.lock = threading.Lock()
         # Held by the vault routes from saving a campaign's vault settings until its
         # job is started or stopped, so the job always matches the newest settings.
@@ -172,6 +174,7 @@ def run(jobs: ImportJobs, job: ImportJob) -> None:
         if connection is not None:
             connection.close()
         job.finished_at = utc_now()
+        jobs.after_import()  # first, so whoever waits on `finished` sees the indexer busy
         job.finished.set()
 
 
@@ -317,6 +320,7 @@ def upsert(connection: sqlite3.Connection, campaign_id: int, note: VaultNote) ->
     set_aliases(connection, entry_id, note.aliases)
     set_tags(connection, campaign_id, entry_id, note.tags)
     set_links(connection, entry_id, note.links)
+    index_entry(connection, entry_id)
 
 
 def set_links(connection: sqlite3.Connection, entry_id: int, links: list[Link]) -> None:

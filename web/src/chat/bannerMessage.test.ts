@@ -10,6 +10,8 @@ function status(reachable: boolean, installed: boolean): Status {
       url: 'http://localhost:11434',
       chat_model: 'gemma3:12b',
       model_installed: installed,
+      embed_model: 'nomic-embed-text',
+      embed_model_installed: true,
     },
   }
 }

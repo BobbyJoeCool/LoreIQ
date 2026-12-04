@@ -23,6 +23,7 @@ from loreiq_core.campaigns import fetch as fetch_campaign
 from loreiq_core.db import get_db
 from loreiq_core.errors import api_error
 from loreiq_core.lore import remove_unused_tags
+from loreiq_core.search_index import campaign_counts, get_indexer
 from loreiq_core.vault_import import ImportJob, ImportJobs
 
 router = APIRouter(prefix="/campaigns/{campaign_id}/vault", tags=["vault"])
@@ -98,6 +99,15 @@ class ImportProgress(BaseModel):
     error: str | None
 
 
+class SearchStatus(BaseModel):
+    chunks: int = Field(description="Sections of the campaign's lore in the search index")
+    embedded: int = Field(description="Sections the embedding model has read")
+    state: Literal["ready", "embedding", "waiting"] = Field(
+        description="waiting: embedding can't go on until `problem` is fixed"
+    )
+    problem: str | None
+
+
 class VaultStatus(BaseModel):
     path: str | None = Field(description="The vault's folder, or null when none is set")
     excludes: list[str]
@@ -107,6 +117,7 @@ class VaultStatus(BaseModel):
         description="The running or latest import since LoreIQ started, with its details"
     )
     can_change: bool = Field(description="Whether this device may set or clear the vault path")
+    search: SearchStatus = Field(description="The campaign's lore in the search index")
 
 
 VaultErrorCode = Literal[
@@ -254,12 +265,24 @@ def status(request: Request, db: sqlite3.Connection, campaign_id: int) -> VaultS
             job if job is not None and job.vault_path == row["vault_path"] else None
         ),
         can_change=is_local(request),
+        search=search_status(request, db, campaign_id),
+    )
+
+
+def search_status(request: Request, db: sqlite3.Connection, campaign_id: int) -> SearchStatus:
+    indexer = get_indexer(request)
+    counts = campaign_counts(db, campaign_id, indexer.model_name)
+    state = indexer.state(counts)
+    return SearchStatus(
+        chunks=counts.chunks,
+        embedded=counts.embedded,
+        state=state,
+        problem=indexer.problem if state == "waiting" else None,
     )
 
 
 # --- Routes -----------------------------------------------------------------------------
-# Plain `def`: sqlite3 blocks, so FastAPI runs these in its thread pool. Each write
-# route starts with its write (see the campaign PATCH).
+# Plain `def`: sqlite3 blocks, so FastAPI runs these in its thread pool.
 
 
 @router.get("", responses=NOT_FOUND)
@@ -321,6 +344,7 @@ def clear_vault(campaign_id: int, request: Request, db: Db) -> VaultStatus:
         remove_unused_tags(db, campaign_id)
         db.commit()
         jobs_of(request).forget(campaign_id)
+    get_indexer(request).poke()  # drops the entries' vectors
     return status(request, db, campaign_id)
 
 

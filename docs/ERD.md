@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 4** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, then `0004_lore_links.sql`).
+**Schema version 5** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, then `0005_search_index.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -27,6 +27,9 @@ erDiagram
     tags ||--o{ lore_entry_tags : "is applied by"
     lore_entries ||--o{ lore_links : "links out with"
     lore_entries |o--o{ lore_links : "is the target of"
+    lore_entries ||--o{ lore_chunks : "is split into"
+    lore_chunks ||--|| lore_chunks_fts : "is found by keyword in"
+    lore_chunks ||--o| lore_vectors : "is embedded in"
 
     campaigns {
         INTEGER id PK "never reused"
@@ -83,6 +86,33 @@ erDiagram
         TEXT shown "the |shown text part, or empty"
         INTEGER embed "0 or 1"
         INTEGER to_entry FK "nullable; the entry it resolves to"
+    }
+
+    lore_chunks {
+        INTEGER id PK "never reused"
+        INTEGER entry_id FK
+        INTEGER position "0, 1, 2... in the entry"
+        TEXT heading "the heading path, or empty"
+        TEXT text "a section, a piece of one, or the fields"
+        TEXT hash "sha256 of the text the model embeds"
+    }
+
+    lore_chunks_fts {
+        TEXT name "FTS5; rowid is the chunk's id"
+        TEXT aliases "the entry's aliases"
+        TEXT heading
+        TEXT text
+    }
+
+    lore_vectors {
+        INTEGER chunk_id PK "sqlite-vec; created by the app"
+        FLOAT embedding "one vector, cosine distance"
+    }
+
+    search_index {
+        INTEGER id PK "always 1"
+        TEXT model "the model that built lore_vectors"
+        INTEGER dimensions "its vectors' length"
     }
 ```
 
@@ -154,6 +184,30 @@ The `[[wikilinks]]` in vault notes, one row per link, in the order written. Link
 
 **Link aliases aren't stored.** Text shown for the same note at least twice (`[[Borin Ironhand|the smith]]`) counts as another name for it. It's worked out from `lore_links` when an entry is read, so it can never go stale.
 
+### `lore_chunks`
+
+The search index: every entry, vault or hand-written, split into chunks. A chunk is one section of the entry (the text under a heading), a piece of a long section (about 1,500 characters, at paragraph or sentence boundaries, starting with the last words of the piece before), or the entry's fields as one chunk ("Race: Dwarf", a line each). Every entry has at least one chunk, even an empty one, so its name can be found.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER | Primary key, never reused (`AUTOINCREMENT`), so a vector left behind for a deleted chunk can't be taken for a new one |
+| `entry_id`, `position` | INTEGER | The entry, and the chunk's place in it |
+| `heading` | TEXT | The headings above the chunk, joined: `History > The War`. Empty before the first heading and for the fields |
+| `text` | TEXT | The chunk's text, cleaned the way the vault reader cleans a note: wikilinks become their text, plugin blocks and infoboxes go |
+| `hash` | TEXT | SHA-256 of what the embedding model reads: `Name (Type) > Heading`, then the text. When an entry changes, a chunk with the same hash keeps its id and its vector, so only changed chunks are embedded again |
+
+Chunks are written in the same transaction as their entry: by the vault import for each changed note, and by the lore routes when a hand-written entry is saved.
+
+### `lore_chunks_fts`
+
+An FTS5 full-text table for keyword search, one row per chunk (its `rowid` is the chunk's id), with the entry's name and aliases in every row so a name finds all of its entry's chunks. SQLite ranks matches with BM25. Accents fold (`Elfric` finds `Élfric`). A trigger deletes a chunk's row with the chunk, including when a cascade deletes the chunk with its entry.
+
+### `lore_vectors` and `search_index`
+
+`lore_vectors` is a [sqlite-vec](https://github.com/asg017/sqlite-vec) table: one embedding per chunk, from the Ollama model named by `LOREIQ_EMBED_MODEL`, compared by cosine distance. A vector table's length is fixed when it's created and depends on the model (768 for `nomic-embed-text`), so LoreIQ creates it rather than a migration. `search_index` holds one row: the model that built `lore_vectors` and its length. When the setting names a different model, LoreIQ drops `lore_vectors`, creates it again for the new model, and embeds every chunk.
+
+Embedding happens in the background, after every import and save, a batch at a time, so search by keyword works at once and by meaning a little later. A chunk without a vector is simply waiting: when Ollama isn't running or the model isn't installed, the vault panel says so and the next import or save tries again. Vectors of deleted chunks are removed at the end of each pass.
+
 ## Relationships and Deleting
 
 | From | To | Kind | On delete |
@@ -165,6 +219,8 @@ The `[[wikilinks]]` in vault notes, one row per link, in the order written. Link
 | `lore_entry_tags.tag_id` | `tags.id` | many to many (with `entry_id`) | Deleting a tag removes it from every entry |
 | `lore_links.from_entry` | `lore_entries.id` | many to one | Deleting an entry deletes the links in it |
 | `lore_links.to_entry` | `lore_entries.id` | many to zero or one | Deleting an entry leaves the links to it, unresolved (`SET NULL`) |
+| `lore_chunks.entry_id` | `lore_entries.id` | many to one | Deleting an entry deletes its chunks, and the trigger their keyword rows |
+| `lore_vectors.chunk_id` | `lore_chunks.id` | zero or one to one, no foreign key | A virtual table can't hold a foreign key; the indexer removes vectors whose chunk is gone |
 
 Every foreign key but `lore_links.to_entry` is `ON DELETE CASCADE`, so deleting a campaign removes everything in it in one statement and nothing is ever left pointing at a row that's gone. That only works because every connection turns foreign keys on (SQLite leaves them off by default).
 
@@ -188,7 +244,7 @@ Every foreign key but `lore_links.to_entry` is `ON DELETE CASCADE`, so deleting 
 
 **Validation in the API, with the database as a backstop.** Length limits and "not blank" are checked by the API, which answers with a message naming the field. The database's `CHECK` constraints (allowed types and sources, `dm_only` being 0 or 1, `fields` being a JSON list) catch bugs, not user mistakes.
 
-**Indexes for the lookups that happen.** Entries are listed per campaign, grouped by type and sorted by name (`lore_entries_by_campaign`); vault entries are found by file (`lore_entries_vault_file`, which also keeps a file to one entry per campaign); aliases are looked up by text (`lore_aliases_by_alias`); entries are found by tag (`lore_entry_tags_by_tag`).
+**Indexes for the lookups that happen.** Entries are listed per campaign, grouped by type and sorted by name (`lore_entries_by_campaign`); vault entries are found by file (`lore_entries_vault_file`, which also keeps a file to one entry per campaign); aliases are looked up by text (`lore_aliases_by_alias`); entries are found by tag (`lore_entry_tags_by_tag`); links by their target (`lore_links_to_entry`); an entry's chunks in order (`lore_chunks_entry`).
 
 ## Where the Database Lives
 
@@ -196,7 +252,7 @@ One SQLite file, `loreiq.db`, in LoreIQ's data folder: the platform's app-data f
 
 ## Connections
 
-LoreIQ talks to SQLite with Python's built-in `sqlite3` module and plain SQL. Search features coming later (full-text search and vector search with the `sqlite-vec` extension) are SQLite-specific SQL anyway, so an ORM wouldn't save much.
+LoreIQ talks to SQLite with Python's built-in `sqlite3` module and plain SQL. Its search (FTS5 full-text search, and vector search with the `sqlite-vec` extension) is SQLite-specific SQL anyway, so an ORM wouldn't save much.
 
 Every connection:
 
@@ -206,6 +262,7 @@ Every connection:
 | `journal_mode` | WAL (stored in the file) | Readers don't wait for writers, so a phone and a laptop can use LoreIQ at once |
 | busy timeout | 5 seconds | A write waits for another write to finish instead of failing |
 | transactions | explicit | A request's writes land together or not at all |
+| `sqlite-vec` | loaded | The vector table needs it. Extension loading is switched off again right after, so SQL can't load anything else |
 
 ## Migrations and Backups
 
@@ -227,6 +284,5 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
-- **Obsidian search:** chunks of each entry with full-text and vector search indexes.
 - **Settings:** per-mode model choices stored in the database.
 - **Session log:** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).

@@ -23,6 +23,7 @@ export type Tag = Schemas['Tag']
 export type VaultStatus = Schemas['VaultStatus']
 export type VaultSettings = Schemas['VaultSettings']
 export type ImportProgress = Schemas['ImportProgress']
+export type SearchStatus = Schemas['SearchStatus']
 export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
 
 /** Codes from the API, plus the ways the UI itself can fail to get a reply. */

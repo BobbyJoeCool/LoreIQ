@@ -54,6 +54,12 @@ class ChatModel(Protocol):
         ...
 
 
+class EmbedModel(Protocol):
+    async def embed(self, model: str, texts: Sequence[str]) -> list[list[float]]:
+        """One vector per text, in order. Raises ModelError subclasses."""
+        ...
+
+
 def is_installed(model: str, installed: Sequence[str]) -> bool:
     """Whether a model is in the installed list. A name without a tag means
     ":latest", the way Ollama resolves it ("fake-model" == "fake-model:latest")."""

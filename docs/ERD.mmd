@@ -6,6 +6,9 @@ erDiagram
     tags ||--o{ lore_entry_tags : "is applied by"
     lore_entries ||--o{ lore_links : "links out with"
     lore_entries |o--o{ lore_links : "is the target of"
+    lore_entries ||--o{ lore_chunks : "is split into"
+    lore_chunks ||--|| lore_chunks_fts : "is found by keyword in"
+    lore_chunks ||--o| lore_vectors : "is embedded in"
 
     campaigns {
         INTEGER id PK "never reused"
@@ -62,4 +65,31 @@ erDiagram
         TEXT shown "the |shown text part, or empty"
         INTEGER embed "0 or 1"
         INTEGER to_entry FK "nullable; the entry it resolves to"
+    }
+
+    lore_chunks {
+        INTEGER id PK "never reused"
+        INTEGER entry_id FK
+        INTEGER position "0, 1, 2... in the entry"
+        TEXT heading "the heading path, or empty"
+        TEXT text "a section, a piece of one, or the fields"
+        TEXT hash "sha256 of the text the model embeds"
+    }
+
+    lore_chunks_fts {
+        TEXT name "FTS5; rowid is the chunk's id"
+        TEXT aliases "the entry's aliases"
+        TEXT heading
+        TEXT text
+    }
+
+    lore_vectors {
+        INTEGER chunk_id PK "sqlite-vec; created by the app"
+        FLOAT embedding "one vector, cosine distance"
+    }
+
+    search_index {
+        INTEGER id PK "always 1"
+        TEXT model "the model that built lore_vectors"
+        INTEGER dimensions "its vectors' length"
     }
