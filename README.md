@@ -38,9 +38,55 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
 - An Apple Silicon Mac with 16 GB of memory or more (24 GB recommended), or a PC with a recent NVIDIA GPU
 - [Ollama](https://ollama.com)
-- Python 3.12+ and Node.js 22+
+- [uv](https://docs.astral.sh/uv/) (it installs Python 3.12+ for you) and Node.js 22+
 - About 10 GB of free disk space for models
 
 ## Getting started
 
-Setup instructions arrive with Phase 1, when the first runnable version lands.
+1. Install [Ollama](https://ollama.com), open it, and pull the chat model:
+
+   ```bash
+   ollama pull gemma3:12b
+   ```
+
+2. Clone the repo and install everything:
+
+   ```bash
+   git clone https://github.com/BobbyJoeCool/LoreIQ.git
+   cd LoreIQ
+   npm run setup
+   ```
+
+3. Start LoreIQ:
+
+   ```bash
+   npm start
+   ```
+
+   This builds the web UI and starts LoreIQ at <http://127.0.0.1:8000>. Once the UI is built, `uv run loreiq` starts it without rebuilding.
+
+If Ollama isn't running or the model isn't installed, the app shows a banner with the command that fixes it.
+
+### Settings
+
+LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it's started from:
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `LOREIQ_HOST` | `127.0.0.1` | Address the server listens on |
+| `LOREIQ_PORT` | `8000` | Port the server listens on |
+| `LOREIQ_OLLAMA_URL` | `http://localhost:11434` | Where Ollama is running |
+| `LOREIQ_CHAT_MODEL` | `gemma3:12b` | The Ollama model to chat with |
+| `LOREIQ_DATA_DIR` | Your system's app-data folder | Where LoreIQ keeps its data |
+| `LOREIQ_UI_DIR` | `web/dist` | The built web UI to serve |
+| `LOREIQ_LOG_LEVEL` | `info` | Log detail: `debug`, `info`, `warning`, `error` or `critical` |
+
+### Development
+
+```bash
+npm run dev        # API with auto-reload on :8000, Vite dev server on :5173
+npm test           # Python and web unit tests
+npm run test:e2e   # end-to-end tests (Playwright, against a fake Ollama)
+```
+
+Open <http://127.0.0.1:5173> while `npm run dev` runs. Ctrl+C stops both servers. The first E2E run needs the Playwright browser: `npm --prefix web exec -- playwright install chromium`.

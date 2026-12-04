@@ -1,4 +1,5 @@
-"""`python -m loreiq_core` starts the server with the host and port from settings."""
+"""`loreiq` (or `python -m loreiq_core`) starts LoreIQ: the API and the built UI,
+with the host and port from settings."""
 
 import uvicorn
 

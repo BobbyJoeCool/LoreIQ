@@ -19,6 +19,7 @@ def settings(tmp_path) -> Settings:
     return Settings(
         _env_file=None,
         data_dir=tmp_path / "data",
+        ui_dir=tmp_path / "ui",
         ollama_url=FAKE_OLLAMA_URL,
         chat_model=fake_ollama.MODEL,
     )

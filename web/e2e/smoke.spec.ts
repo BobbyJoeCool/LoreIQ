@@ -9,11 +9,24 @@ test.describe('smoke', () => {
     await expect(page.getByRole('main')).toBeVisible()
   })
 
-  test('the API answers through the UI server', async ({ request }) => {
+  test('the API answers on the same origin as the UI', async ({ request }) => {
     const response = await request.get('/api/health')
 
     expect(response.ok()).toBe(true)
     expect(await response.json()).toEqual({ status: 'ok', version: expect.any(String) })
+  })
+
+  test('any app path serves the app, so reloading a page works', async ({ page }) => {
+    await page.goto('/campaigns/3')
+
+    await expect(page.getByRole('heading', { level: 1, name: 'LoreIQ' })).toBeVisible()
+  })
+
+  test('an unknown API path is a 404, not the app', async ({ request }) => {
+    const response = await request.get('/api/nope')
+
+    expect(response.status()).toBe(404)
+    expect(await response.json()).toEqual({ detail: 'Not Found' })
   })
 
   test('the API reports Ollama reachable and the model installed', async ({ request }) => {
