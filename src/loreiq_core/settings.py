@@ -1,0 +1,26 @@
+"""Settings, read from LOREIQ_* environment variables or a .env file."""
+
+from pathlib import Path
+from typing import Literal
+
+from platformdirs import user_data_dir
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def default_data_dir() -> Path:
+    """The platform's app-data folder, e.g. ~/Library/Application Support/LoreIQ on macOS."""
+    return Path(user_data_dir("LoreIQ", appauthor=False))
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LOREIQ_", env_file=".env", extra="ignore")
+
+    # Only reachable from this machine until LAN access is an explicit setting (Phase 4).
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    ollama_url: str = "http://localhost:11434"
+    chat_model: str = "gemma3:12b"
+    # The one folder for everything LoreIQ saves. Nothing is written here until Phase 2.
+    data_dir: Path = Field(default_factory=default_data_dir)
+    log_level: Literal["critical", "error", "warning", "info", "debug"] = "info"
