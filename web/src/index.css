@@ -1,0 +1,29 @@
+/* App-wide colors and base styles. Dark by default: LoreIQ is often read in a
+   dim room behind the DM screen. Component styles live in *.module.css files. */
+:root {
+  --bg: #15121f;
+  --surface: #1f1b2e;
+  --border: #3a3350;
+  --text: #ece8f4;
+  --text-muted: #a49cb8;
+  --accent: #c9a227;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: Georgia, 'Times New Roman', serif;
+
+  color-scheme: dark;
+  font-family: var(--font-body);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
