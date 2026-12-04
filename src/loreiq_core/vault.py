@@ -347,7 +347,7 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
 
     for raw in COMMENT.sub("", body).split("\n"):
         quoted = raw.lstrip().startswith(">")
-        line = re.sub(r"^\s*>\s?", "", raw) if quoted else raw
+        line = re.sub(r"^(?:\s*>\s?)+", "", raw) if quoted else raw  # every quote level
         if fence:
             if fence_quoted and not quoted:
                 fence = ""  # the quote ended, and its code block with it

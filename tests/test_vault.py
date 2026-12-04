@@ -526,3 +526,17 @@ def test_a_tilde_fence_may_have_backticks_in_its_info():
     note = parse("~~~leaflet `x`\nid: map\n~~~\nAfter.")
 
     assert note.text == "After."
+
+
+def test_plugin_blocks_in_nested_callouts_are_removed():
+    note = parse(
+        "> [!info] Outer\n"
+        "> > [!note] Inner\n"
+        "> > ```dataview\n"
+        "> > LIST FROM [[Not a real link]]\n"
+        "> > ```\n"
+        "> > Kept.\n"
+    )
+
+    assert note.text == "Outer\nInner\nKept."
+    assert note.links == []
