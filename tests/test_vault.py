@@ -482,3 +482,47 @@ def test_a_fence_opened_in_a_callout_ends_with_the_callout():
 )
 def test_inline_queries_go_but_the_rest_of_the_line_stays(line, expected):
     assert parse(line).text == expected
+
+
+def test_an_impossible_date_in_frontmatter_doesnt_stop_the_read():
+    note = parse("---\ntags: npc\ndate: 2026-02-31\n---\nBody.")
+
+    # Dates stay text: the reader never needs them as dates.
+    assert note.tags == ["npc"]
+    assert note.warnings == []
+    assert note.body == "Body."
+
+
+def test_an_explicit_bad_timestamp_is_flagged_like_broken_yaml():
+    note = parse("---\ntags: npc\nwhen: !!timestamp 2026-02-31\n---\nBody.")
+
+    assert note.tags == []
+    assert note.warnings == ["frontmatter isn't valid YAML; read without it"]
+    assert note.body == "Body."
+
+
+def test_a_bad_date_doesnt_stop_reading_the_rest_of_the_vault(copy):
+    (copy / "Bad date.md").write_text("---\ndate: 2026-02-31\n---\nStill read.")
+
+    _, notes = vault.read_vault(copy)
+
+    assert len(notes) == len(NOTES) + 1
+
+
+def test_links_inside_inline_queries_are_not_links():
+    note = parse("Population `= [[Town]].population` souls, near [[Harbor]].")
+
+    assert note.links == [Link("Harbor", "", "", embed=False)]
+
+
+def test_an_inline_code_span_of_backticks_is_not_a_fence():
+    note = parse("```dataview``` blocks hold queries.\n# Actual lore\nThe bell rang.")
+
+    assert [s.headings for s in note.sections] == [(), ("Actual lore",)]
+    assert "The bell rang." in note.text
+
+
+def test_a_tilde_fence_may_have_backticks_in_its_info():
+    note = parse("~~~leaflet `x`\nid: map\n~~~\nAfter.")
+
+    assert note.text == "After."

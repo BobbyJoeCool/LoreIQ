@@ -232,6 +232,17 @@ def parse_note(
 
 # --- Frontmatter -------------------------------------------------------------------------
 
+
+class FrontmatterLoader(yaml.SafeLoader):
+    """PyYAML's safe loader, but dates stay text. The reader never needs them as
+    dates, and an impossible one (2026-02-31) would otherwise raise ValueError."""
+
+
+FrontmatterLoader.yaml_implicit_resolvers = {
+    first: [(tag, regex) for tag, regex in resolvers if tag != "tag:yaml.org,2002:timestamp"]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+
 FRONTMATTER_END = re.compile(r"^(?:---|\.\.\.)[ \t]*$", re.MULTILINE)
 
 
@@ -247,7 +258,10 @@ def split_frontmatter(content: str) -> tuple[dict, str, str]:
     block = content[start : end.start()]
     body = content[end.end() :].removeprefix("\n")
     try:
-        meta = yaml.safe_load(block) if block.strip() else {}
+        # FrontmatterLoader is a SafeLoader: it builds plain data, never objects.
+        meta = yaml.load(block, Loader=FrontmatterLoader) if block.strip() else {}
+    except ValueError:  # a value PyYAML can't build, e.g. an explicit bad !!timestamp
+        return {}, body, "frontmatter isn't valid YAML; read without it"
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
         where = f" (line {mark.line + 2})" if mark else ""
@@ -294,7 +308,9 @@ def unique(values: list[str]) -> list[str]:
 
 # --- The body, line by line --------------------------------------------------------------
 
-FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*([^\s`]*)")
+# An opening code fence. A backtick fence's info string can't hold a backtick, so
+# "```dataview``` blocks" on a line is inline code, not a fence (CommonMark).
+FENCE = re.compile(r"^\s*(?:(`{3,})\s*([^\s`]*)[^`]*|(~{3,})\s*(\S*).*)$")
 CALLOUT_HEADER = re.compile(r"^\s*\[!([\w-]+)(?:\|[^\]]*)?\][+-]?\s*(.*)$")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 # Infobox lines: "**Race:** Dwarf", "**Race**: Dwarf", or plain "Race: Dwarf". A plain
@@ -345,8 +361,8 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
             callout = ""
         opened = FENCE.match(line)
         if opened:
-            fence, fence_quoted = opened[1], quoted
-            dropping = matches(opened[2], rules.plugin_blocks)
+            fence, fence_quoted = opened[1] or opened[3], quoted
+            dropping = matches(opened[2] or opened[4] or "", rules.plugin_blocks)
             continue
 
         if quoted:
@@ -356,11 +372,11 @@ def parse_blocks(body: str, rules: VaultRules) -> Blocks:
                 line = header[2]  # the callout's title, if it has one
         in_infobox = bool(callout) and matches(callout, rules.infobox_callouts)
 
-        blocks.linkable.append(line)
         if INLINE_QUERY.search(line):
             line = re.sub(r"[ \t]{2,}", " ", INLINE_QUERY.sub("", line)).strip()
             if ONLY_A_LABEL.fullmatch(line):
                 continue
+        blocks.linkable.append(line)
         if in_infobox:
             blocks.infobox_lines.append(line)
             continue  # its facts become fields; its title repeats the note's name
