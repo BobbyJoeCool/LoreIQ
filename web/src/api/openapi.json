@@ -86,6 +86,9 @@
                 "itemSchema": {
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/SourcesEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/TokenEvent"
                     },
                     {
@@ -98,6 +101,7 @@
                   "discriminator": {
                     "propertyName": "type",
                     "mapping": {
+                      "sources": "#/components/schemas/SourcesEvent",
                       "token": "#/components/schemas/TokenEvent",
                       "done": "#/components/schemas/DoneEvent",
                       "error": "#/components/schemas/ErrorEvent"
@@ -2351,6 +2355,114 @@
           "reason"
         ],
         "title": "SkippedFile"
+      },
+      "Source": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "dm_only": {
+            "type": "boolean",
+            "title": "Dm Only"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Its best chunk's retrieval score: higher is better"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/SourceReason"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "dm_only",
+          "score",
+          "reasons"
+        ],
+        "title": "Source"
+      },
+      "SourceReason": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "named",
+              "keyword",
+              "meaning",
+              "linked"
+            ],
+            "title": "Kind"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via",
+            "description": "For \"linked\": the entry linking here"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "SourceReason"
+      },
+      "SourcesEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "sources",
+            "title": "Type",
+            "default": "sources"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Entries",
+            "description": "The lore the reply was given, best first"
+          },
+          "search_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Note",
+            "description": "Why vector search was left out, when it was"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "SourcesEvent"
       },
       "Status": {
         "properties": {

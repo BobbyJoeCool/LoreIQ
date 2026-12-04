@@ -1,0 +1,32 @@
+.sources {
+  margin: 0.5rem 0 0;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.used {
+  margin: 0;
+}
+
+.details {
+  margin-top: 0.25rem;
+}
+
+.details summary {
+  cursor: pointer;
+}
+
+.details ul {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+}
+
+.details p {
+  margin: 0.25rem 0 0;
+}
+
+.score {
+  font-variant-numeric: tabular-nums;
+}

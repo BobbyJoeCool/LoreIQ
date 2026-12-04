@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import Markdown from 'react-markdown'
 import styles from './MessageList.module.css'
+import { Sources } from './Sources'
 import type { Turn } from './useChat'
 
 const NOTES: Partial<Record<Turn['state'], string>> = {
@@ -8,7 +9,15 @@ const NOTES: Partial<Record<Turn['state'], string>> = {
   failed: 'Stopped early',
 }
 
-export function MessageList({ turns, streaming }: { turns: Turn[]; streaming: boolean }) {
+export function MessageList({
+  campaignId,
+  turns,
+  streaming,
+}: {
+  campaignId: number
+  turns: Turn[]
+  streaming: boolean
+}) {
   const end = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
 
@@ -46,6 +55,7 @@ export function MessageList({ turns, streaming }: { turns: Turn[]; streaming: bo
             <p className={styles.thinking}>Thinking…</p>
           )}
           {NOTES[turn.state] && <p className={styles.note}>{NOTES[turn.state]}</p>}
+          {turn.sources && <Sources campaignId={campaignId} sources={turn.sources} />}
         </article>
       ))}
       <div ref={end} />

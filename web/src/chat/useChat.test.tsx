@@ -60,6 +60,34 @@ describe('useChat', () => {
     expect(result.current.problem).toBeNull()
   })
 
+  it('keeps the sources the reply was given on its turn, not in the next request', async () => {
+    const borin = {
+      id: 3,
+      name: 'Borin Ironhand',
+      type: 'npc',
+      dm_only: false,
+      score: 0.03,
+      reasons: [{ kind: 'named' as const, via: null }],
+    }
+    streamChat.mockImplementation(
+      replyWith([
+        { type: 'sources', entries: [borin], search_note: "Can't reach Ollama." },
+        { type: 'token', text: 'He owes the Guild.' },
+        { type: 'done' },
+      ]),
+    )
+    const { result } = renderHook(() => useChat(c(1)), { wrapper: withStore() })
+
+    await sendText(result, 'What does Borin Ironhand owe?')
+    await sendText(result, 'And to whom?')
+
+    expect(result.current.turns[1].sources).toEqual({
+      entries: [borin],
+      searchNote: "Can't reach Ollama.",
+    })
+    expect(streamChat.mock.calls[1][1][1]).toEqual({ role: 'assistant', content: 'He owes the Guild.' })
+  })
+
   it('sends the earlier turns as history', async () => {
     streamChat.mockImplementation(replyWith([{ type: 'token', text: 'one' }, { type: 'done' }]))
     const { result } = renderHook(() => useChat(c(1)), { wrapper: withStore() })

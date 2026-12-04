@@ -1,5 +1,6 @@
 import asyncio
 import json
+import shutil
 import socket
 import threading
 import time
@@ -11,11 +12,13 @@ import pytest
 import uvicorn
 
 import fake_ollama
+from fixtures import vault_expected
 from loreiq_core.app import create_app
 from loreiq_core.campaigns import Campaign
-from loreiq_core.chat import MAX_HISTORY, MAX_USER_MESSAGE, persona
+from loreiq_core.chat import MAX_HISTORY, MAX_USER_MESSAGE, REPLY_ROOM, build_messages, persona
 from loreiq_core.models import Message, ModelError
-from loreiq_core.prompt import build_system_prompt
+from loreiq_core.prompt import LORE_INTRO, build_system_prompt
+from loreiq_core.retrieve import Reason, Retrieval, RetrievedChunk, RetrievedEntry
 
 
 def user(content: str) -> dict:
@@ -37,6 +40,9 @@ def post_chat(client, messages, **campaign):
     return client.post(chat_url(client, **campaign), json={"messages": messages})
 
 
+NO_LORE = {"type": "sources", "entries": [], "search_note": None}
+
+
 def events(response) -> list[dict]:
     return [json.loads(line) for line in response.text.splitlines() if line]
 
@@ -55,6 +61,9 @@ class RecordingModel:
         self.sent = list(messages)
         for piece in self.pieces:
             yield piece
+
+    async def embed(self, model: str, texts: Sequence[str]) -> list[list[float]]:
+        return [fake_ollama.embedding(text) for text in texts]
 
     async def aclose(self) -> None:
         pass
@@ -230,7 +239,8 @@ def test_reply_streams_as_token_events_then_done(client):
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/jsonl")
-    *tokens, last = events(response)
+    sources, *tokens, last = events(response)
+    assert sources == NO_LORE  # a campaign with no lore
     assert len(tokens) > 3
     assert all(event["type"] == "token" for event in tokens)
     assert "".join(e["text"] for e in tokens).startswith("Here are three ideas about: a shady")
@@ -275,14 +285,14 @@ def test_an_empty_reply_is_just_done(make_client):
     response = post_chat(make_client(model=Silent()), [user("hi")])
 
     assert response.status_code == 200
-    assert events(response) == [{"type": "done"}]
+    assert events(response) == [NO_LORE, {"type": "done"}]
 
 
 def test_failure_partway_ends_the_stream_with_an_error_event(client):
     response = post_chat(client, [user("a rumor [fake:error]")])
 
     assert response.status_code == 200
-    *tokens, last = events(response)
+    _sources, *tokens, last = events(response)
     assert tokens and all(event["type"] == "token" for event in tokens)
     assert last == {
         "type": "error",
@@ -336,7 +346,9 @@ def test_client_disconnect_closes_the_model_stream(settings):
                 "POST", f"http://127.0.0.1:{port}{path}", json={"messages": [user("hi")]}
             ) as response,
         ):
-            assert json.loads(next(response.iter_lines())) == {"type": "token", "text": "word "}
+            lines = response.iter_lines()
+            assert json.loads(next(lines))["type"] == "sources"
+            assert json.loads(next(lines)) == {"type": "token", "text": "word "}
         # Leaving the block drops the connection mid-reply.
 
         assert closed.wait(timeout=5), "the model stream was not closed after the disconnect"
@@ -372,3 +384,158 @@ def test_disconnect_before_the_first_token_closes_the_model_stream(settings):
         # Leaving the block drops the connection before any response was sent.
 
         assert closed.wait(timeout=5), "the model stream was not closed after the disconnect"
+
+
+# --- Lore in the prompt, and the sources event (3.7) -------------------------------
+
+
+def vault_campaign(client, tmp_path) -> str:
+    """A campaign with the fixture vault imported and embedded; its chat path."""
+    cid = client.post("/api/campaigns", json={"name": "Vellmark"}).json()["id"]
+    vault = shutil.copytree(vault_expected.VAULT, tmp_path / "Vellmark")
+    assert client.put(f"/api/campaigns/{cid}/vault", json={"path": str(vault)}).status_code == 200
+    client.app.state.vault_jobs.wait(cid, timeout=30)
+    assert client.app.state.indexer.settled.wait(30)
+    return f"/api/campaigns/{cid}/chat"
+
+
+def test_the_lore_found_for_the_message_goes_in_the_system_message(recording, tmp_path):
+    model, client = recording
+    path = vault_campaign(client, tmp_path)
+
+    client.post(path, json={"messages": [user("Who runs the forge by the east gate?")]})
+
+    system = model.sent[0].content
+    assert LORE_INTRO in system
+    assert "## Borin Ironhand (NPC)" in system
+    assert "### Who He Is\nBorin runs the forge by the east gate of Brinemoor." in system
+    assert system.index('The campaign is "Vellmark"') < system.index(LORE_INTRO)
+
+
+def test_the_stream_starts_with_the_sources_the_reply_was_given(client, tmp_path):
+    path = vault_campaign(client, tmp_path)
+
+    response = client.post(path, json={"messages": [user("What does Borin Ironhand owe?")]})
+
+    sources, first, *_ = events(response)
+    assert sources["type"] == "sources" and first["type"] == "token"
+    assert sources["search_note"] is None  # the fake Ollama embedded the question
+    borin = sources["entries"][0]
+    assert (borin["name"], borin["type"], borin["dm_only"]) == ("Borin Ironhand", "npc", False)
+    assert {"kind": "named", "via": None} in borin["reasons"]
+    linked = [
+        e for e in sources["entries"] if {"kind": "linked", "via": "Borin Ironhand"} in e["reasons"]
+    ]
+    assert linked
+
+
+def test_dm_only_lore_is_given_to_the_model_and_marked(recording, tmp_path):
+    model, client = recording
+    path = vault_campaign(client, tmp_path)
+
+    response = client.post(path, json={"messages": [user("What does The Grey Surveyor want?")]})
+
+    surveyor = events(response)[0]["entries"][0]
+    assert (surveyor["name"], surveyor["dm_only"]) == ("The Grey Surveyor", True)
+    assert "## The Grey Surveyor (NPC, DM only)" in model.sent[0].content
+
+
+def test_before_the_lore_is_embedded_the_sources_say_why(make_client, tmp_path):
+    class NoEmbedding(RecordingModel):
+        async def embed(self, model, texts):
+            raise ModelError("embedding broke")
+
+    client = make_client(model=NoEmbedding())
+    path = vault_campaign(client, tmp_path)
+
+    response = client.post(path, json={"messages": [user("Who runs the forge by the east gate?")]})
+
+    sources = events(response)[0]
+    # This model fails every embedding, so the vault never got its vectors.
+    assert sources["search_note"] == 'No lore has been embedded with "fake-embed" yet.'
+    assert any(e["name"] == "Borin Ironhand" for e in sources["entries"])
+
+
+def test_lore_section_lists_each_entry_with_its_chunks():
+    lore = [
+        RetrievedEntry(
+            1,
+            "Borin Ironhand",
+            "npc",
+            False,
+            0.03,
+            [Reason("named")],
+            [
+                RetrievedChunk(1, 0, "", "Race: Dwarf", 0.0),
+                RetrievedChunk(2, 1, "Who He Is", "Runs the forge.", 0.03),
+            ],
+        ),
+        RetrievedEntry(
+            2,
+            "The Grey Surveyor",
+            "npc",
+            True,
+            0.01,
+            [Reason("keyword")],
+            [
+                RetrievedChunk(3, 1, "Secret", "Maps what isn't there.", 0.01),
+            ],
+        ),
+    ]
+
+    prompt = build_system_prompt("You are the Co-DM.", campaign("Vellmark"), lore)
+
+    assert prompt == (
+        "You are the Co-DM.\n\n"
+        'The campaign is "Vellmark".\n\n'
+        f"{LORE_INTRO}\n\n"
+        "## Borin Ironhand (NPC)\n\nRace: Dwarf\n\n### Who He Is\nRuns the forge.\n\n"
+        "## The Grey Surveyor (NPC, DM only)\n\n### Secret\nMaps what isn't there.\n"
+    )
+
+
+# --- Fitting the conversation in the context window ---------------------------------
+
+
+def turns(*contents: str) -> list:
+    from loreiq_core.chat import ChatMessage
+
+    roles = ["user", "assistant"]
+    return [ChatMessage(role=roles[i % 2], content=text) for i, text in enumerate(contents)]
+
+
+def test_the_oldest_turns_are_dropped_to_fit_the_context_window():
+    system_tokens = len(build_messages(turns("x"), campaign())[0].content) // 4 + 1
+    history = turns("a" * 400, "b" * 400, "c" * 400, "d" * 400, "e" * 40)  # 100 tokens each
+    room_for_two = REPLY_ROOM + system_tokens + 100 + 10
+
+    sent = build_messages(history, campaign(), None, room_for_two)
+
+    assert [m.content[0] for m in sent[1:]] == ["d", "e"]
+
+
+def test_the_latest_message_is_sent_even_when_alone_it_doesnt_fit():
+    sent = build_messages(turns("old", "reply", "x" * 40_000), campaign(), None, 2048)
+
+    assert [m.role for m in sent] == ["system", "user"]
+
+
+def test_lore_takes_its_room_before_the_history():
+    history = turns(*["word " * 200] * 9)  # about 250 tokens each
+    big_lore = Retrieval(
+        [
+            RetrievedEntry(
+                1, "Tome", "lore", False, 0.1, [], [RetrievedChunk(1, 0, "", "lore " * 2_000, 0.1)]
+            )
+        ]
+    )
+
+    without = build_messages(history, campaign(), None, 4096)
+    with_lore = build_messages(history, campaign(), big_lore, 4096)
+
+    assert len(with_lore) < len(without)
+    assert "lore lore" in with_lore[0].content
+
+
+def test_without_a_context_size_the_last_turns_all_go():
+    assert len(build_messages(turns(*["hi"] * 30), campaign())) == 1 + MAX_HISTORY

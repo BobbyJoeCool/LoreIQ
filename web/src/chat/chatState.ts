@@ -1,14 +1,18 @@
 // A conversation's state and how actions change it. Shared by useChat and the
 // store that keeps every campaign's conversation.
-import type { ChatErrorCode } from '../api/client'
+import type { ChatErrorCode, Source } from '../api/client'
 
 export type TurnState = 'streaming' | 'done' | 'stopped' | 'failed'
+
+/** The campaign lore a reply was given, and why vector search was left out. */
+export type TurnSources = { entries: Source[]; searchNote: string | null }
 
 export type Turn = {
   id: number
   role: 'user' | 'assistant'
   content: string
   state: TurnState
+  sources?: TurnSources
 }
 
 export type ChatProblem = { code: ChatErrorCode; message: string; partway: boolean }
@@ -23,6 +27,7 @@ export type State = {
 export type Action =
   | { type: 'draft'; text: string }
   | { type: 'start'; text: string; userId: number; replyId: number }
+  | { type: 'sources'; id: number; sources: TurnSources }
   | { type: 'token'; id: number; text: string }
   | { type: 'finish'; id: number; state: TurnState }
   | { type: 'remove'; ids: number[] }
@@ -46,6 +51,13 @@ export function reducer(state: State, action: Action): State {
           { id: action.userId, role: 'user', content: action.text, state: 'done' },
           { id: action.replyId, role: 'assistant', content: '', state: 'streaming' },
         ],
+      }
+    case 'sources':
+      return {
+        ...state,
+        turns: state.turns.map((turn) =>
+          turn.id === action.id ? { ...turn, sources: action.sources } : turn,
+        ),
       }
     case 'token':
       return {

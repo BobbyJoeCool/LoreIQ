@@ -436,3 +436,12 @@ async def test_find_lore_with_nothing_to_search_asks_nothing(db, vellmark):
     found = await find_lore(db, vellmark, chat("?"), embedder, fake_ollama.EMBED_MODEL)
 
     assert (found.entries, found.vector_problem, embedder.sent) == ([], None, [])
+
+
+@pytest.mark.anyio
+async def test_find_lore_in_a_campaign_with_no_lore_asks_nothing(db, cid):
+    embedder = Embedder()
+
+    found = await find_lore(db, cid, chat("Who runs the forge?"), embedder, "other-embed")
+
+    assert (found.entries, found.vector_problem, embedder.sent) == ([], None, [])

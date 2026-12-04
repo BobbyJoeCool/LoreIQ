@@ -76,6 +76,8 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
 6. Connect your Obsidian vault from the panel at the top of the **Lore** tab: paste the vault folder's path (in Finder, right-click the folder, hold Option, and choose **Copy as Pathname**). LoreIQ imports every note as a lore entry, typing it by its folder and tags, and reads infobox lines (`**Race:** Dwarf`) as fields. Vault entries are read-only in LoreIQ, with **Open in Obsidian** to edit them; **Re-scan** picks up your changes. The vault can only be connected from the Mac that runs LoreIQ. A vault in iCloud Drive, where Obsidian keeps its vaults on a Mac, needs macOS to let the app you start LoreIQ from (such as Terminal) read it: allow it under **System Settings › Privacy & Security › Files and Folders** (or **Full Disk Access**), then restart LoreIQ.
 
+7. Chat with your Co-DM on the **Chat** tab. Before each reply, LoreIQ finds the lore that bears on your message (entries you name, keyword and meaning matches, and the notes those link to) and gives it to the model. Under the reply, **Used:** names the notes it was given, each a link to the entry, and **Why these notes** says why each was picked.
+
 If Ollama isn't running or the model isn't installed, the app shows a banner with the command that fixes it.
 
 ### Settings
@@ -89,6 +91,7 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 | `LOREIQ_OLLAMA_URL` | `http://localhost:11434` | Where Ollama is running |
 | `LOREIQ_CHAT_MODEL` | `gemma3:12b` | The Ollama model to chat with |
 | `LOREIQ_EMBED_MODEL` | `embeddinggemma` | The Ollama model that embeds lore for search; changing it re-embeds every note once |
+| `LOREIQ_NUM_CTX` | `8192` | The chat model's context window in tokens: room for the persona, the lore and the conversation |
 | `LOREIQ_DATA_DIR` | Your system's app-data folder | Where LoreIQ keeps its data |
 | `LOREIQ_UI_DIR` | `web/dist` | The built web UI to serve |
 | `LOREIQ_LOG_LEVEL` | `info` | Log detail: `debug`, `info`, `warning`, `error` or `critical` |

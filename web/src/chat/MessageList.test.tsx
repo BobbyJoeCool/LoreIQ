@@ -9,7 +9,7 @@ function turn(id: number, role: Turn['role'], content: string, state: Turn['stat
 
 describe('MessageList', () => {
   it('shows a hint before the first message', () => {
-    render(<MessageList turns={[]} streaming={false} />)
+    render(<MessageList campaignId={1} turns={[]} streaming={false} />)
 
     expect(screen.getByText(/Ask your Co-DM for an NPC/)).toBeInTheDocument()
   })
@@ -17,6 +17,7 @@ describe('MessageList', () => {
   it('shows the conversation in order, labelled by speaker', () => {
     render(
       <MessageList
+        campaignId={1}
         turns={[turn(1, 'user', 'an innkeeper'), turn(2, 'assistant', 'Here are three')]}
         streaming={false}
       />,
@@ -31,6 +32,7 @@ describe('MessageList', () => {
   it('renders the Co-DM reply as Markdown', () => {
     render(
       <MessageList
+        campaignId={1}
         turns={[turn(1, 'assistant', '1. **The Debt Collector.** Wants coin.\n2. Second')]}
         streaming={false}
       />,
@@ -42,20 +44,20 @@ describe('MessageList', () => {
 
   it('does not render raw HTML from the model', () => {
     render(
-      <MessageList turns={[turn(1, 'assistant', 'Hi <img src=x onerror="alert(1)">')]} streaming={false} />,
+      <MessageList campaignId={1} turns={[turn(1, 'assistant', 'Hi <img src=x onerror="alert(1)">')]} streaming={false} />,
     )
 
     expect(document.querySelector('img')).toBeNull()
   })
 
   it('shows user text as typed, without Markdown', () => {
-    render(<MessageList turns={[turn(1, 'user', '**not bold**')]} streaming={false} />)
+    render(<MessageList campaignId={1} turns={[turn(1, 'user', '**not bold**')]} streaming={false} />)
 
     expect(screen.getByText('**not bold**')).toBeInTheDocument()
   })
 
   it('shows Thinking… while waiting for the first words', () => {
-    render(<MessageList turns={[turn(1, 'user', 'hi'), turn(2, 'assistant', '', 'streaming')]} streaming />)
+    render(<MessageList campaignId={1} turns={[turn(1, 'user', 'hi'), turn(2, 'assistant', '', 'streaming')]} streaming />)
 
     expect(screen.getByText('Thinking…')).toBeInTheDocument()
     expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'true')
@@ -64,6 +66,7 @@ describe('MessageList', () => {
   it('notes stopped and failed replies', () => {
     render(
       <MessageList
+        campaignId={1}
         turns={[turn(1, 'assistant', 'Half', 'stopped'), turn(2, 'assistant', 'Part', 'failed')]}
         streaming={false}
       />,

@@ -90,6 +90,19 @@ async def test_connect_timeout_raises_unavailable():
 # --- Protocol details ---------------------------------------------------------------
 
 
+async def test_chat_asks_for_the_context_window_when_one_is_set():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx2.Response(200, content=ndjson(piece("ok"), DONE))
+
+    client = OllamaClient(URL, transport=httpx2.MockTransport(handler), num_ctx=8192)
+    await collect(client.chat_stream("gemma3:12b", [Message("user", "hi")]))
+
+    assert seen["body"]["options"] == {"num_ctx": 8192}
+
+
 async def test_chat_sends_model_messages_and_stream_flag():
     seen = {}
 

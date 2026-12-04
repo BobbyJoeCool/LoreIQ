@@ -22,6 +22,8 @@ Test controls, written anywhere in the last user message:
 - [fake:error]  send a few words, then an Ollama error line, and stop
 - [fake:campaign]  reply "Campaign: <name>", the campaign named in the system
                    message (or "none"), so E2E can prove the prompt is scoped
+- [fake:lore]  reply "Lore: <names>", the lore entries in the system message (or
+               "none"), so E2E can prove the retrieved lore reaches the model
 """
 
 import asyncio
@@ -75,9 +77,13 @@ def now() -> str:
 
 
 CAMPAIGN_LINE = re.compile(r'^The campaign is "(.*)"\.$', re.MULTILINE)
+LORE_HEADING = re.compile(r"^## (.+?) \(", re.MULTILINE)  # "## Borin Ironhand (NPC)"
 
 
 def reply_for(prompt: str, system: str = "") -> str:
+    if "[fake:lore]" in prompt:
+        names = LORE_HEADING.findall(system)
+        return f"Lore: {', '.join(names) if names else 'none'}"
     if "[fake:campaign]" in prompt:
         found = CAMPAIGN_LINE.search(system)
         return f"Campaign: {found[1] if found else 'none'}"

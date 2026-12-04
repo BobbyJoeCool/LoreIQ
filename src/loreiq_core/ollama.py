@@ -33,8 +33,10 @@ class OllamaClient:
         *,
         transport: httpx2.AsyncBaseTransport | None = None,
         timeout: httpx2.Timeout = TIMEOUT,
+        num_ctx: int | None = None,
     ) -> None:
         self.base_url = base_url
+        self.num_ctx = num_ctx  # chat context window; None keeps Ollama's default
         self._http = httpx2.AsyncClient(base_url=base_url, transport=transport, timeout=timeout)
 
     async def aclose(self) -> None:
@@ -92,6 +94,8 @@ class OllamaClient:
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": True,
         }
+        if self.num_ctx is not None:
+            body["options"] = {"num_ctx": self.num_ctx}
         started = time.monotonic()
         outcome = "cancelled"
         try:

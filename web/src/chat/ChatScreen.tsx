@@ -34,7 +34,7 @@ export function ChatScreen() {
     <div className={styles.screen}>
       <StatusBanner banner={banner} checking={status.checking} onRetry={retry} />
       <div className={styles.messages}>
-        <MessageList turns={chat.turns} streaming={chat.streaming} />
+        <MessageList campaignId={campaign.id} turns={chat.turns} streaming={chat.streaming} />
       </div>
       <Composer
         draft={chat.draft}
