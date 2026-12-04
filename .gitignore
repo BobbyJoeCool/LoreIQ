@@ -241,6 +241,7 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+web/.e2e/
 
 # macOS / editors
 .DS_Store

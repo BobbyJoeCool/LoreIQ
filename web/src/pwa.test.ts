@@ -37,7 +37,7 @@ describe('PWA manifest', () => {
 
 describe('index.html', () => {
   it('links the manifest, favicon and Apple touch icon, and they exist', () => {
-    for (const href of ['/manifest.webmanifest', '/favicon.svg', '/icons/apple-touch-icon.png']) {
+    for (const href of ['/manifest.webmanifest', '/favicon.png', '/icons/apple-touch-icon.png']) {
       expect(indexHtml).toContain(`href="${href}"`)
       expect(existsSync(resolve(publicDir, `.${href}`)), href).toBe(true)
     }
