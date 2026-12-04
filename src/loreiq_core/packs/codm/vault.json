@@ -1,0 +1,6 @@
+{
+  "skip_folders": ["Templates", "Images", "Maps", "Random Unused Stuff", "*Indexes"],
+  "max_note_bytes": 1048576,
+  "plugin_blocks": ["leaflet", "calendarium", "ccard", "aat-*", "dataview", "dataviewjs", "meta-bind*", "tracker"],
+  "infobox_callouts": ["infobox"]
+}

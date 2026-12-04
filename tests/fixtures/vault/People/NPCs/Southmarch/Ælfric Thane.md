@@ -4,8 +4,10 @@ tags: [NPC]
 
 > [!infobox|right]+
 > # Ælfric Thane
-> **Race:** Human
-> **Occupation:** Toll-keeper of the Southmarch bridge
+> **Race**: Human
+> **Occupation**:  Toll-keeper of the [[Southmarch]] bridge
+> Languages: Common, Marsh-cant
+> He never smiles. Not once.
 
 ### Who He Is
 

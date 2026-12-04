@@ -30,5 +30,6 @@ def test_the_wheel_ships_the_package_data(tmp_path):
 
     assert "loreiq_core/packs/codm/persona.md" in names
     assert "loreiq_core/packs/codm/lore_types.json" in names
+    assert "loreiq_core/packs/codm/vault.json" in names
     assert "loreiq_core/migrations/0001_campaigns_and_lore.sql" in names
     assert "loreiq_core/migrations/0002_ids_never_reused.sql" in names
