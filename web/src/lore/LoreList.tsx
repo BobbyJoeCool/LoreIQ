@@ -1,4 +1,5 @@
-// /campaigns/:id/lore: search, filter by type and tag, entries grouped by type.
+// /campaigns/:id/lore: the campaign's vault, then search, filter by type and tag,
+// and entries grouped by type.
 // The filters live in the URL, so Back and reload keep them.
 import { useEffect, useId, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -7,9 +8,10 @@ import { useLoreList, useLoreTypes, useTags } from '../api/queries'
 import { Loading, Page } from '../ui/Page'
 import pageStyles from '../ui/Page.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
-import { DmOnlyBadge, TagList } from './bits'
+import { AlsoInVaultBadge, DmOnlyBadge, TagList } from './bits'
 import styles from './LoreList.module.css'
 import { lorePath, useLoreCampaign } from './useLoreCampaign'
+import { VaultPanel } from './VaultPanel'
 
 export function LoreList() {
   const campaign = useLoreCampaign()
@@ -60,10 +62,12 @@ export function LoreList() {
     return (
       <Page>
         <h2 className={pageStyles.heading}>Lore</h2>
+        <VaultPanel campaignId={campaign.id} />
         <div className={styles.empty}>
           <p>
             Add the NPCs, places and factions of your world: who they are, what they want, what
-            the party knows. Your Co-DM will draw on them when it answers.
+            the party knows. Your Co-DM will draw on them when it answers. Notes from an Obsidian
+            vault show up here too.
           </p>
           <Link to={newEntry} className={styles.button}>
             New entry
@@ -85,6 +89,8 @@ export function LoreList() {
           New entry
         </Link>
       </div>
+
+      <VaultPanel campaignId={campaign.id} />
 
       <div className={styles.filters}>
         <label htmlFor={searchId} className="visually-hidden">
@@ -171,6 +177,7 @@ function EntryRow({ campaignId, entry }: { campaignId: number; entry: LoreEntryS
           {entry.name}
         </Link>
         {entry.dm_only && <DmOnlyBadge />}
+        {entry.also_in_vault && <AlsoInVaultBadge />}
       </div>
       {entry.aliases.length > 0 && (
         <p className={styles.aliases}>Also known as {entry.aliases.join(', ')}</p>

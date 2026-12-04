@@ -73,6 +73,8 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
 5. Add your world's lore under the campaign's **Lore** tab: NPCs, player characters, places, factions, items, gods, quests and more. Each entry has Markdown notes, aliases, tags, a few suggested fields for its type (race and occupation for an NPC, region for a place) and a **DM only** flag for secrets.
 
+6. Connect your Obsidian vault from the panel at the top of the **Lore** tab: paste the vault folder's path (in Finder, right-click the folder, hold Option, and choose **Copy as Pathname**). LoreIQ imports every note as a lore entry, typing it by its folder and tags, and reads infobox lines (`**Race:** Dwarf`) as fields. Vault entries are read-only in LoreIQ, with **Open in Obsidian** to edit them; **Re-scan** picks up your changes. The vault can only be connected from the Mac that runs LoreIQ.
+
 If Ollama isn't running or the model isn't installed, the app shows a banner with the command that fixes it.
 
 ### Settings

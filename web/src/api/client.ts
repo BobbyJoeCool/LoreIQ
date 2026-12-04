@@ -20,6 +20,9 @@ export type LoreEntryCreate = Schemas['LoreEntryCreate']
 export type LoreEntryUpdate = Schemas['LoreEntryUpdate']
 export type LoreField = Schemas['LoreField']
 export type Tag = Schemas['Tag']
+export type VaultStatus = Schemas['VaultStatus']
+export type VaultSettings = Schemas['VaultSettings']
+export type ImportProgress = Schemas['ImportProgress']
 export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
 
 /** Codes from the API, plus the ways the UI itself can fail to get a reply. */
@@ -154,6 +157,15 @@ export const updateLore = (campaignId: number, entryId: number, body: LoreEntryU
 export const deleteLore = (campaignId: number, entryId: number) =>
   request<void>(lorePath(campaignId, entryId), { method: 'DELETE' })
 export const listTags = (campaignId: number) => request<Tag[]>(`/api/campaigns/${campaignId}/tags`)
+
+const vaultPath = (campaignId: number) => `/api/campaigns/${campaignId}/vault`
+export const getVault = (campaignId: number) => request<VaultStatus>(vaultPath(campaignId))
+export const setVault = (campaignId: number, body: VaultSettings) =>
+  request<VaultStatus>(vaultPath(campaignId), json('PUT', body))
+export const clearVault = (campaignId: number) =>
+  request<VaultStatus>(vaultPath(campaignId), { method: 'DELETE' })
+export const rescanVault = (campaignId: number) =>
+  request<VaultStatus>(`${vaultPath(campaignId)}/import`, { method: 'POST' })
 
 const EVENT_TYPES = new Set(['token', 'done', 'error'])
 

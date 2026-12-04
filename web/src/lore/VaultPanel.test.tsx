@@ -1,0 +1,341 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { VAULT_POLL_MS } from '../api/queries'
+import { campaign, entry, fakeApi, MISSING_FOLDER, noVault, progress } from '../test/fakeApi'
+import { renderRoute } from '../test/renderRoute'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const ZAONUS = '/Users/bob/Vaults/Zaonus'
+const panel = () => screen.findByRole('region', { name: 'Obsidian vault' })
+const vaultEntry = (id: number, name: string, file = `People/${name}.md`) =>
+  entry(id, 1, name, { source: 'vault', vault_file: file, file_modified_at: '2026-12-04T09:00:00.000Z' })
+
+/** A campaign whose vault holds `count` imported entries, its last import done. */
+function connected(count = 2) {
+  const api = fakeApi(
+    [campaign(1, 'Zaonus')],
+    Array.from({ length: count }, (_, n) => vaultEntry(n + 1, `Note ${n + 1}`)),
+  )
+  api.vaults.set(1, {
+    ...noVault(),
+    path: ZAONUS,
+    entry_count: count,
+    last_import: { finished_at: '2026-12-04T09:30:00.000Z', notes: count, skipped: 3, warnings: 1 },
+    progress: progress({
+      state: 'done',
+      finished_at: '2026-12-04T09:30:00.000Z',
+      total: count,
+      read: count,
+      added: count,
+      warnings: [{ path: 'Locations/Broken.md', message: 'frontmatter is not valid YAML' }],
+      skipped: [{ path: 'Templates/', reason: 'skipped folder' }],
+      waiting: ['People/Hollis Crane.md'],
+    }),
+  })
+  return api
+}
+
+describe('the vault panel', () => {
+  it('offers to connect a vault when there is none', async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns/1/lore')
+
+    const region = await panel()
+    expect(within(region).getByText(/Import your campaign notes/)).toBeInTheDocument()
+    expect(within(region).getByRole('button', { name: 'Connect a vault' })).toBeInTheDocument()
+  })
+
+  it('connects a folder, with excludes, and shows the import starting', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Connect a vault' }))
+    await user.type(screen.getByRole('textbox', { name: 'Vault folder' }), ` ${ZAONUS} `)
+    await user.type(screen.getByRole('textbox', { name: 'Leave out (optional)' }), 'Drafts/*\n\n Old/ ')
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(await screen.findByText('Vault: Zaonus')).toBeInTheDocument()
+    expect(screen.getByText('Looking for notes…')).toBeInTheDocument()
+    expect(api.calls.find((call) => call.method === 'PUT')?.body).toEqual({
+      path: ZAONUS,
+      excludes: ['Drafts/*', 'Old/'],
+    })
+  })
+
+  it("shows the server's reason when the folder isn't a vault, and keeps the form", async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Connect a vault' }))
+    await user.type(screen.getByRole('textbox', { name: 'Vault folder' }), MISSING_FOLDER)
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(`There's no folder at ${MISSING_FOLDER}.`)
+    expect(screen.getByRole('textbox', { name: 'Vault folder' })).toHaveValue(MISSING_FOLDER)
+  })
+
+  it('asks for a path instead of sending a blank one', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Connect a vault' }))
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Paste the vault folder's path.")
+    expect(api.calls.some((call) => call.method === 'PUT')).toBe(false)
+  })
+
+  it('shows progress while importing, then the lore it imported', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.vaults.set(1, { ...noVault(), path: ZAONUS, progress: progress({ total: 225, read: 120 }) })
+    renderRoute('/campaigns/1/lore')
+
+    expect(await screen.findByText('Importing: 120 of 225 notes read')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Import progress' })).toHaveAttribute('value', '120')
+    expect(screen.getByRole('button', { name: 'Re-scan' })).toBeDisabled()
+
+    // The import finishes and writes an entry; the next poll picks both up.
+    api.lore.push(vaultEntry(9, 'Borin Ironhand'))
+    api.vaults.set(1, {
+      ...noVault(),
+      path: ZAONUS,
+      entry_count: 1,
+      last_import: { finished_at: '2026-12-04T10:01:00.000Z', notes: 1, skipped: 0, warnings: 0 },
+      progress: progress({ state: 'done', total: 1, read: 1, added: 1 }),
+    })
+
+    expect(
+      await screen.findByRole('link', { name: 'Borin Ironhand' }, { timeout: VAULT_POLL_MS * 3 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/^1 note · imported/)).toBeInTheDocument()
+  })
+
+  it('shows the last import and its details', async () => {
+    connected()
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    const region = await panel()
+    expect(within(region).getByText(/^2 notes · imported .* · 1 warning$/)).toBeInTheDocument()
+    expect(within(region).getByText(ZAONUS)).toBeInTheDocument()
+    await user.click(within(region).getByText('Import details'))
+    expect(within(region).getByText('2 added, 0 updated, 0 unchanged, 0 removed.')).toBeInTheDocument()
+    expect(within(region).getByRole('list', { name: 'Warnings' })).toHaveTextContent(
+      'Locations/Broken.md: frontmatter is not valid YAML',
+    )
+    expect(within(region).getByRole('list', { name: 'Waiting for iCloud' })).toHaveTextContent(
+      'People/Hollis Crane.md',
+    )
+    expect(within(region).getByRole('list', { name: 'Left out' })).toHaveTextContent(
+      'Templates/: skipped folder',
+    )
+  })
+
+  it('shows why an import failed', async () => {
+    const api = connected()
+    api.vaults.get(1)!.progress = progress({ state: 'failed', error: "The vault folder isn't there any more." })
+    renderRoute('/campaigns/1/lore')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("The vault folder isn't there any more.")
+  })
+
+  it('re-scans', async () => {
+    const api = connected()
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Re-scan' }))
+
+    expect(api.calls.some((call) => call.method === 'POST' && call.path.endsWith('/vault/import'))).toBe(
+      true,
+    )
+    expect(await screen.findByText(/^Importing:/)).toBeInTheDocument()
+  })
+
+  it('confirms with the count before changing to another folder', async () => {
+    const api = connected(2)
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Change' }))
+    const input = screen.getByRole('textbox', { name: 'Vault folder' })
+    await user.clear(input)
+    await user.type(input, '/Users/bob/Vaults/Other')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Change the vault' })
+    expect(dialog).toHaveTextContent(
+      'The 2 entries imported from Zaonus will be removed from LoreIQ, and Other will be imported instead.',
+    )
+    expect(api.calls.some((call) => call.method === 'PUT')).toBe(false)
+    await user.click(within(dialog).getByRole('button', { name: 'Change vault' }))
+
+    expect(await screen.findByText('Vault: Other')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Note 1' })).not.toBeInTheDocument()
+  })
+
+  it('saves new excludes for the same folder without asking', async () => {
+    const api = connected()
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Change' }))
+    await user.type(screen.getByRole('textbox', { name: 'Vault folder' }), '/')
+    await user.type(screen.getByRole('textbox', { name: 'Leave out (optional)' }), 'Drafts/*')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(api.calls.some((call) => call.method === 'PUT')).toBe(true))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('cancelling a change leaves the vault as it was', async () => {
+    connected()
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Change' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.getByText('Vault: Zaonus')).toBeInTheDocument()
+  })
+
+  it('disconnects after a confirmation that gives the count', async () => {
+    connected(2)
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Disconnect' }))
+    const dialog = screen.getByRole('dialog', { name: 'Disconnect the vault' })
+    expect(dialog).toHaveTextContent('Disconnect Zaonus? The 2 entries imported from it will be removed')
+    await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
+
+    expect(await screen.findByRole('button', { name: 'Connect a vault' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Note 1' })).not.toBeInTheDocument()
+  })
+
+  it('another device sees the vault but cannot change it', async () => {
+    const api = connected()
+    api.vaults.get(1)!.can_change = false
+    renderRoute('/campaigns/1/lore')
+
+    const region = await panel()
+    expect(within(region).getByRole('button', { name: 'Re-scan' })).toBeInTheDocument()
+    expect(within(region).queryByRole('button', { name: 'Change' })).not.toBeInTheDocument()
+    expect(within(region).queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument()
+  })
+
+  it('another device without a vault is told where to connect one', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.vaults.set(1, { ...noVault(), can_change: false })
+    renderRoute('/campaigns/1/lore')
+
+    expect(await screen.findByText('Connect one on the Mac that runs LoreIQ.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Connect a vault' })).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when the status cannot load', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.fail = (_, path) => path.endsWith('/vault')
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    expect(await screen.findByText(/Couldn't load the vault's status/)).toBeInTheDocument()
+    api.fail = null
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('button', { name: 'Connect a vault' })).toBeInTheDocument()
+  })
+})
+
+describe('vault entries', () => {
+  it('are read-only, with Open in Obsidian and their file', async () => {
+    connected()
+    renderRoute('/campaigns/1/lore/1')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Note 1' })).toBeInTheDocument()
+    expect(screen.getByText('People/Note 1.md')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Open in Obsidian' })).toHaveAttribute(
+      'href',
+      'obsidian://open?path=' + encodeURIComponent(`${ZAONUS}/People/Note 1.md`),
+    )
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it("can't be opened in the editor", async () => {
+    connected()
+    const app = renderRoute('/campaigns/1/lore/1/edit')
+
+    expect(await screen.findByRole('link', { name: 'Open in Obsidian' })).toBeInTheDocument()
+    expect(app.path()).toBe('/campaigns/1/lore/1')
+  })
+
+  it('show repeated infobox keys as separate rows', async () => {
+    const api = connected(0)
+    api.lore.push(
+      vaultEntry(5, 'Sela', 'Pantheon/Sela.md'),
+    )
+    api.lore[0].fields = [
+      { key: 'Domain', value: 'Sea' },
+      { key: 'Domain', value: 'Storms' },
+    ]
+    renderRoute('/campaigns/1/lore/5')
+
+    const table = await screen.findByRole('table', { name: 'Fields' })
+    expect(within(table).getAllByRole('row').map((row) => row.textContent)).toEqual([
+      'DomainSea',
+      'DomainStorms',
+    ])
+  })
+
+  it('flag a hand-written entry that a vault note shares a name with', async () => {
+    fakeApi([campaign(1, 'Zaonus')], [entry(3, 1, 'Borin', { also_in_vault: true }), entry(4, 1, 'Mara')])
+    renderRoute('/campaigns/1/lore')
+
+    const borin = (await screen.findByRole('link', { name: 'Borin' })).closest('li')!
+    const mara = screen.getByRole('link', { name: 'Mara' }).closest('li')!
+    expect(within(borin).getByText('Also in the vault')).toBeInTheDocument()
+    expect(within(mara).queryByText('Also in the vault')).not.toBeInTheDocument()
+  })
+
+  it('show the flag on the hand-written entry too', async () => {
+    fakeApi([campaign(1, 'Zaonus')], [entry(3, 1, 'Borin', { also_in_vault: true })])
+    renderRoute('/campaigns/1/lore/3')
+
+    expect(await screen.findByText('Also in the vault')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Edit' })).toBeInTheDocument()
+  })
+})
+
+describe('a vault entry page', () => {
+  it('shows the note without its infobox or raw wikilinks', async () => {
+    const api = connected(0)
+    api.lore.push(
+      entry(5, 1, 'Borin', {
+        source: 'vault',
+        vault_file: 'People/Borin.md',
+        fields: [{ key: 'Race', value: 'Dwarf' }],
+        body: '> [!infobox]\n> # Borin the Smith\n> **Race:** Dwarf\n\nWorks in [[Brinemoor|the harbor town]].',
+      }),
+    )
+    renderRoute('/campaigns/1/lore/5')
+
+    expect(await screen.findByText('Works in the harbor town.')).toBeInTheDocument()
+    expect(screen.queryByText('Borin the Smith')).not.toBeInTheDocument()
+    expect(screen.queryByText(/\[!infobox\]/)).not.toBeInTheDocument()
+  })
+
+  it('leaves a hand-written entry’s body as written', async () => {
+    fakeApi([campaign(1, 'Zaonus')], [entry(3, 1, 'Mara', { body: 'Knows [[Borin]].' })])
+    renderRoute('/campaigns/1/lore/3')
+
+    expect(await screen.findByText('Knows [[Borin]].')).toBeInTheDocument()
+  })
+})

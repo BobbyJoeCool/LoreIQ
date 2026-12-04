@@ -1,0 +1,98 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.text {
+  flex: 1 1 18rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.title {
+  margin: 0;
+}
+
+.path {
+  margin: 0.1rem 0 0.3rem;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.progress progress {
+  width: 100%;
+  max-width: 24rem;
+  accent-color: var(--accent);
+}
+
+.problem {
+  margin: 0;
+  color: var(--danger);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  text-decoration: underline;
+}
+
+.details summary {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.details[open] summary {
+  margin-bottom: 0.4rem;
+}
+
+.subheading {
+  margin: 0.6rem 0 0.25rem;
+  font-size: 0.9rem;
+}
+
+.files {
+  max-height: 12rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  overflow-y: auto;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}

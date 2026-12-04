@@ -1,19 +1,22 @@
-// /campaigns/:id/lore/:entryId: one entry, read-only, with Edit and Delete.
+// /campaigns/:id/lore/:entryId: one entry, with Edit and Delete, or, for a note
+// from the vault, Open in Obsidian.
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiUnreachableError, hasCode, type LoreEntry } from '../api/client'
-import { useDeleteLore, useLoreEntry, useLoreTypes } from '../api/queries'
+import { useDeleteLore, useLoreEntry, useLoreTypes, useVault } from '../api/queries'
 import { Dialog } from '../ui/Dialog'
 import { MarkdownView } from '../ui/MarkdownView'
 import { Loading, Page } from '../ui/Page'
 import pageStyles from '../ui/Page.module.css'
 import { parseId } from '../ui/parseId'
 import { QueryProblem } from '../ui/QueryProblem'
-import { DmOnlyBadge, TagList } from './bits'
+import { AlsoInVaultBadge, DmOnlyBadge, TagList } from './bits'
 import { EntryNotFound } from './EntryNotFound'
 import formStyles from './LoreEditor.module.css'
 import styles from './LoreEntryView.module.css'
 import { lorePath, useLoreCampaign } from './useLoreCampaign'
+import { readableVaultBody } from './vaultBody'
+import { obsidianLink } from './vaultPaths'
 
 export function LoreEntryView() {
   const campaign = useLoreCampaign()
@@ -50,28 +53,41 @@ function Entry({ campaignId, entryId }: { campaignId: number; entryId: number })
           <p className={styles.meta}>
             <span>{label}</span>
             {data.dm_only && <DmOnlyBadge />}
+            {data.also_in_vault && <AlsoInVaultBadge />}
           </p>
+          {data.vault_file !== null && (
+            <p className={styles.source}>
+              From the vault: <code>{data.vault_file}</code>
+            </p>
+          )}
           {data.aliases.length > 0 && (
             <p className={styles.aliases}>Also known as {data.aliases.join(', ')}</p>
           )}
           <TagList tags={data.tags} />
         </div>
-        <div className={styles.actions}>
-          <Link to={lorePath(campaignId, `${entryId}/edit`)} className={styles.button}>
-            Edit
-          </Link>
-          <button type="button" data-danger onClick={() => setDeleting(true)}>
-            Delete
-          </button>
-        </div>
+        {data.vault_file !== null ? (
+          <div className={styles.actions}>
+            <OpenInObsidian campaignId={campaignId} file={data.vault_file} />
+          </div>
+        ) : (
+          <div className={styles.actions}>
+            <Link to={lorePath(campaignId, `${entryId}/edit`)} className={styles.button}>
+              Edit
+            </Link>
+            <button type="button" data-danger onClick={() => setDeleting(true)}>
+              Delete
+            </button>
+          </div>
+        )}
       </header>
 
       {data.fields.length > 0 && (
         <table className={styles.fields}>
           <caption className="visually-hidden">Fields</caption>
           <tbody>
-            {data.fields.map((field) => (
-              <tr key={field.key}>
+            {/* A vault note's infobox can repeat a key, so rows are keyed by position. */}
+            {data.fields.map((field, index) => (
+              <tr key={index}>
                 <th scope="row">{field.key}</th>
                 <td>{field.value}</td>
               </tr>
@@ -81,13 +97,27 @@ function Entry({ campaignId, entryId }: { campaignId: number; entryId: number })
       )}
 
       {data.body.trim() ? (
-        <MarkdownView text={data.body} />
+        <MarkdownView text={data.vault_file === null ? data.body : readableVaultBody(data.body)} />
       ) : (
         <p className={pageStyles.muted}>No notes yet.</p>
       )}
 
       {deleting && <DeleteEntryDialog entry={data} onClose={() => setDeleting(false)} />}
     </Page>
+  )
+}
+
+/** Vault entries are edited in Obsidian (D41). The link names the note's file by
+ *  its absolute path, which Obsidian opens in whichever vault holds it. */
+function OpenInObsidian({ campaignId, file }: { campaignId: number; file: string }) {
+  const vault = useVault(campaignId)
+  const root = vault.data?.path
+  if (!root) return null
+  const href = obsidianLink(root, file)
+  return (
+    <a href={href} className={styles.button}>
+      Open in Obsidian
+    </a>
   )
 }
 
