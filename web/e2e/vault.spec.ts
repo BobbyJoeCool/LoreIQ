@@ -77,6 +77,25 @@ test.describe('the Obsidian vault', () => {
     await expect(page).toHaveURL(url)
   })
 
+  test('wikilinks lead from note to note, and back', async ({ page, campaign }) => {
+    await connect(page, campaign, FIXTURE_VAULT)
+    await imported(page, FIXTURE_NOTES)
+
+    await page.getByRole('link', { name: 'Ysolde Venn' }).click()
+    await page.getByRole('main').getByRole('link', { name: 'the smith' }).click()
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Borin Ironhand' })).toBeVisible()
+    await expect(page.getByText('Called in your notes: the smith')).toBeVisible()
+    const linkedFrom = page.getByRole('region', { name: 'Linked from' })
+    await expect(linkedFrom.getByRole('link', { name: 'Old Tobble' })).toBeVisible()
+    await linkedFrom.getByRole('link', { name: 'Old Tobble' }).click()
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Old Tobble' })).toBeVisible()
+    // A link to a note nobody has written yet stays text.
+    await expect(page.getByText(/The Drowned Bell/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'The Drowned Bell' })).toHaveCount(0)
+  })
+
   test('a hand-written entry with a vault note’s name is flagged', async ({ page, campaign, request }) => {
     await connect(page, campaign, FIXTURE_VAULT)
     await imported(page, FIXTURE_NOTES)

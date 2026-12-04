@@ -28,8 +28,9 @@ from typing import Literal
 
 from loreiq_core.classify import classify
 from loreiq_core.db import connect, utc_now
+from loreiq_core.links import NoteIndex, is_note_target
 from loreiq_core.lore import remove_unused_tags, set_aliases, set_tags
-from loreiq_core.vault import VaultNote, default_rules, read_note, scan
+from loreiq_core.vault import Link, VaultNote, default_rules, read_note, scan
 
 logger = logging.getLogger(__name__)
 
@@ -249,6 +250,7 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
         ]
         connection.executemany("DELETE FROM lore_entries WHERE id = ?", gone)
         job.removed = len(gone)
+        resolve_links(connection, job.campaign_id)
         remove_unused_tags(connection, job.campaign_id)
         connection.execute(
             "UPDATE campaigns SET vault_imported_at = ?,"
@@ -314,3 +316,42 @@ def upsert(connection: sqlite3.Connection, campaign_id: int, note: VaultNote) ->
     ).fetchone()
     set_aliases(connection, entry_id, note.aliases)
     set_tags(connection, campaign_id, entry_id, note.tags)
+    set_links(connection, entry_id, note.links)
+
+
+def set_links(connection: sqlite3.Connection, entry_id: int, links: list[Link]) -> None:
+    """Replace the entry's outgoing links, unresolved; resolve_links() points them."""
+    connection.execute("DELETE FROM lore_links WHERE from_entry = ?", (entry_id,))
+    connection.executemany(
+        "INSERT INTO lore_links (from_entry, position, target, heading, shown, embed)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (entry_id, position, link.target, link.heading, link.shown, int(link.embed))
+            for position, link in enumerate(link for link in links if is_note_target(link.target))
+        ],
+    )
+
+
+def resolve_links(connection: sqlite3.Connection, campaign_id: int) -> None:
+    """Point every link in the campaign's vault notes at the note it names now. Run
+    after each import, so links follow notes that were added, renamed or deleted."""
+    notes = dict(
+        connection.execute(
+            "SELECT vault_file, id FROM lore_entries WHERE campaign_id = ? AND source = 'vault'",
+            (campaign_id,),
+        ).fetchall()
+    )
+    index = NoteIndex(notes)
+    changes = []
+    for from_entry, position, target, current in connection.execute(
+        "SELECT l.from_entry, l.position, l.target, l.to_entry FROM lore_links l"
+        " JOIN lore_entries e ON e.id = l.from_entry WHERE e.campaign_id = ?",
+        (campaign_id,),
+    ).fetchall():
+        # [[#Heading]] is a link within the note itself.
+        resolved = index.resolve(target) if target else from_entry
+        if resolved != current:
+            changes.append((resolved, from_entry, position))
+    connection.executemany(
+        "UPDATE lore_links SET to_entry = ? WHERE from_entry = ? AND position = ?", changes
+    )

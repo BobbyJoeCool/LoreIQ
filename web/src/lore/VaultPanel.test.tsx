@@ -339,3 +339,87 @@ describe('a vault entry page', () => {
     expect(await screen.findByText('Knows [[Borin]].')).toBeInTheDocument()
   })
 })
+
+describe('links between vault entries', () => {
+  function linked() {
+    const api = connected(0)
+    api.lore.push(
+      entry(5, 1, 'Ysolde Venn', {
+        source: 'vault',
+        vault_file: 'People/Ysolde Venn.md',
+        body: 'Trusts [[Borin Ironhand|the smith]], fears [[The Drowned Bell]].',
+        links: [
+          { target: 'Borin Ironhand', entry_id: 7 },
+          { target: 'The Drowned Bell', entry_id: null },
+        ],
+      }),
+      entry(7, 1, 'Borin Ironhand', {
+        source: 'vault',
+        vault_file: 'People/Borin Ironhand.md',
+        link_aliases: ['the smith'],
+        backlinks: [
+          { id: 5, name: 'Ysolde Venn', type: 'npc' },
+          { id: 6, name: 'Brinemoor', type: 'location' },
+        ],
+      }),
+    )
+    return api
+  }
+
+  it('a resolved link goes to its entry; a missing one stays text', async () => {
+    linked()
+    const app = renderRoute('/campaigns/1/lore/5')
+    const user = userEvent.setup()
+
+    const link = await screen.findByRole('link', { name: 'the smith' })
+    expect(screen.getByText(/fears The Drowned Bell\./)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'The Drowned Bell' })).not.toBeInTheDocument()
+    await user.click(link)
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Borin Ironhand' })).toBeInTheDocument()
+    expect(app.path()).toBe('/campaigns/1/lore/7')
+  })
+
+  it('shows link aliases and the entries that link here', async () => {
+    linked()
+    renderRoute('/campaigns/1/lore/7')
+
+    expect(await screen.findByText('Called in your notes: the smith')).toBeInTheDocument()
+    const linkedFrom = screen.getByRole('region', { name: 'Linked from' })
+    expect(within(linkedFrom).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Ysolde Venn',
+      'Brinemoor',
+    ])
+    expect(within(linkedFrom).getByRole('link', { name: 'Brinemoor' })).toHaveAttribute(
+      'href',
+      '/campaigns/1/lore/6',
+    )
+  })
+
+  it('links every spelling of a target the API lists', async () => {
+    const api = connected(0)
+    api.lore.push(
+      entry(5, 1, 'Roads', {
+        source: 'vault',
+        vault_file: 'Roads.md',
+        body: 'Take [[Straße]] or [[STRASSE]].',
+        links: [
+          { target: 'Straße', entry_id: 8 },
+          { target: 'STRASSE', entry_id: 8 },
+        ],
+      }),
+    )
+    renderRoute('/campaigns/1/lore/5')
+
+    expect(await screen.findByRole('link', { name: 'Straße' })).toHaveAttribute('href', '/campaigns/1/lore/8')
+    expect(screen.getByRole('link', { name: 'STRASSE' })).toHaveAttribute('href', '/campaigns/1/lore/8')
+  })
+
+  it('an entry nothing links to has no Linked from section', async () => {
+    linked()
+    renderRoute('/campaigns/1/lore/5')
+
+    await screen.findByRole('heading', { level: 2, name: 'Ysolde Venn' })
+    expect(screen.queryByRole('region', { name: 'Linked from' })).not.toBeInTheDocument()
+  })
+})

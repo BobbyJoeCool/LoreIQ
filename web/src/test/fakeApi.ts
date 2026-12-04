@@ -44,6 +44,9 @@ export function entry(id: number, campaignId: number, name: string, extra: Parti
     vault_file: null,
     file_modified_at: null,
     also_in_vault: false,
+    link_aliases: [],
+    links: [],
+    backlinks: [],
     created_at: at,
     updated_at: at,
     ...extra,
@@ -168,7 +171,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
         .filter((item) => !tag || item.tags.some((name) => fold(name) === fold(tag)))
         .filter((item) => !q || [item.name, ...item.aliases].some((name) => fold(name).includes(q)))
         .sort((a, b) => a.name.localeCompare(b.name))
-        .map(({ body: text, fields: _fields, ...rest }) => ({
+        .map(({ body: text, fields: _fields, link_aliases: _called, links: _links, backlinks: _back, ...rest }) => ({
           ...rest,
           excerpt: text.split('\n').find((line) => line.trim())?.trim() ?? '',
         }))

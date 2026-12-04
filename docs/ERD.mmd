@@ -4,6 +4,8 @@ erDiagram
     lore_entries ||--o{ lore_aliases : "is also called"
     lore_entries ||--o{ lore_entry_tags : "is tagged with"
     tags ||--o{ lore_entry_tags : "is applied by"
+    lore_entries ||--o{ lore_links : "links out with"
+    lore_entries |o--o{ lore_links : "is the target of"
 
     campaigns {
         INTEGER id PK "never reused"
@@ -50,4 +52,14 @@ erDiagram
     lore_entry_tags {
         INTEGER entry_id PK, FK
         INTEGER tag_id PK, FK
+    }
+
+    lore_links {
+        INTEGER from_entry PK, FK "the vault note the link is in"
+        INTEGER position PK "0, 1, 2... in the note"
+        TEXT target "the note it names, as written"
+        TEXT heading "the #Heading part, or empty"
+        TEXT shown "the |shown text part, or empty"
+        INTEGER embed "0 or 1"
+        INTEGER to_entry FK "nullable; the entry it resolves to"
     }

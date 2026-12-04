@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 3** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, then `0003_obsidian_vault.sql`).
+**Schema version 4** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, then `0004_lore_links.sql`).
 
 ## Contents
 
@@ -25,6 +25,8 @@ erDiagram
     lore_entries ||--o{ lore_aliases : "is also called"
     lore_entries ||--o{ lore_entry_tags : "is tagged with"
     tags ||--o{ lore_entry_tags : "is applied by"
+    lore_entries ||--o{ lore_links : "links out with"
+    lore_entries |o--o{ lore_links : "is the target of"
 
     campaigns {
         INTEGER id PK "never reused"
@@ -72,9 +74,19 @@ erDiagram
         INTEGER entry_id PK, FK
         INTEGER tag_id PK, FK
     }
+
+    lore_links {
+        INTEGER from_entry PK, FK "the vault note the link is in"
+        INTEGER position PK "0, 1, 2... in the note"
+        TEXT target "the note it names, as written"
+        TEXT heading "the #Heading part, or empty"
+        TEXT shown "the |shown text part, or empty"
+        INTEGER embed "0 or 1"
+        INTEGER to_entry FK "nullable; the entry it resolves to"
+    }
 ```
 
-How to read it: `||--o{` means "one to zero or more". One campaign holds any number of lore entries; each lore entry belongs to exactly one campaign. `PK` is a primary key, `FK` a foreign key, `UK` a unique key.
+How to read it: `||--o{` means "one to zero or more", and `|o--o{` "zero or one to zero or more" (a link may point at no entry yet). One campaign holds any number of lore entries; each lore entry belongs to exactly one campaign. `PK` is a primary key, `FK` a foreign key, `UK` a unique key.
 
 ## The Big Idea
 
@@ -126,6 +138,22 @@ Other names for an entry ("Thorin", "the Smith"). The primary key is the entry a
 
 Tags belong to a campaign and are shared by its entries: `tags` holds each tag once per campaign (unique, ignoring case), and `lore_entry_tags` links entries to tags (many to many). Up to 30 tags per entry, 100 characters each. A tag is removed when its last entry drops it, so the tag list never fills with dead tags.
 
+### `lore_links`
+
+The `[[wikilinks]]` in vault notes, one row per link, in the order written. Links come from vault notes and point at vault notes, as in Obsidian; hand-written entries take no part.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `from_entry`, `position` | INTEGER | The note the link is in, and its place there; together the primary key |
+| `target` | TEXT | The note the link names, as written: `Brinemoor`, or a path inside the vault when a name is ambiguous. Empty for `[[#Heading]]`, a link within the note |
+| `heading`, `shown` | TEXT | The `#Heading` and `|shown text` parts, or empty |
+| `embed` | INTEGER | 1 for `![[Note]]`. Image and other file embeds aren't notes and aren't stored |
+| `to_entry` | INTEGER | The entry the link resolves to, or empty while no note has that name |
+
+**Resolving like Obsidian:** by file name, ignoring case; a path in the link picks among notes with the same name; otherwise the note nearest the vault's root wins. Every import re-resolves all of a campaign's links, so a link to a note written later starts working, and a renamed note is found under its new name.
+
+**Link aliases aren't stored.** Text shown for the same note at least twice (`[[Borin Ironhand|the smith]]`) counts as another name for it. It's worked out from `lore_links` when an entry is read, so it can never go stale.
+
 ## Relationships and Deleting
 
 | From | To | Kind | On delete |
@@ -135,8 +163,10 @@ Tags belong to a campaign and are shared by its entries: `tags` holds each tag o
 | `lore_aliases.entry_id` | `lore_entries.id` | many to one | Deleting an entry deletes its aliases |
 | `lore_entry_tags.entry_id` | `lore_entries.id` | many to many (with `tag_id`) | ...and its tag links |
 | `lore_entry_tags.tag_id` | `tags.id` | many to many (with `entry_id`) | Deleting a tag removes it from every entry |
+| `lore_links.from_entry` | `lore_entries.id` | many to one | Deleting an entry deletes the links in it |
+| `lore_links.to_entry` | `lore_entries.id` | many to zero or one | Deleting an entry leaves the links to it, unresolved (`SET NULL`) |
 
-Every foreign key is `ON DELETE CASCADE`, so deleting a campaign removes everything in it in one statement and nothing is ever left pointing at a row that's gone. That only works because every connection turns foreign keys on (SQLite leaves them off by default).
+Every foreign key but `lore_links.to_entry` is `ON DELETE CASCADE`, so deleting a campaign removes everything in it in one statement and nothing is ever left pointing at a row that's gone. That only works because every connection turns foreign keys on (SQLite leaves them off by default).
 
 ## Design Choices
 
@@ -197,6 +227,6 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
-- **Obsidian search:** a table of wikilinks between entries; chunks of each entry with full-text and vector search indexes.
+- **Obsidian search:** chunks of each entry with full-text and vector search indexes.
 - **Settings:** per-mode model choices stored in the database.
 - **Session log:** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).

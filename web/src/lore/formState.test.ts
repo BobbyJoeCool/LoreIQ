@@ -141,6 +141,9 @@ describe('sameContent', () => {
     vault_file: null,
     file_modified_at: null,
     also_in_vault: false,
+    link_aliases: [],
+    links: [],
+    backlinks: [],
     created_at: 't',
     updated_at: 't',
   }
