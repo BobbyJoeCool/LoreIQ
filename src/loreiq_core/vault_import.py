@@ -204,6 +204,10 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
     )
     keep = set(found.notes) | set(found.waiting)  # a note waiting on iCloud isn't gone
     noted: set[str] = set()
+    for folder in found.unreadable:
+        shown = f"{folder}/" if folder else "The vault folder"
+        job.warnings.append(NoteWarning(shown, "couldn't be listed; its entries were kept"))
+        noted.add(shown)
 
     for path in found.notes:
         if job.stop_requested.is_set():
@@ -238,7 +242,7 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
                 " WHERE campaign_id = ? AND source = 'vault'",
                 (job.campaign_id,),
             )
-            if vault_file not in keep
+            if vault_file not in keep and not inside(vault_file, found.unreadable)
         ]
         connection.executemany("DELETE FROM lore_entries WHERE id = ?", gone)
         job.removed = len(gone)
@@ -250,6 +254,11 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
             " vault_skipped_count = ?, vault_warning_count = ? WHERE id = ?",
             (utc_now(), len(job.skipped), len(noted), job.campaign_id),
         )
+
+
+def inside(path: str, folders: list[str]) -> bool:
+    """Whether a note path is in one of these folders ("" is the whole vault)."""
+    return any(not folder or path.startswith(f"{folder}/") for folder in folders)
 
 
 @contextmanager

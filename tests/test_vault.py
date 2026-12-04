@@ -591,3 +591,37 @@ def test_a_shorter_run_doesnt_close_a_longer_fence():
     note = parse("````\nshown code\n```\nstill code\n````\nAfter.")
 
     assert note.text == "shown code\n```\nstill code\nAfter."
+
+
+def test_a_folder_that_cant_be_listed_is_reported_not_dropped(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("root can list any folder")
+    shutil.copytree(VAULT, tmp_path / "v")
+    locked = tmp_path / "v" / "Locations"
+    locked.chmod(0o000)
+    try:
+        found = vault.scan(tmp_path / "v")
+    finally:
+        locked.chmod(0o755)
+
+    assert found.unreadable == ["Locations"]
+    assert not any(path.startswith("Locations/") for path in found.notes)
+
+
+def test_a_readable_vault_has_no_unreadable_folders():
+    assert vault.scan(VAULT).unreadable == []
+
+
+def test_a_vault_folder_that_cant_be_listed_is_reported_as_the_root(tmp_path):
+    if os.geteuid() == 0:
+        pytest.skip("root can list any folder")
+    root = tmp_path / "v"
+    root.mkdir()
+    root.chmod(0o000)
+    try:
+        found = vault.scan(root)
+    finally:
+        root.chmod(0o755)
+
+    assert found.unreadable == [""]
+    assert found.notes == []

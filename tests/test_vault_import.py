@@ -1,5 +1,6 @@
 """The vault API and its background import, against a copy of the fixture vault."""
 
+import os
 import shutil
 from pathlib import Path
 
@@ -226,6 +227,31 @@ def test_a_note_that_cant_be_read_keeps_its_entry(client, cid, vellmark, monkeyp
         {"path": "Locations/Southmarch.md", "message": "couldn't be read: Permission denied"}
     ]
     assert "Locations/Southmarch.md" in by_file(client, cid)
+
+
+@pytest.fixture
+def locked(vellmark):
+    """Locations/ can't be listed (permissions), as after a sync or permissions problem."""
+    if os.geteuid() == 0:
+        pytest.skip("root can list any folder")
+    folder = vellmark / "Locations"
+    yield folder
+    folder.chmod(0o755)
+
+
+def test_a_folder_that_cant_be_listed_keeps_its_entries(client, cid, vellmark, locked):
+    set_vault(client, cid, vellmark)
+    locked.chmod(0o000)
+
+    status = rescan(client, cid)
+
+    assert status["progress"]["state"] == "done"
+    assert status["progress"]["removed"] == 0
+    assert len(by_file(client, cid)) == len(vault_expected.NOTES)
+    assert status["progress"]["warnings"] == [
+        {"path": "Locations/", "message": "couldn't be listed; its entries were kept"}
+    ]
+    assert status["last_import"]["warnings"] == 1
 
 
 def test_a_vault_folder_that_disappeared_fails_without_deleting(client, cid, vellmark):
@@ -541,3 +567,18 @@ def test_an_unexpected_error_fails_the_job_with_a_message(client, cid, vellmark,
     assert status["progress"]["state"] == "failed"
     assert "server log" in status["progress"]["error"]
     assert status["last_import"] is None
+
+
+def test_a_vault_that_cant_be_listed_keeps_every_entry(client, cid, vellmark):
+    if os.geteuid() == 0:
+        pytest.skip("root can list any folder")
+    set_vault(client, cid, vellmark)
+    vellmark.chmod(0o000)
+    try:
+        status = rescan(client, cid)
+    finally:
+        vellmark.chmod(0o755)
+
+    assert status["progress"]["removed"] == 0
+    assert len(by_file(client, cid)) == len(vault_expected.NOTES)
+    assert status["progress"]["warnings"][0]["path"] == "The vault folder"
