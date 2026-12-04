@@ -694,6 +694,31 @@ export interface components {
             chat_model: string;
             /** Model Installed */
             model_installed: boolean;
+            /** Embed Model */
+            embed_model: string;
+            /** Embed Model Installed */
+            embed_model_installed: boolean;
+        };
+        /** SearchStatus */
+        SearchStatus: {
+            /**
+             * Chunks
+             * @description Sections of the campaign's lore in the search index
+             */
+            chunks: number;
+            /**
+             * Embedded
+             * @description Sections the embedding model has read
+             */
+            embedded: number;
+            /**
+             * State
+             * @description waiting: embedding can't go on until `problem` is fixed
+             * @enum {string}
+             */
+            state: "ready" | "embedding" | "waiting";
+            /** Problem */
+            problem: string | null;
         };
         /** SkippedFile */
         SkippedFile: {
@@ -803,6 +828,8 @@ export interface components {
              * @description Whether this device may set or clear the vault path
              */
             can_change: boolean;
+            /** @description The campaign's lore in the search index */
+            search: components["schemas"]["SearchStatus"];
         };
     };
     responses: never;

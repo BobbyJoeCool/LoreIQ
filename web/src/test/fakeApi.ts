@@ -54,7 +54,15 @@ export function entry(id: number, campaignId: number, name: string, extra: Parti
 }
 
 export function noVault(): VaultStatus {
-  return { path: null, excludes: [], entry_count: 0, last_import: null, progress: null, can_change: true }
+  return {
+    path: null,
+    excludes: [],
+    entry_count: 0,
+    last_import: null,
+    progress: null,
+    can_change: true,
+    search: { chunks: 0, embedded: 0, state: 'ready', problem: null },
+  }
 }
 
 /** An import's progress; `running` by default, just started. */
@@ -200,7 +208,14 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (vaultResponse) return vaultResponse
     if (path === '/api/status') {
       return Response.json({
-        ollama: { reachable: true, url: 'u', chat_model: 'fake-model', model_installed: true },
+        ollama: {
+          reachable: true,
+          url: 'u',
+          chat_model: 'fake-model',
+          model_installed: true,
+          embed_model: 'fake-embed',
+          embed_model_installed: true,
+        },
       })
     }
     if (path === '/api/campaigns' && method === 'GET') return Response.json(state.campaigns)

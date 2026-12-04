@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     port: int = Field(default=8000, ge=1, le=65535)
     ollama_url: str = "http://localhost:11434"
     chat_model: str = "gemma3:12b"
+    # Embeds lore for search. Changing it re-embeds every note once.
+    embed_model: str = "nomic-embed-text"
     # The one folder for everything LoreIQ saves: the database (loreiq.db) and its backups.
     data_dir: Path = Field(default_factory=default_data_dir)
     # The built web UI that the API serves at / (npm --prefix web run build).

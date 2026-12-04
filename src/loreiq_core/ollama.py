@@ -51,6 +51,41 @@ class OllamaClient:
             raise ModelError(_error_message(response.text, response.status_code))
         return _model_names(response.text)
 
+    async def embed(self, model: str, texts: Sequence[str]) -> list[list[float]]:
+        """Embed texts with Ollama's /api/embed: one vector per text, in order."""
+        started = time.monotonic()
+        outcome = "error"
+        try:
+            response = await self._http.post(
+                "/api/embed", json={"model": model, "input": list(texts)}
+            )
+            if response.status_code == 404:
+                outcome = "model not found"
+                raise ModelNotFound(model)
+            if response.status_code != 200:
+                outcome = f"http {response.status_code}"
+                raise ModelError(_error_message(response.text, response.status_code))
+            vectors = _embeddings(response.text, len(texts))
+            outcome = "done"
+            return vectors
+        except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
+            outcome = "unreachable"
+            raise ModelUnavailable("Can't reach Ollama.") from error
+        except httpx2.ReadTimeout as error:
+            outcome = "read timeout"
+            raise ModelError("Ollama stopped responding.") from error
+        except httpx2.HTTPError as error:
+            raise ModelError(f"Ollama request failed: {error}") from error
+        finally:
+            # Counts only: the texts are campaign notes.
+            log.debug(
+                "ollama embed model=%s texts=%d outcome=%s seconds=%.2f",
+                model,
+                len(texts),
+                outcome,
+                time.monotonic() - started,
+            )
+
     async def chat_stream(self, model: str, messages: Sequence[Message]) -> AsyncIterator[str]:
         body = {
             "model": model,
@@ -116,6 +151,26 @@ def _model_names(text: str) -> list[str]:
     if not all(isinstance(name, str) for name in names):
         raise ModelError("Ollama sent a model list LoreIQ couldn't read.")
     return names
+
+
+def _embeddings(text: str, count: int) -> list[list[float]]:
+    """The vectors from Ollama's /api/embed body: `count` of them, all one length."""
+    unreadable = ModelError("Ollama sent embeddings LoreIQ couldn't read.")
+    try:
+        vectors = json.loads(text)["embeddings"]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise unreadable from error
+    if not isinstance(vectors, list) or len(vectors) != count:
+        raise unreadable
+    for vector in vectors:
+        if (
+            not isinstance(vector, list)
+            or not vector
+            or len(vector) != len(vectors[0])
+            or not all(isinstance(value, int | float) for value in vector)
+        ):
+            raise unreadable
+    return [[float(value) for value in vector] for vector in vectors]
 
 
 def _parse(line: str) -> dict:

@@ -3,7 +3,7 @@
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from loreiq_core.db import get_db, utc_now
@@ -126,10 +126,8 @@ def get_campaign(campaign_id: int, db: Db) -> Campaign:
 
 @router.patch("/{campaign_id}", responses=NOT_FOUND | NAME_TAKEN)
 def update_campaign(campaign_id: int, body: CampaignUpdate, db: Db) -> Campaign:
-    # One UPDATE, with no read before it. In WAL mode a transaction that has read
-    # can't become a writer once another connection has committed since: SQLite
-    # fails at once (SQLITE_BUSY_SNAPSHOT) instead of waiting. A transaction that
-    # starts by writing waits for the lock like any other.
+    # One UPDATE: the name clash comes back as an IntegrityError, so there's no
+    # read to race with another request.
     try:
         cursor = db.execute(
             "UPDATE campaigns SET name = coalesce(?, name),"
@@ -159,10 +157,11 @@ def open_campaign(campaign_id: int, db: Db) -> Response:
 
 
 @router.delete("/{campaign_id}", status_code=204, responses=NOT_FOUND)
-def delete_campaign(campaign_id: int, db: Db) -> Response:
+def delete_campaign(campaign_id: int, request: Request, db: Db) -> Response:
     """Delete the campaign and everything in it (its lore, aliases and tags)."""
     cursor = db.execute("DELETE FROM campaigns WHERE id = ?", (campaign_id,))
     if cursor.rowcount == 0:
         fetch(db, campaign_id)  # raises the 404
     db.commit()
+    request.app.state.indexer.poke()  # drops its lore's vectors
     return Response(status_code=204)

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from loreiq_core import db
+from loreiq_core import db, search_index
 from loreiq_core.db import DatabaseError, Migration
 
 NOW = "2026-12-04T12:00:00Z"
@@ -56,7 +56,7 @@ def test_a_fresh_database_gets_every_migration(path):
 
     assert db.migrate(path) == latest
     assert version_of(path) == latest
-    assert tables(path) >= TABLES | {"lore_links"}
+    assert tables(path) >= TABLES | {"lore_links", "lore_chunks", "lore_chunks_fts", "search_index"}
 
 
 def test_migrating_again_changes_nothing(path):
@@ -292,6 +292,70 @@ def test_writes_are_kept_only_when_committed(connection, path):
 
     with raw(path) as other:
         assert other.execute("SELECT name FROM campaigns").fetchall() == [("Kept",)]
+
+
+def test_a_write_waits_for_another_connections_write_to_finish(connection, path):
+    # A fresh connection's first statement reads the schema. If that read opened a
+    # transaction, SQLite would refuse the write at once while another connection
+    # writes (the import job, the search indexer) instead of waiting its turn.
+    other = db.connect(path)
+    other.execute(
+        "INSERT INTO campaigns (name, created_at, updated_at) VALUES ('A', ?, ?)", (NOW, NOW)
+    )
+    timer = threading.Timer(0.3, other.commit)
+    timer.start()
+    try:
+        writer = db.connect(path)
+        try:
+            add_campaign(writer, "B")
+            writer.commit()
+        finally:
+            writer.close()
+    finally:
+        timer.join()
+        other.close()
+
+    assert count(connection, "campaigns") == 2
+
+
+def test_deleting_an_entry_waits_for_another_connections_write(connection, path):
+    # Deleting an entry deletes its chunks, and a trigger their keyword rows (FTS5).
+    # Preparing that reads FTS5's settings: a read before the write.
+    entry_id = add_entry(connection, add_campaign(connection))
+    search_index.index_entry(connection, entry_id)
+    connection.commit()
+    other = db.connect(path)
+    add_campaign(other, "Written meanwhile")
+    timer = threading.Timer(0.3, other.commit)
+    timer.start()
+    try:
+        writer = db.connect(path)
+        try:
+            writer.execute("DELETE FROM lore_entries WHERE id = ?", (entry_id,))
+            writer.commit()
+        finally:
+            writer.close()
+    finally:
+        timer.join()
+        other.close()
+
+    assert count(connection, "lore_entries") == 0
+    assert count(connection, "lore_chunks_fts") == 0
+
+
+def test_a_read_before_a_write_doesnt_make_the_write_fail(connection, path):
+    connection.execute("SELECT count(*) FROM campaigns").fetchone()
+    other = db.connect(path)
+    try:
+        add_campaign(other, "Committed meanwhile")
+        other.commit()
+    finally:
+        other.close()
+
+    add_campaign(connection)
+    connection.commit()
+
+    assert count(connection, "campaigns") == 2
 
 
 def test_deleting_a_campaign_deletes_its_lore_aliases_and_tags(connection):
@@ -634,3 +698,72 @@ def test_migration_4_makes_the_next_import_read_every_note_again(path):
         rows = connection.execute("SELECT name, content_hash FROM lore_entries ORDER BY id")
         assert rows.fetchall() == [("Borin", None), ("Mara", None)]
         assert connection.execute("SELECT count(*) FROM lore_links").fetchone()[0] == 0
+
+
+# --- The search index (migration 0005) -------------------------------------------------
+
+
+def test_migration_5_keeps_every_entry_and_leaves_them_to_be_indexed(path):
+    db.migrate(path, db.load_migrations()[:4])
+    with raw(path) as connection:
+        connection.execute(
+            "INSERT INTO campaigns (id, name, created_at, updated_at) VALUES (1, 'Z', ?, ?)",
+            (NOW, NOW),
+        )
+        connection.execute(
+            "INSERT INTO lore_entries (campaign_id, type, name, created_at, updated_at)"
+            " VALUES (1, 'npc', 'Mara', ?, ?)",
+            (NOW, NOW),
+        )
+
+    db.migrate(path, db.load_migrations()[:5])
+
+    connection = db.connect(path)
+    try:
+        assert [tuple(r) for r in connection.execute("SELECT name FROM lore_entries")] == [
+            ("Mara",)
+        ]
+        assert search_index.unindexed_entries(connection) == [1]
+        assert search_index.vector_model(connection) is None
+    finally:
+        connection.close()
+
+
+def test_a_chunks_keyword_row_goes_with_it(connection):
+    entry_id = add_entry(connection, add_campaign(connection), body="The smith.")
+    search_index.index_entry(connection, entry_id)
+    assert count(connection, "lore_chunks_fts") == 1
+
+    connection.execute("DELETE FROM lore_entries WHERE id = ?", (entry_id,))
+
+    assert count(connection, "lore_chunks") == 0
+    assert count(connection, "lore_chunks_fts") == 0
+
+
+def test_a_deleted_chunks_id_is_never_reused(connection):
+    # Its vector may still be waiting to be removed: a new chunk must not inherit it.
+    campaign_id = add_campaign(connection)
+    first_entry = add_entry(connection, campaign_id, body="One.")
+    search_index.index_entry(connection, first_entry)
+    (first,) = connection.execute("SELECT id FROM lore_chunks").fetchone()
+    connection.execute("DELETE FROM lore_entries WHERE id = ?", (first_entry,))
+
+    second_entry = add_entry(connection, campaign_id, body="Two.")
+    search_index.index_entry(connection, second_entry)
+
+    (second,) = connection.execute("SELECT id FROM lore_chunks").fetchone()
+    assert second > first
+
+
+def test_search_index_holds_one_row(connection):
+    connection.execute("INSERT INTO search_index (id, model, dimensions) VALUES (1, 'm', 3)")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute("INSERT INTO search_index (id, model, dimensions) VALUES (2, 'm', 3)")
+
+
+def test_connections_can_use_sqlite_vec_but_not_load_other_extensions(connection):
+    assert connection.execute("SELECT vec_version()").fetchone()[0].startswith("v")
+
+    with pytest.raises(sqlite3.OperationalError):
+        connection.execute("SELECT load_extension('anything')")

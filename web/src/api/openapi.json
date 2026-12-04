@@ -2235,6 +2235,14 @@
           "model_installed": {
             "type": "boolean",
             "title": "Model Installed"
+          },
+          "embed_model": {
+            "type": "string",
+            "title": "Embed Model"
+          },
+          "embed_model_installed": {
+            "type": "boolean",
+            "title": "Embed Model Installed"
           }
         },
         "type": "object",
@@ -2242,9 +2250,54 @@
           "reachable",
           "url",
           "chat_model",
-          "model_installed"
+          "model_installed",
+          "embed_model",
+          "embed_model_installed"
         ],
         "title": "OllamaStatus"
+      },
+      "SearchStatus": {
+        "properties": {
+          "chunks": {
+            "type": "integer",
+            "title": "Chunks",
+            "description": "Sections of the campaign's lore in the search index"
+          },
+          "embedded": {
+            "type": "integer",
+            "title": "Embedded",
+            "description": "Sections the embedding model has read"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "embedding",
+              "waiting"
+            ],
+            "title": "State",
+            "description": "waiting: embedding can't go on until `problem` is fixed"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunks",
+          "embedded",
+          "state",
+          "problem"
+        ],
+        "title": "SearchStatus"
       },
       "SkippedFile": {
         "properties": {
@@ -2493,6 +2546,10 @@
             "type": "boolean",
             "title": "Can Change",
             "description": "Whether this device may set or clear the vault path"
+          },
+          "search": {
+            "$ref": "#/components/schemas/SearchStatus",
+            "description": "The campaign's lore in the search index"
           }
         },
         "type": "object",
@@ -2502,7 +2559,8 @@
           "entry_count",
           "last_import",
           "progress",
-          "can_change"
+          "can_change",
+          "search"
         ],
         "title": "VaultStatus"
       }

@@ -54,6 +54,16 @@ test.describe('the Obsidian vault', () => {
     await expect(panel(page).getByRole('list', { name: 'Left out' })).toContainText('Templates/')
   })
 
+  test('after importing, the notes are indexed for search', async ({ page, campaign }) => {
+    await connect(page, campaign, FIXTURE_VAULT)
+    await imported(page, FIXTURE_NOTES)
+
+    // Embedding (by the fake Ollama's fake-embed) runs after the import; the panel polls.
+    await expect(panel(page).getByText(/^Search ready: \d+ sections indexed\.$/)).toBeVisible({
+      timeout: 15_000,
+    })
+  })
+
   test('a vault entry is read-only and opens in Obsidian', async ({ page, campaign }) => {
     await connect(page, campaign, FIXTURE_VAULT)
     await imported(page, FIXTURE_NOTES)

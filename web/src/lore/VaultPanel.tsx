@@ -2,7 +2,12 @@
 // its import, re-scan it, change or disconnect it. Vault notes become read-only
 // lore entries; they're edited in Obsidian.
 import { useId, useState, type FormEvent } from 'react'
-import { ApiUnreachableError, type ImportProgress, type VaultStatus } from '../api/client'
+import {
+  ApiUnreachableError,
+  type ImportProgress,
+  type SearchStatus,
+  type VaultStatus,
+} from '../api/client'
 import { useClearVault, useRescanVault, useSetVault, useVault } from '../api/queries'
 import { Dialog } from '../ui/Dialog'
 import formStyles from './LoreEditor.module.css'
@@ -121,6 +126,7 @@ function Connected({
             {path}
           </p>
           <ImportLine status={status} />
+          {!running && <SearchLine search={status.search} />}
         </div>
         <div className={styles.actions}>
           <button type="button" disabled={running || rescan.isPending} onClick={() => void startRescan()}>
@@ -184,6 +190,32 @@ function ImportLine({ status }: { status: VaultStatus }) {
       {last.notes} {last.notes === 1 ? 'note' : 'notes'} · imported {when}
       {last.warnings > 0 && ` · ${last.warnings} ${last.warnings === 1 ? 'warning' : 'warnings'}`}
     </p>
+  )
+}
+
+const sections = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? 'section' : 'sections'}`
+
+/** How far the campaign's lore is in the search index. Keyword search works at
+ *  once; search by meaning needs every section embedded by the model. */
+function SearchLine({ search }: { search: SearchStatus }) {
+  if (search.chunks === 0) return null
+  if (search.state === 'ready') {
+    return <p className={styles.muted}>Search ready: {sections(search.chunks)} indexed.</p>
+  }
+  const done = `${search.embedded.toLocaleString()} of ${sections(search.chunks)} embedded`
+  if (search.state === 'waiting') {
+    return (
+      <p className={styles.problem}>
+        Search: {done}. {search.problem}
+      </p>
+    )
+  }
+  return (
+    <div className={styles.progress} role="status">
+      <span>Indexing for search: {done}…</span>
+      <progress aria-label="Search indexing progress" max={search.chunks} value={search.embedded} />
+    </div>
   )
 }
 

@@ -29,6 +29,8 @@ def test_status_when_ollama_is_up_and_the_model_installed(client, settings):
             "url": settings.ollama_url,
             "chat_model": "fake-model",
             "model_installed": True,
+            "embed_model": "fake-embed",
+            "embed_model_installed": True,
         }
     }
 
@@ -39,6 +41,15 @@ def test_status_when_the_model_is_not_installed(make_client):
     assert body["ollama"]["reachable"] is True
     assert body["ollama"]["model_installed"] is False
     assert body["ollama"]["chat_model"] == "gemma3:12b"
+    assert body["ollama"]["embed_model_installed"] is True
+
+
+def test_status_when_the_embedding_model_is_not_installed(make_client):
+    body = make_client(embed_model="nomic-embed-text").get("/api/status").json()
+
+    assert body["ollama"]["model_installed"] is True
+    assert body["ollama"]["embed_model"] == "nomic-embed-text"
+    assert body["ollama"]["embed_model_installed"] is False
 
 
 def test_status_when_ollama_is_unreachable_is_still_200(make_client, refusing):
@@ -47,6 +58,7 @@ def test_status_when_ollama_is_unreachable_is_still_200(make_client, refusing):
     assert response.status_code == 200
     assert response.json()["ollama"]["reachable"] is False
     assert response.json()["ollama"]["model_installed"] is False
+    assert response.json()["ollama"]["embed_model_installed"] is False
 
 
 def test_status_when_ollama_answers_with_an_error(make_client):

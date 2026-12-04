@@ -25,6 +25,7 @@ def settings(tmp_path) -> Settings:
         ui_dir=tmp_path / "ui",
         ollama_url=FAKE_OLLAMA_URL,
         chat_model=fake_ollama.MODEL,
+        embed_model=fake_ollama.EMBED_MODEL,
     )
 
 

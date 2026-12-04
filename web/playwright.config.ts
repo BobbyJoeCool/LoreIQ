@@ -11,15 +11,18 @@ import { defineConfig, devices } from '@playwright/test'
  *   fake Ollama :11435  <-  API + UI :8003   (*.firstrun.spec.ts)
  *
  * The second stack has an Ollama that genuinely refuses connections, for the
- * "Ollama isn't running" tests. The third has a database of its own, so its
- * tests can see LoreIQ with no campaigns while the others run in parallel.
+ * "Ollama isn't running" tests, and a database of its own: the first stack's
+ * search indexer would otherwise embed the notes it imports. The third has a
+ * database of its own too, so its tests can see LoreIQ with no campaigns while
+ * the others run in parallel.
  * Ports differ from the dev servers (8000, 5173), so the suite can run while
  * those are up.
  */
 const isCI = !!process.env.CI
-// The first two stacks share a database. Tests there name their campaigns
-// uniquely and delete them afterwards (see e2e/fixtures.ts).
+// Tests name their campaigns uniquely and delete them afterwards (see
+// e2e/fixtures.ts), so parallel tests on one stack never meet.
 const dataDir = join(tmpdir(), 'loreiq-e2e')
+const downDataDir = join(tmpdir(), 'loreiq-e2e-down')
 const firstRunDataDir = join(tmpdir(), 'loreiq-e2e-firstrun')
 // Its own build folder, so E2E never overwrites the web/dist that `loreiq` serves.
 const uiDir = join(import.meta.dirname, '.e2e', 'dist')
@@ -32,6 +35,7 @@ const api = (port: number, ollamaUrl: string, command = 'uv run loreiq', data = 
     LOREIQ_PORT: String(port),
     LOREIQ_OLLAMA_URL: ollamaUrl,
     LOREIQ_CHAT_MODEL: 'fake-model',
+    LOREIQ_EMBED_MODEL: 'fake-embed',
     LOREIQ_DATA_DIR: data,
     LOREIQ_UI_DIR: uiDir,
     LOREIQ_LOG_LEVEL: 'warning',
@@ -69,7 +73,7 @@ export default defineConfig({
       reuseExistingServer: !isCI,
     },
     api(8001, 'http://127.0.0.1:11435', buildThenServe),
-    api(8002, 'http://127.0.0.1:9'),
+    api(8002, 'http://127.0.0.1:9', 'uv run loreiq', downDataDir),
     api(8003, 'http://127.0.0.1:11435', 'uv run loreiq', firstRunDataDir),
   ],
 })

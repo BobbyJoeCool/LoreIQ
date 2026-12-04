@@ -47,10 +47,11 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
 ## Getting started
 
-1. Install [Ollama](https://ollama.com), open it, and pull the chat model:
+1. Install [Ollama](https://ollama.com), open it, and pull the chat model and the embedding model (used to search your lore):
 
    ```bash
    ollama pull gemma3:12b
+   ollama pull nomic-embed-text
    ```
 
 2. Clone the repo and install everything:
@@ -87,6 +88,7 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 | `LOREIQ_PORT` | `8000` | Port the server listens on |
 | `LOREIQ_OLLAMA_URL` | `http://localhost:11434` | Where Ollama is running |
 | `LOREIQ_CHAT_MODEL` | `gemma3:12b` | The Ollama model to chat with |
+| `LOREIQ_EMBED_MODEL` | `nomic-embed-text` | The Ollama model that embeds lore for search; changing it re-embeds every note once |
 | `LOREIQ_DATA_DIR` | Your system's app-data folder | Where LoreIQ keeps its data |
 | `LOREIQ_UI_DIR` | `web/dist` | The built web UI to serve |
 | `LOREIQ_LOG_LEVEL` | `info` | Log detail: `debug`, `info`, `warning`, `error` or `critical` |

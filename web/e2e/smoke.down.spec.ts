@@ -23,6 +23,7 @@ test.describe('smoke with Ollama down', () => {
     expect((await response.json()).ollama).toMatchObject({
       reachable: false,
       model_installed: false,
+      embed_model_installed: false,
     })
   })
 })
