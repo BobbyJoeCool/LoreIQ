@@ -529,7 +529,7 @@ def list_lore(
         if by_name:
             named.append(entry)
         else:
-            found_in_text.append((match.rank, entry))
+            found_in_text.append((match.order(), entry))
     named.sort(key=lambda entry: (entry.name.casefold(), entry.id))
     found_in_text.sort(key=lambda pair: (pair[0], pair[1].name.casefold(), pair[1].id))
     return named + [entry for _, entry in found_in_text]

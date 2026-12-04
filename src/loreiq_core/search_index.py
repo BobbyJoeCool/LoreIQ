@@ -35,6 +35,7 @@ from sqlite_vec import serialize_float32
 from loreiq_core.chunks import Chunk, chunk_entry, chunk_hash, embedding_text
 from loreiq_core.db import connect
 from loreiq_core.models import EmbedModel, ModelError, ModelNotFound, ModelUnavailable
+from loreiq_core.vault import nfc
 
 logger = logging.getLogger(__name__)
 
@@ -393,14 +394,20 @@ class SnippetPart:
 
 @dataclass(frozen=True)
 class TextMatch:
+    spread: bool  # no one chunk holds every word: ranks after those that do
     rank: float  # BM25: lower is better
     snippet: list[SnippetPart]
+
+    def order(self) -> tuple[bool, float]:
+        return (self.spread, self.rank)
 
 
 def fts_terms(query: str) -> list[str]:
     """The words of a search, as FTS5 strings: each quoted (so nothing typed is
     an operator), the last one a prefix, since it may still be being typed."""
-    words = WORD.findall(query)
+    # NFC first: a decomposed accent ("e" + U+0300) isn't a word character, so it
+    # would split "brève" in two. The tokenizer folds the composed form.
+    words = WORD.findall(nfc(query))
     return [f'"{word}"' + ("*" if i == len(words) - 1 else "") for i, word in enumerate(words)]
 
 
@@ -432,17 +439,15 @@ def keyword_search(db: sqlite3.Connection, campaign_id: int, query: str) -> dict
 
     together = best_by_entry(" AND ".join(terms))
     found = {
-        entry_id: TextMatch(rank, snippet_parts(text))
+        entry_id: TextMatch(False, rank, snippet_parts(text))
         for entry_id, (rank, text) in together.items()
     }
     if len(terms) > 1:
         per_term = [best_by_entry(term) for term in terms]
         spread = set.intersection(*(set(best) for best in per_term)) - set(found)
-        # After every chunk that holds all the words: BM25 ranks are negative.
-        worst = max((match.rank for match in found.values()), default=0.0)
         for entry_id in spread:
-            rank = worst + sum(-best[entry_id][0] for best in per_term)
-            found[entry_id] = TextMatch(rank, snippet_parts(per_term[0][entry_id][1]))
+            rank = sum(best[entry_id][0] for best in per_term)
+            found[entry_id] = TextMatch(True, rank, snippet_parts(per_term[0][entry_id][1]))
     return found
 
 

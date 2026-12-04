@@ -392,6 +392,21 @@ def test_the_words_may_be_in_different_sections(client, cid):
     assert names(search(client, cid, "harbour sea")) == ["Orrin", "Wenna"]  # one section first
 
 
+def test_entries_with_their_words_spread_out_keep_their_relevance_order(client, cid):
+    filler = " ".join(["Plenty of other things happen here."] * 6)
+    create(client, cid, name="Weak", body=f"## A\nThe harbour. {filler}\n## B\nThe sea. {filler}")
+    create(client, cid, name="Strong", body="## A\nHarbour harbour harbour.\n## B\nSea sea sea.")
+    create(client, cid, name="Together", body="The harbour and the sea.")
+
+    assert names(search(client, cid, "harbour sea")) == ["Together", "Strong", "Weak"]
+
+
+def test_a_search_typed_with_combining_accents_still_matches(client, cid):
+    create(client, cid, name="Tobble", body="He sails to Brève.")
+
+    assert names(search(client, cid, "bre\u0300ve")) == ["Tobble"]  # "e" + combining grave
+
+
 def test_the_last_word_matches_while_still_being_typed(client, cid):
     create(client, cid, name="Wenna", body="She keeps the harbour watch.")
 
