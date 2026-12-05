@@ -1,0 +1,81 @@
+# Future Versions
+
+What comes after v1.0.0. These plans are agreed in outline. Details get settled when each version starts, and open questions are listed at the end of each section. The longer-term roadmap (v2–v4: session recording, NPC voices, scene art) is in the [README](../README.md#roadmap).
+
+## Contents
+
+- [v1.1.0 — Obsidian plugin](#v110--obsidian-plugin)
+- [v1.2.0 — Cloud model providers](#v120--cloud-model-providers)
+- [Why this order](#why-this-order)
+
+## v1.1.0 — Obsidian plugin
+
+**Goal:** use LoreIQ's Co-DM from inside Obsidian while prepping, beside the note that's open.
+
+The plugin is a thin client for the LoreIQ server running on the same Mac. It never calls a model and never indexes the vault: retrieval, prompts, the CoDM pack's quick buttons and the DM-only rules all stay on the server, so the plugin and the web app always behave the same way.
+
+```mermaid
+flowchart LR
+    subgraph Obsidian
+        P[LoreIQ plugin<br/>chat panel, commands]
+    end
+    subgraph Mac
+        S[LoreIQ server]
+        O[Ollama]
+        DB[(SQLite)]
+    end
+    V[(Obsidian vault)]
+    P -- "HTTP, streamed replies" --> S
+    S --> O
+    S --> DB
+    S -- "watches and reads notes" --> V
+    P -- "writes notes through Obsidian<br/>(recaps)" --> V
+```
+
+### What v1.1.0 adds
+
+- **A chat panel** in Obsidian's sidebar. Replies stream in, and each one lists the notes it drew on. Clicking a source opens that note.
+- **The open note as context:** a toggle, on by default, that puts the note being edited first in the lore the Co-DM sees.
+- **Editor commands**, each bindable to a hotkey: ask about the selected text, continue writing at the cursor, and the quick buttons (NPC, Tavern, Rumor, Complication, Name) with the result inserted where the cursor is. Nothing runs while typing; every request starts from a command.
+- **Recaps saved into the vault:** a session recap becomes a real note, written through Obsidian and never overwriting an existing file. LoreIQ's vault watcher then imports it like any other note.
+
+### How v1.1.0 fits the design
+
+- The server stays read-only toward the vault. Anything the plugin writes goes through Obsidian's own API.
+- The server allows requests from Obsidian's desktop app and nothing else new. It still listens only on the Mac unless LAN access is turned on.
+- Desktop only. At the table, the phone uses LoreIQ's mobile Live screen.
+- Groundwork is built into v1 so the plugin needs no server rework later: chat sources carry each note's path in the vault, requests name their mode (Prep or Live), and recaps are rendered as Markdown on the server.
+
+### Still to decide for v1.1.0
+
+- Whether the plugin's code lives in this repository or its own.
+- How it's installed: from a GitHub release at first, and possibly Obsidian's community plugin directory later.
+- Whether, after recaps, the Co-DM may propose edits to notes that Bob approves from a diff.
+
+## v1.2.0 — Cloud model providers
+
+**Goal:** let the DM choose where replies come from: the local Ollama model (still the default), or a hosted model through Groq or OpenRouter, both of which have free tiers. Useful when the Mac's own model is too slow for the table.
+
+### What v1.2.0 adds
+
+- **A provider and model per mode,** building on v1's per-mode model settings. For example, Live could use Groq for speed while Prep stays local.
+- **Automatic fallback to Ollama** if the cloud provider fails or hits a free-tier rate limit before the reply starts, with a small notice saying so. Once text is on screen, an error is shown instead of switching mid-reply.
+- **A badge** on each reply, in the web app and the Obsidian plugin, showing which provider answered.
+
+### How v1.2.0 fits the design
+
+- Both providers speak the OpenAI chat format, so one new client covers them. It plugs in behind the same interface the Ollama client uses; the routes don't change.
+- **Nothing leaves the Mac unless the DM turns a provider on.** With no keys set, LoreIQ behaves exactly as v1 does.
+- **Embeddings stay local.** Vectors from different models can't be mixed, and switching would force re-embedding every note.
+- API keys come from the `.env` file or environment variables only. The UI shows whether a key is set, never the key itself, and keys never appear in logs.
+- Turning a cloud provider on for the first time asks for confirmation, saying in plain words what gets sent.
+
+### Still to decide for v1.2.0
+
+- Which modes may use the cloud: Prep, Live, or both.
+- Whether DM-only notes are left out of prompts sent to a cloud provider (the planned default) or included when the DM allows it.
+- Whether fallback happens silently with a notice, or asks first.
+
+## Why this order
+
+The plugin comes first because it needs no new model features: it works on v1's local setup. Cloud providers then plug in behind the server, so the plugin gets them with no change beyond showing the provider badge, and the DM-only rule for cloud prompts covers both clients from one place.
