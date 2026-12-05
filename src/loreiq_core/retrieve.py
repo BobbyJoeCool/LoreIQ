@@ -316,6 +316,16 @@ def tokens(heading: str, text: str) -> int:
     return estimate_tokens(heading + text)
 
 
+# What the budget charges: lore as the prompt shows it (prompt.py), "### Heading"
+# over each chunk's text, and an entry's "## Name (Type, DM only)" heading once.
+def chunk_tokens(heading: str, text: str) -> int:
+    return estimate_tokens(f"### {heading}\n{text}\n\n")
+
+
+def entry_heading_tokens(name: str, kind: str) -> int:
+    return estimate_tokens(f"## {name} ({kind}, DM only)\n\n")
+
+
 def fill(db: sqlite3.Connection, candidates: list[Candidate], budget: int) -> list[RetrievedEntry]:
     """Keep chunks until the budget is used: named entries' first (each one's
     opening, then its other chunks best first), then the best scored. A chunk too
@@ -345,7 +355,9 @@ def fill(db: sqlite3.Connection, candidates: list[Candidate], budget: int) -> li
         row = db.execute(
             "SELECT position, heading, text FROM lore_chunks WHERE id = ?", (chunk_id,)
         ).fetchone()
-        cost = tokens(row["heading"], row["text"])
+        cost = chunk_tokens(row["heading"], row["text"])
+        if found.entry.id not in kept:
+            cost += entry_heading_tokens(found.entry.name, found.entry.type)
         if cost > left:
             continue
         left -= cost

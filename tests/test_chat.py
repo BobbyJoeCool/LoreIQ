@@ -386,6 +386,48 @@ def test_disconnect_before_the_first_token_closes_the_model_stream(settings):
         assert closed.wait(timeout=5), "the model stream was not closed after the disconnect"
 
 
+def test_disconnect_while_the_question_is_embedded_cancels_the_embedding(settings):
+    """Stop pressed while the lore is still being looked up (the embedding model
+    loading) must cancel that request too."""
+    started = threading.Event()
+    cancelled = threading.Event()
+
+    class SlowQuestions(RecordingModel):
+        async def embed(self, model, texts):
+            if not any("[slow]" in text for text in texts):
+                return await super().embed(model, texts)  # the lore itself
+            started.set()
+            try:
+                await asyncio.sleep(60)
+            finally:
+                cancelled.set()
+            return []
+
+    app = create_app(settings, chat_model=SlowQuestions())
+    with running_server(app) as port:
+        with httpx2.Client(base_url=f"http://127.0.0.1:{port}") as http:
+            path = chat_url(http)
+            cid = path.split("/")[3]
+            created = http.post(
+                f"/api/campaigns/{cid}/lore",
+                json={"type": "npc", "name": "Borin Ironhand", "body": "Runs the forge."},
+            )
+            assert created.status_code == 201
+            assert app.state.indexer.settled.wait(30)
+        body = json.dumps({"messages": [user("Who runs the forge? [slow]")]}).encode()
+        with socket.create_connection(("127.0.0.1", port)) as sock:
+            sock.sendall(
+                f"POST {path} HTTP/1.1\r\n".encode()
+                + b"Host: test\r\nContent-Type: application/json\r\n"
+                + f"Content-Length: {len(body)}\r\n\r\n".encode()
+                + body
+            )
+            assert started.wait(timeout=5), "the question was never embedded"
+        # Leaving the block drops the connection while the embedding waits.
+
+        assert cancelled.wait(timeout=5), "the embedding was not cancelled after the disconnect"
+
+
 # --- Lore in the prompt, and the sources event (3.7) -------------------------------
 
 
@@ -539,3 +581,24 @@ def test_lore_takes_its_room_before_the_history():
 
 def test_without_a_context_size_the_last_turns_all_go():
     assert len(build_messages(turns(*["hi"] * 30), campaign())) == 1 + MAX_HISTORY
+
+
+def test_lore_shrinks_to_fit_a_small_context_window(make_client):
+    model = RecordingModel()
+    client = make_client(model=model, num_ctx=2048)
+    path = chat_url(client)
+    cid = path.split("/")[3]
+    long_body = "\n\n".join(f"## Part {n}\n\n" + "The forge burns hot. " * 70 for n in range(8))
+    assert (
+        client.post(
+            f"/api/campaigns/{cid}/lore",
+            json={"type": "npc", "name": "Borin Ironhand", "body": long_body},  # ~3,000 tokens
+        ).status_code
+        == 201
+    )
+
+    response = client.post(path, json={"messages": [user("Tell me about Borin Ironhand.")]})
+
+    assert events(response)[0]["entries"][0]["name"] == "Borin Ironhand"  # some lore went
+    sent = sum(len(message.content) for message in model.sent) / 4
+    assert sent <= 2048 - REPLY_ROOM

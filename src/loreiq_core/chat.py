@@ -39,8 +39,8 @@ from loreiq_core.models import (
     ModelUnavailable,
     get_chat_model,
 )
-from loreiq_core.prompt import build_system_prompt
-from loreiq_core.retrieve import ReasonKind, Retrieval, estimate_tokens, find_lore
+from loreiq_core.prompt import LORE_INTRO, build_system_prompt
+from loreiq_core.retrieve import LORE_BUDGET, ReasonKind, Retrieval, estimate_tokens, find_lore
 
 router = APIRouter(tags=["chat"])
 
@@ -185,8 +185,18 @@ def build_messages(
     return [system] + [Message(m.role, m.content) for m in recent]
 
 
+def lore_budget(campaign: Campaign, history: Sequence[ChatMessage], num_ctx: int) -> int:
+    """Tokens of lore that fit: LORE_BUDGET, or less when the context window can't
+    hold it beside the persona, the campaign, the latest message and the reply."""
+    room = num_ctx - REPLY_ROOM
+    room -= estimate_tokens(build_system_prompt(persona(), campaign))
+    room -= estimate_tokens(f"\n\n{LORE_INTRO}\n\n")
+    room -= estimate_tokens(history[-1].content)
+    return max(0, min(LORE_BUDGET, room))
+
+
 async def lore_for(
-    campaign_id: int, history: Sequence[ChatMessage], request: Request, chat_model: ChatModel
+    campaign: Campaign, history: Sequence[ChatMessage], request: Request, chat_model: ChatModel
 ) -> Retrieval:
     """The lore for the conversation's latest message. On a connection of its own,
     closed before the reply streams (see chat_campaign)."""
@@ -195,10 +205,11 @@ async def lore_for(
     try:
         found = await find_lore(
             connection,
-            campaign_id,
+            campaign.id,
             [Message(m.role, m.content) for m in history],
             chat_model,  # Ollama's client embeds too
             settings.embed_model,
+            budget=lore_budget(campaign, history, settings.num_ctx),
         )
     finally:
         connection.close()
@@ -254,11 +265,8 @@ async def open_reply(
     """Find the lore, start the reply and wait for its first piece, before any
     response is sent."""
     settings = request.app.state.settings
-    retrieval = await lore_for(campaign.id, body.messages, request, chat_model)
-    stream = chat_model.chat_stream(
-        settings.chat_model,
-        build_messages(body.messages, campaign, retrieval, settings.num_ctx),
-    )
+    retrieval: Retrieval | None = None
+    stream: AsyncIterator[str] | None = None
     started = False
     first: str | None = None
     failure: ModelError | None = None
@@ -273,6 +281,12 @@ async def open_reply(
     async with anyio.create_task_group() as group:
         group.start_soon(cancel_on_disconnect, group.cancel_scope)
         try:
+            # Inside the scope, so Stop also cancels the question's embedding.
+            retrieval = await lore_for(campaign, body.messages, request, chat_model)
+            stream = chat_model.chat_stream(
+                settings.chat_model,
+                build_messages(body.messages, campaign, retrieval, settings.num_ctx),
+            )
             first = await anext(stream)
             started = True
         except StopAsyncIteration:
@@ -283,8 +297,10 @@ async def open_reply(
             group.cancel_scope.cancel()
 
     if started:
+        assert retrieval is not None and stream is not None
         return OpenReply(sources_event(retrieval), first, stream)
-    await stream.aclose()
+    if stream is not None:
+        await stream.aclose()
     if failure is not None:
         detail = ErrorDetail(code=error_code(failure), message=str(failure))
         raise HTTPException(status_code=503, detail=detail.model_dump()) from failure
