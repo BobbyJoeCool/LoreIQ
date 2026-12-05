@@ -1,0 +1,15 @@
+{
+  "id": "minimal",
+  "name": "Minimal",
+  "version": "0.1.0",
+  "description": "A test pack.",
+  "personas": {
+    "prep": "personas/prep.md",
+    "live": "personas/live.md"
+  },
+  "templates": {
+    "rumor": "templates/rumor.md"
+  },
+  "lore_types": "lore_types.json",
+  "vault": "vault.json"
+}

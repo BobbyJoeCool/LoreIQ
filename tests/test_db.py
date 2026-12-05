@@ -767,3 +767,20 @@ def test_connections_can_use_sqlite_vec_but_not_load_other_extensions(connection
 
     with pytest.raises(sqlite3.OperationalError):
         connection.execute("SELECT load_extension('anything')")
+
+
+# --- The search rules (migration 0006) -------------------------------------------------
+
+
+def test_migration_6_starts_with_no_search_rules(path):
+    db.migrate(path, db.load_migrations()[:6])
+
+    with raw(path) as connection:
+        assert connection.execute("SELECT count(*) FROM search_rules").fetchone()[0] == 0
+
+
+def test_search_rules_hold_one_row(connection):
+    connection.execute("INSERT INTO search_rules (id, rules) VALUES (1, 'abc')")
+
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute("INSERT INTO search_rules (id, rules) VALUES (2, 'def')")

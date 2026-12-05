@@ -1,0 +1,20 @@
+{
+  "skip_folders": [
+    "Templates"
+  ],
+  "max_note_bytes": 1048576,
+  "plugin_blocks": [],
+  "infobox_callouts": [
+    "infobox"
+  ],
+  "folder_types": {
+    "People": "npc"
+  },
+  "dm_only_folders": [],
+  "tag_types": {
+    "npc": "npc"
+  },
+  "dm_only_tags": [
+    "secret"
+  ]
+}

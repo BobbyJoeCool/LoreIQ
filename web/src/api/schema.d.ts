@@ -131,23 +131,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lore-types": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Lore Types */
-        get: operations["list_lore_types_api_lore_types_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/campaigns/{campaign_id}/lore": {
         parameters: {
             query?: never;
@@ -201,6 +184,23 @@ export interface paths {
          * @description The campaign's tags, with how many entries use each, by name.
          */
         get: operations["list_tags_api_campaigns__campaign_id__tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pack */
+        get: operations["get_pack_api_pack_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -720,6 +720,25 @@ export interface components {
             /** Embed Model Installed */
             embed_model_installed: boolean;
         };
+        /** PackInfo */
+        PackInfo: {
+            /**
+             * Id
+             * @description The pack's id, as the pack setting names it
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Description */
+            description: string;
+            /**
+             * Lore Types
+             * @description The lore types in display order
+             */
+            lore_types: components["schemas"]["LoreType"][];
+        };
         /** SearchStatus */
         SearchStatus: {
             /**
@@ -1234,26 +1253,6 @@ export interface operations {
             };
         };
     };
-    list_lore_types_api_lore_types_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoreType"][];
-                };
-            };
-        };
-    };
     list_lore_api_campaigns__campaign_id__lore_get: {
         parameters: {
             query?: {
@@ -1524,6 +1523,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pack_api_pack_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackInfo"];
                 };
             };
         };

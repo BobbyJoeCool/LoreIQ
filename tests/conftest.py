@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fake_ollama
+from loreiq_core import pack
 from loreiq_core.app import create_app
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
@@ -13,6 +14,15 @@ from loreiq_core.settings import Settings
 
 FAKE_OLLAMA_URL = "http://fake-ollama"
 LOCAL_ADDRESS = ("127.0.0.1", 50000)
+
+
+@pytest.fixture(autouse=True)
+def fresh_pack():
+    """The active pack is process-wide: start each test without one, so a test
+    that activates another pack can't leak it into the next."""
+    pack._active = None
+    yield
+    pack._active = None
 
 
 @pytest.fixture

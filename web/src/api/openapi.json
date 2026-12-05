@@ -432,31 +432,6 @@
         }
       }
     },
-    "/api/lore-types": {
-      "get": {
-        "tags": [
-          "lore"
-        ],
-        "summary": "List Lore Types",
-        "operationId": "list_lore_types_api_lore_types_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/LoreType"
-                  },
-                  "type": "array",
-                  "title": "Response List Lore Types Api Lore Types Get"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/campaigns/{campaign_id}/lore": {
       "get": {
         "tags": [
@@ -893,6 +868,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pack": {
+      "get": {
+        "tags": [
+          "pack"
+        ],
+        "summary": "Get Pack",
+        "operationId": "get_pack_api_pack_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackInfo"
                 }
               }
             }
@@ -2299,6 +2295,44 @@
           "embed_model_installed"
         ],
         "title": "OllamaStatus"
+      },
+      "PackInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The pack's id, as the pack setting names it"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "lore_types": {
+            "items": {
+              "$ref": "#/components/schemas/LoreType"
+            },
+            "type": "array",
+            "title": "Lore Types",
+            "description": "The lore types in display order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "description",
+          "lore_types"
+        ],
+        "title": "PackInfo"
       },
       "SearchStatus": {
         "properties": {

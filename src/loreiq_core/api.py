@@ -7,7 +7,7 @@ one entry in SHARED_DEPENDENCIES instead of a change to every route.
 
 from fastapi import APIRouter, params
 
-from loreiq_core import campaigns, chat, lore, status, vault_api
+from loreiq_core import campaigns, chat, lore, pack_api, status, vault_api
 
 SHARED_DEPENDENCIES: list[params.Depends] = []
 
@@ -18,5 +18,6 @@ def build_api_router() -> APIRouter:
     router.include_router(chat.router)
     router.include_router(campaigns.router)
     router.include_router(lore.router)
+    router.include_router(pack_api.router)
     router.include_router(vault_api.router)
     return router

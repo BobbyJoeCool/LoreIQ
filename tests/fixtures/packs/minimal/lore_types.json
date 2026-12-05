@@ -1,0 +1,56 @@
+{
+  "types": [
+    {
+      "type": "other",
+      "label": "Minimal other",
+      "suggested_fields": []
+    },
+    {
+      "type": "lore",
+      "label": "Minimal lore",
+      "suggested_fields": []
+    },
+    {
+      "type": "recap",
+      "label": "Minimal recap",
+      "suggested_fields": []
+    },
+    {
+      "type": "quest",
+      "label": "Minimal quest",
+      "suggested_fields": []
+    },
+    {
+      "type": "deity",
+      "label": "Minimal deity",
+      "suggested_fields": []
+    },
+    {
+      "type": "item",
+      "label": "Minimal item",
+      "suggested_fields": []
+    },
+    {
+      "type": "faction",
+      "label": "Minimal faction",
+      "suggested_fields": []
+    },
+    {
+      "type": "location",
+      "label": "Minimal location",
+      "suggested_fields": []
+    },
+    {
+      "type": "pc",
+      "label": "Minimal pc",
+      "suggested_fields": []
+    },
+    {
+      "type": "npc",
+      "label": "Minimal npc",
+      "suggested_fields": [
+        "Mood"
+      ]
+    }
+  ]
+}

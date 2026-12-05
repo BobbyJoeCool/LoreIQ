@@ -11,6 +11,7 @@ from loreiq_core.api import build_api_router
 from loreiq_core.db import database_path, migrate
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
+from loreiq_core.pack import activate
 from loreiq_core.search_index import Indexer
 from loreiq_core.settings import Settings
 from loreiq_core.ui import add_ui_routes
@@ -38,6 +39,8 @@ def create_app(
     unless they test the watcher (its imports would race their own)."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
+    # Checked in full here: a broken pack stops LoreIQ now, not mid-session.
+    pack = activate(settings.pack)
     db_path = database_path(settings.data_dir)
     chat_model = chat_model or OllamaClient(settings.ollama_url, num_ctx=settings.num_ctx)
     indexer = Indexer(db_path, chat_model, settings.embed_model)
@@ -62,6 +65,7 @@ def create_app(
     app = FastAPI(title="LoreIQ", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.db_path = db_path
+    app.state.pack = pack
     app.state.chat_model = chat_model
     app.state.vault_jobs = vault_jobs
     app.state.indexer = indexer

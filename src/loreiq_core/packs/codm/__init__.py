@@ -1,1 +1,1 @@
-"""The CoDM pack: the Co-DM persona and, later, its prompts and quick buttons."""
+"""The CoDM pack, LoreIQ's default: its content lives in this folder (pack.json)."""

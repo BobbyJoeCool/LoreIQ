@@ -43,38 +43,6 @@ def cid(client) -> int:
     return campaign(client)
 
 
-# --- Lore types ------------------------------------------------------------------------
-
-
-def test_lore_types_come_from_the_pack_in_order(client):
-    types = client.get("/api/lore-types").json()
-
-    assert [t["type"] for t in types] == [
-        "npc",
-        "pc",
-        "location",
-        "faction",
-        "item",
-        "deity",
-        "quest",
-        "recap",
-        "lore",
-        "other",
-    ]
-    npc = types[0]
-    assert npc["label"] == "NPC"
-    assert npc["suggested_fields"][:3] == ["Race", "Gender", "Occupation"]
-    assert next(t for t in types if t["type"] == "quest")["suggested_fields"] == []
-
-
-def test_the_pack_covers_exactly_the_types_the_database_allows(settings):
-    """lore_types.json and the schema's CHECK must agree, or an entry type would
-    have no label, or the UI would offer a type the database refuses."""
-    from typing import get_args
-
-    assert [t.type for t in lore.lore_types()] == list(get_args(lore.LoreTypeName))
-
-
 # --- Create and read ---------------------------------------------------------------
 
 

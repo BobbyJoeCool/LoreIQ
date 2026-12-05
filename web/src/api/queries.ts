@@ -19,7 +19,7 @@ import {
   getVault,
   listCampaigns,
   listLore,
-  listLoreTypes,
+  getPack,
   listTags,
   openCampaign,
   rescanVault,
@@ -108,7 +108,6 @@ export function useOpenCampaign() {
 // cache (removeQueries on campaignKeys.one) drops its lore too.
 
 export const loreKeys = {
-  types: ['lore-types'] as const,
   all: (campaignId: number) => ['campaigns', campaignId, 'lore'] as const,
   list: (campaignId: number, filters: LoreFilters) =>
     ['campaigns', campaignId, 'lore', 'list', filters] as const,
@@ -117,9 +116,17 @@ export const loreKeys = {
   tags: (campaignId: number) => ['campaigns', campaignId, 'lore', 'tags'] as const,
 }
 
-/** The pack's types, labels and suggested fields: fixed while LoreIQ runs. */
+/** The active edition pack: fixed while LoreIQ runs. */
+export const packKey = ['pack'] as const
+
+/** The pack's types, labels and suggested fields, in display order. */
 export function useLoreTypes() {
-  return useQuery({ queryKey: loreKeys.types, queryFn: listLoreTypes, staleTime: Infinity })
+  return useQuery({
+    queryKey: packKey,
+    queryFn: getPack,
+    staleTime: Infinity,
+    select: (pack) => pack.lore_types,
+  })
 }
 
 export function useLoreList(campaignId: number, filters: LoreFilters) {
