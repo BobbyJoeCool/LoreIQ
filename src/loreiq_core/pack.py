@@ -10,6 +10,7 @@ in full when it loads, so a mistake in one stops LoreIQ at startup, not mid-sess
 See docs/Edition-Packs.md for the format.
 """
 
+import hashlib
 import json
 import logging
 import string
@@ -20,7 +21,7 @@ from importlib.resources import files
 from importlib.resources.abc import Traversable
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,22 @@ class LoreType(BaseModel):
     type: LoreTypeName
     label: str
     suggested_fields: list[str] = Field(description="Field names the editor offers for this type")
+
+
+class VaultMapping(BaseModel):
+    """vault.json, checked strictly: a wrong type here would otherwise surface
+    mid-import, or quietly (a string where a list belongs is a list of letters)."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    skip_folders: list[str]
+    max_note_bytes: int = Field(gt=0)
+    plugin_blocks: list[str]
+    infobox_callouts: list[str]
+    folder_types: dict[str, LoreTypeName]
+    dm_only_folders: list[str]
+    tag_types: dict[str, LoreTypeName]
+    dm_only_tags: list[str]
 
 
 @dataclass(frozen=True)
@@ -105,6 +122,9 @@ class Pack:
     templates: Mapping[str, Template]
     lore_types: tuple[LoreType, ...]
     vault: Mapping[str, Any] = field(repr=False)
+    # Changes whenever the vault mapping does: an import re-reads every note then,
+    # since an unchanged file may now get another type, DM-only flag or fields.
+    vault_fingerprint: str = ""
 
     def persona(self, mode: Mode) -> str:
         return self.personas[mode]
@@ -175,7 +195,13 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
         templates=templates,
         lore_types=lore_types,
         vault=vault,
+        vault_fingerprint=fingerprint(vault),
     )
+
+
+def fingerprint(vault: Mapping[str, Any]) -> str:
+    canonical = json.dumps(vault, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 def file_table(
@@ -242,10 +268,18 @@ def check_lore_types(data: Mapping[str, Any], where: str) -> tuple[LoreType, ...
 
 
 def check_vault(vault: Mapping[str, Any], where: str) -> None:
-    """Build the reader's and classifier's rules once, so a bad mapping fails here."""
+    """Check the mapping's shape and types, then build the reader's and classifier's
+    rules once, so a bad mapping fails here."""
     from loreiq_core.classify import classify_rules_from  # they read packs too
     from loreiq_core.vault import vault_rules_from
 
+    try:
+        VaultMapping.model_validate(vault)
+    except ValidationError as error:
+        first = error.errors()[0]
+        place = ".".join(str(part) for part in first["loc"]) or "the file"
+        message = "missing" if first["type"] == "missing" else first["msg"]
+        raise PackError(f"{where}: the vault mapping: {place}: {message}") from None
     try:
         vault_rules_from(vault)
         classify_rules_from(vault)

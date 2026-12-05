@@ -10,6 +10,7 @@ from typing import get_args
 import pytest
 from test_chat import RecordingModel
 
+from fixtures import vault_expected
 from loreiq_core import pack
 from loreiq_core.chat import persona
 from loreiq_core.classify import classify, default_classify_rules
@@ -167,9 +168,9 @@ def test_a_vault_mapping_naming_an_unknown_type_is_refused(broken):
     data = json.loads(path.read_text())
     path.write_text(json.dumps({**data, "folder_types": {"Spells": "spell"}}))
 
-    assert "the vault mapping: Unknown lore type in the vault mapping: spell" in error_of(
-        broken.folder
-    )
+    message = error_of(broken.folder)
+
+    assert "the vault mapping: folder_types.Spells: Input should be 'npc'" in message
 
 
 def test_a_vault_mapping_missing_a_rule_is_refused(broken):
@@ -178,7 +179,40 @@ def test_a_vault_mapping_missing_a_rule_is_refused(broken):
     del data["skip_folders"]
     path.write_text(json.dumps(data))
 
-    assert "the vault mapping: missing 'skip_folders'" in error_of(broken.folder)
+    assert "the vault mapping: skip_folders: missing" in error_of(broken.folder)
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({"max_note_bytes": "1048576"}, "max_note_bytes: Input should be a valid integer"),
+        ({"max_note_bytes": True}, "max_note_bytes: Input should be a valid integer"),
+        ({"max_note_bytes": 0}, "max_note_bytes: Input should be greater than 0"),
+        ({"skip_folders": "Templates"}, "skip_folders: Input should be a valid list"),
+        ({"plugin_blocks": ["leaflet", 3]}, "plugin_blocks.1: Input should be a valid string"),
+        ({"dm_only_tags": {"secret": True}}, "dm_only_tags: Input should be a valid list"),
+        ({"skip_folder": ["Templates"]}, "skip_folder: Extra inputs are not permitted"),
+    ],
+)
+def test_vault_mapping_values_must_have_the_right_types(broken, change, expected):
+    """Caught at startup: a string size would fail mid-import, and a string where a
+    list belongs would quietly become a list of letters."""
+    path = broken.folder / "vault.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
+
+    assert f"the vault mapping: {expected}" in error_of(broken.folder)
+
+
+def test_the_vault_fingerprint_follows_the_mapping(broken):
+    before = load(broken.folder).vault_fingerprint
+    path = broken.folder / "vault.json"
+    data = json.loads(path.read_text())
+
+    path.write_text(json.dumps(data, indent=4))  # same rules, other spacing
+    assert load(broken.folder).vault_fingerprint == before
+
+    path.write_text(json.dumps({**data, "dm_only_folders": ["People"]}))
+    assert load(broken.folder).vault_fingerprint != before
 
 
 # --- Templates ---------------------------------------------------------------------------
@@ -310,3 +344,23 @@ def test_the_chat_uses_the_active_packs_persona(make_client, with_minimal):
 def test_a_broken_pack_stops_the_app_at_startup(make_client):
     with pytest.raises(PackError, match="no pack called 'nope'"):
         make_client(pack="nope")
+
+
+def test_switching_packs_reapplies_the_new_rules_to_unchanged_notes(
+    make_client, with_minimal, tmp_path
+):
+    """The minimal pack maps only People/, so Southmarch stops being a location the
+    first time the vault is imported under it, though its file never changed."""
+    vellmark = Path(shutil.copytree(vault_expected.VAULT, tmp_path / "Vellmark"))
+    first = make_client()
+    cid = first.post("/api/campaigns", json={"name": "Vellmark"}).json()["id"]
+    assert first.put(f"/api/campaigns/{cid}/vault", json={"path": str(vellmark)}).status_code == 200
+    first.app.state.vault_jobs.wait(cid, timeout=30)
+
+    second = make_client(pack="minimal")
+    assert second.post(f"/api/campaigns/{cid}/vault/import").status_code == 202
+    second.app.state.vault_jobs.wait(cid, timeout=30)
+
+    lore = second.get(f"/api/campaigns/{cid}/lore").json()
+    southmarch = next(e for e in lore if e["vault_file"] == "Locations/Southmarch.md")
+    assert southmarch["type"] == "other"

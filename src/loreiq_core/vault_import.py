@@ -30,6 +30,7 @@ from loreiq_core.classify import classify
 from loreiq_core.db import connect, utc_now
 from loreiq_core.links import NoteIndex, is_note_target
 from loreiq_core.lore import remove_unused_tags, set_aliases, set_tags
+from loreiq_core.pack import active_pack
 from loreiq_core.search_index import index_entry
 from loreiq_core.vault import Link, VaultNote, default_rules, folder_state, read_note, scan
 
@@ -211,6 +212,7 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
         # unplugged drive or a signed-out iCloud shouldn't wipe the campaign's lore.
         raise VaultMissing
     rules = replace(default_rules(), extra_excludes=job.excludes)
+    rules_key = active_pack().vault_fingerprint
     found = scan(root, rules)
     job.total = len(found.notes)
     job.skipped = [(item.path, item.reason) for item in found.skipped]
@@ -230,9 +232,9 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
     # Entries whose files are gone, by content: a note that turns up under a new
     # path with the same bytes was renamed or moved, and keeps its entry (and id).
     gone_by_hash: dict[str, list[str]] = {}
-    for vault_file, digest in known.items():
+    for vault_file, stored in known.items():
         if vault_file not in keep and not inside(vault_file, found.unreadable):
-            gone_by_hash.setdefault(digest, []).append(vault_file)
+            gone_by_hash.setdefault(file_hash(stored), []).append(vault_file)
     noted: set[str] = set()
     for folder in found.unreadable:
         shown = f"{folder}/" if folder else "The vault folder"
@@ -260,7 +262,7 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
         moved_from = None
         if path not in known and gone_by_hash.get(note.content_hash):
             moved_from = gone_by_hash[note.content_hash].pop(0)
-        if known.get(path) == note.content_hash:
+        if known.get(path) == stamp(note.content_hash, rules_key):
             job.unchanged += 1
         else:
             with write(jobs, job, connection):
@@ -270,7 +272,7 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
                         " WHERE campaign_id = ? AND source = 'vault' AND vault_file = ?",
                         (path, job.campaign_id, moved_from),
                     )
-                upsert(connection, job.campaign_id, note)
+                upsert(connection, job.campaign_id, note, rules_key)
             if path in known or moved_from is not None:
                 job.updated += 1
             else:
@@ -327,7 +329,21 @@ def write(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connection) -> I
         raise
 
 
-def upsert(connection: sqlite3.Connection, campaign_id: int, note: VaultNote) -> None:
+def stamp(content_hash: str, rules_key: str) -> str:
+    """What an entry stores as its content_hash: the file's hash and the vault rules
+    it was imported under. A note is unchanged only if both still match."""
+    return f"{content_hash}:{rules_key}"
+
+
+def file_hash(stored: str | None) -> str | None:
+    """The file's own hash from a stored stamp (entries imported before stamps hold
+    the bare hash), for spotting a renamed note by its content."""
+    return stored.split(":", 1)[0] if stored else stored
+
+
+def upsert(
+    connection: sqlite3.Connection, campaign_id: int, note: VaultNote, rules_key: str
+) -> None:
     kind = classify(note.path, note.tags)
     now = utc_now()
     (entry_id,) = connection.execute(
@@ -348,7 +364,7 @@ def upsert(connection: sqlite3.Connection, campaign_id: int, note: VaultNote) ->
             json.dumps([{"key": key, "value": value} for key, value in note.fields]),
             int(kind.dm_only),
             note.path,
-            note.content_hash,
+            stamp(note.content_hash, rules_key),
             note.modified_at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             now,
             now,

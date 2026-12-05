@@ -35,7 +35,7 @@ erDiagram
         INTEGER dm_only "0 or 1"
         TEXT source "manual or vault; recap later"
         TEXT vault_file "nullable; path inside the vault, unique per campaign"
-        TEXT content_hash "nullable; sha256 of the vault file"
+        TEXT content_hash "nullable; sha256 of the vault file + rules fingerprint"
         TEXT file_modified_at "nullable; when the vault file changed"
         TEXT created_at "UTC, ISO 8601"
         TEXT updated_at "UTC, ISO 8601"

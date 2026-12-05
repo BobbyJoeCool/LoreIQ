@@ -56,7 +56,7 @@ erDiagram
         INTEGER dm_only "0 or 1"
         TEXT source "manual or vault; recap later"
         TEXT vault_file "nullable; path inside the vault, unique per campaign"
-        TEXT content_hash "nullable; sha256 of the vault file"
+        TEXT content_hash "nullable; sha256 of the vault file + rules fingerprint"
         TEXT file_modified_at "nullable; when the vault file changed"
         TEXT created_at "UTC, ISO 8601"
         TEXT updated_at "UTC, ISO 8601"
@@ -156,7 +156,7 @@ One row per piece of lore.
 | `dm_only` | INTEGER | 1 for secrets (villains, plot twists) that player-facing features must leave out |
 | `source` | TEXT | Where it came from: `manual` (written in LoreIQ) or `vault` (imported, read-only in LoreIQ) |
 | `vault_file` | TEXT | A vault entry's path inside the vault (`People/NPCs/Borin Ironhand.md`), unique per campaign; empty for manual entries |
-| `content_hash` | TEXT | A vault entry's file hash (SHA-256). A re-import skips a note whose hash hasn't changed |
+| `content_hash` | TEXT | A vault entry's file hash (SHA-256) and the fingerprint of the edition pack's vault rules it was imported under (`<hash>:<fingerprint>`). A re-import skips a note only when both match, so new rules reach unchanged notes; a renamed note is matched by the file hash alone |
 | `file_modified_at` | TEXT | When a vault entry's file last changed |
 | `created_at`, `updated_at` | TEXT | UTC timestamps, ISO 8601 |
 
