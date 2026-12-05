@@ -19,6 +19,9 @@ export type CampaignCreate = Schemas['CampaignCreate']
 export type CampaignUpdate = Schemas['CampaignUpdate']
 export type CampaignErrorCode = Schemas['CampaignErrorDetail']['code']
 export type PackInfo = Schemas['PackInfo']
+export type QuickButton = Schemas['QuickButtonInfo']
+export type LiveCard = Schemas['LiveCard']
+export type LiveCardPage = Schemas['LiveCardPage']
 export type LoreType = Schemas['LoreType']
 export type LoreTypeName = LoreType['type']
 export type LoreEntry = Schemas['LoreEntry']
@@ -37,6 +40,7 @@ export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
 export type ChatErrorCode =
   | Schemas['ErrorDetail']['code']
   | 'campaign_not_found'
+  | 'quick_button_not_found'
   | 'api_unreachable'
   | 'api_error'
   | 'invalid_request'
@@ -143,7 +147,7 @@ export const openCampaign = (id: number) =>
 export const deleteCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}`, { method: 'DELETE' })
 
-/** The active edition pack: its name and lore types. */
+/** The active edition pack: its name, lore types and quick buttons. */
 export const getPack = () => request<PackInfo>('/api/pack')
 
 const lorePath = (campaignId: number, entryId?: number) =>
@@ -176,6 +180,14 @@ export const clearVault = (campaignId: number) =>
 export const rescanVault = (campaignId: number) =>
   request<VaultStatus>(`${vaultPath(campaignId)}/import`, { method: 'POST' })
 
+const livePath = (campaignId: number) => `/api/campaigns/${campaignId}/live-cards`
+/** A page of the Live feed, newest first; `before` asks for older cards. */
+export function listLiveCards(campaignId: number, before?: number) {
+  return request<LiveCardPage>(livePath(campaignId) + (before ? `?before=${before}` : ''))
+}
+export const clearLiveCards = (campaignId: number) =>
+  request<void>(livePath(campaignId), { method: 'DELETE' })
+
 const EVENT_TYPES = new Set(['sources', 'token', 'done', 'error'])
 
 function isChatEvent(value: unknown): value is ChatEvent {
@@ -191,6 +203,9 @@ async function failure(response: Response): Promise<ChatError> {
     const body = (await response.json().catch(() => null)) as { detail?: { code?: string } } | null
     if (body?.detail?.code === 'campaign_not_found') {
       return new ChatError('campaign_not_found', "This campaign doesn't exist any more.")
+    }
+    if (body?.detail?.code === 'quick_button_not_found') {
+      return new ChatError('quick_button_not_found', 'That quick button no longer exists.')
     }
   }
   if (response.status === 503) {
@@ -213,17 +228,39 @@ async function failure(response: Response): Promise<ChatError> {
  * Aborting the signal (the Stop button) cancels the request, which stops
  * generation in Ollama.
  */
-export async function* streamChat(
+export function streamChat(
   campaignId: number,
   messages: ChatMessage[],
   signal?: AbortSignal,
 ): AsyncGenerator<ChatEvent, void, undefined> {
+  return streamReply(`/api/campaigns/${campaignId}/chat`, { messages }, signal)
+}
+
+/**
+ * Tap a quick button and stream its reply, as streamChat does. The server saves
+ * the reply as a Live card when the stream ends (finished, or stopped by abort).
+ */
+export function streamQuick(
+  campaignId: number,
+  button: string,
+  input: string,
+  signal?: AbortSignal,
+): AsyncGenerator<ChatEvent, void, undefined> {
+  const path = `/api/campaigns/${campaignId}/quick/${encodeURIComponent(button)}`
+  return streamReply(path, { input }, signal)
+}
+
+async function* streamReply(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): AsyncGenerator<ChatEvent, void, undefined> {
   let response: Response
   try {
-    response = await fetch(`/api/campaigns/${campaignId}/chat`, {
+    response = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify(body),
       signal,
     })
   } catch (error) {

@@ -784,3 +784,43 @@ def test_search_rules_hold_one_row(connection):
 
     with pytest.raises(sqlite3.IntegrityError):
         connection.execute("INSERT INTO search_rules (id, rules) VALUES (2, 'def')")
+
+
+# --- The Live feed (migration 0007) -----------------------------------------------------
+
+
+def add_card(connection, campaign_id, state="done"):
+    return connection.execute(
+        "INSERT INTO live_cards (campaign_id, button, reply, state, created_at)"
+        " VALUES (?, 'npc', '1. Mara', ?, '2026-12-05T00:00:00+00:00')",
+        (campaign_id, state),
+    ).lastrowid
+
+
+def test_a_live_card_starts_with_no_input_and_no_sources(connection):
+    card = add_card(connection, add_campaign(connection))
+    row = connection.execute("SELECT input, sources FROM live_cards WHERE id = ?", (card,))
+    assert tuple(row.fetchone()) == ("", '{"entries": [], "search_note": null}')
+
+
+def test_a_live_card_is_done_or_stopped(connection):
+    campaign = add_campaign(connection)
+    add_card(connection, campaign, "stopped")
+    with pytest.raises(sqlite3.IntegrityError):
+        add_card(connection, campaign, "failed")
+
+
+def test_deleting_a_campaign_deletes_its_live_cards(connection):
+    campaign = add_campaign(connection)
+    other = add_campaign(connection, "Vellmark")
+    add_card(connection, campaign)
+    add_card(connection, other)
+    connection.execute("DELETE FROM campaigns WHERE id = ?", (campaign,))
+    assert [row[0] for row in connection.execute("SELECT campaign_id FROM live_cards")] == [other]
+
+
+def test_live_card_ids_are_never_reused(connection):
+    campaign = add_campaign(connection)
+    first = add_card(connection, campaign)
+    connection.execute("DELETE FROM live_cards")
+    assert add_card(connection, campaign) == first + 1

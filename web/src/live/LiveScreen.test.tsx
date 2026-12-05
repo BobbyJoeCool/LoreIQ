@@ -1,0 +1,205 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { campaign, fakeApi, liveCard } from '../test/fakeApi'
+import { renderRoute } from '../test/renderRoute'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const cards = () => within(screen.getByRole('region', { name: 'Live feed' })).queryAllByRole('article')
+const context = () => screen.getByRole('textbox', { name: /Context/ })
+const button = (name: string) => screen.findByRole('button', { name })
+
+describe('the Live screen', () => {
+  it('shows the pack’s quick buttons and an empty feed', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/live')
+
+    expect(await button('🧑 NPC')).toBeEnabled()
+    expect(screen.getByRole('button', { name: '🍺 Tavern' })).toBeInTheDocument()
+    expect(await screen.findByText(/Tap a button for three quick ideas/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear feed' })).not.toBeInTheDocument()
+  })
+
+  it('is reached from the campaign tabs', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    const app = renderRoute('/campaigns/1/chat')
+    await userEvent.click(await screen.findByRole('link', { name: 'Live' }))
+    expect(app.path()).toBe('/campaigns/1/live')
+  })
+
+  it('taps a button with the context, clears the context, and shows the card with its options', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/live')
+
+    await button('🧑 NPC')
+    await userEvent.type(context(), 'in Brinemoor')
+    await userEvent.click(await button('🧑 NPC'))
+
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    const card = cards()[0]
+    expect(within(card).getByRole('heading', { name: '🧑 NPC' })).toBeInTheDocument()
+    expect(within(card).getByText('“in Brinemoor”')).toBeInTheDocument()
+    expect(within(card).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(card).getByText('A npc in Brinemoor')).toBeInTheDocument()
+    expect(context()).toHaveValue('')
+    const tap = api.calls.find((call) => call.path === '/api/campaigns/1/quick/npc')
+    expect(tap?.body).toEqual({ input: 'in Brinemoor' })
+  })
+
+  it('shows the saved feed newest first, with stopped cards marked', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [
+      liveCard(1, { button: 'tavern' }),
+      liveCard(2, { button: 'npc', state: 'stopped', reply: '1. Mara' }),
+    ])
+    renderRoute('/campaigns/1/live')
+
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    expect(within(cards()[0]).getByRole('heading')).toHaveTextContent('NPC')
+    expect(within(cards()[0]).getByText('Stopped')).toBeInTheDocument()
+    expect(within(cards()[1]).getByRole('heading')).toHaveTextContent('Tavern')
+    expect(within(cards()[1]).queryByText('Stopped')).not.toBeInTheDocument()
+  })
+
+  it('shows a card whose button the pack no longer has by its id, without Again', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [liveCard(1, { button: 'dragon' })])
+    renderRoute('/campaigns/1/live')
+
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    expect(within(cards()[0]).getByRole('heading', { name: 'dragon' })).toBeInTheDocument()
+    expect(within(cards()[0]).queryByRole('button', { name: 'Again' })).not.toBeInTheDocument()
+  })
+
+  it('runs Again with the same button and context, as a new card on top (D96)', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [liveCard(1, { button: 'name', input: 'a ship' })])
+    renderRoute('/campaigns/1/live')
+
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await userEvent.click(within(cards()[0]).getByRole('button', { name: 'Again' }))
+
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    expect(within(cards()[0]).getByText('A name a ship')).toBeInTheDocument()
+    const tap = api.calls.find((call) => call.path === '/api/campaigns/1/quick/name')
+    expect(tap?.body).toEqual({ input: 'a ship' })
+  })
+
+  it('expands an option into a new chat conversation and sends the follow-up (D95)', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [liveCard(1, { button: 'npc', input: 'a dwarf' })])
+    const app = renderRoute('/campaigns/1/live')
+
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await userEvent.click(
+      within(cards()[0]).getByRole('button', { name: 'Expand option 2 in the chat' }),
+    )
+
+    await waitFor(() => expect(app.path()).toBe('/campaigns/1/chat'))
+    expect(await screen.findByText('Alpha heard: Tell me more about option 2.')).toBeInTheDocument()
+    const chat = api.calls.find((call) => call.path === '/api/campaigns/1/chat')
+    expect(chat?.body).toEqual({
+      messages: [
+        { role: 'user', content: 'NPC: a dwarf' },
+        { role: 'assistant', content: '1. Mara\n2. Tobin\n3. Wex' },
+        { role: 'user', content: 'Tell me more about option 2.' },
+      ],
+    })
+  })
+
+  it('sends the follow-up once even when StrictMode replays the chat’s effects', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [liveCard(1)])
+    const app = renderRoute('/campaigns/1/live', { strict: true })
+
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await userEvent.click(
+      within(cards()[0]).getByRole('button', { name: 'Expand option 3 in the chat' }),
+    )
+
+    await waitFor(() => expect(app.path()).toBe('/campaigns/1/chat'))
+    expect(await screen.findByText('Alpha heard: Tell me more about option 3.')).toBeInTheDocument()
+    expect(screen.getAllByText('Tell me more about option 3.')).toHaveLength(1)
+    expect(api.calls.filter((call) => call.path === '/api/campaigns/1/chat')).toHaveLength(1)
+  })
+
+  it('asks before replacing a chat that has turns, and cancelling keeps it', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [liveCard(1)])
+    const app = renderRoute('/campaigns/1/chat')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Message the Co-DM' }), 'hi{Enter}')
+    await screen.findByText('Alpha heard: hi')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Live' }))
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await userEvent.click(within(cards()[0]).getByRole('button', { name: 'Expand option 1 in the chat' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Start a new conversation?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(app.path()).toBe('/campaigns/1/live')
+
+    await userEvent.click(within(cards()[0]).getByRole('button', { name: 'Expand option 1 in the chat' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Start new conversation' }))
+    await waitFor(() => expect(app.path()).toBe('/campaigns/1/chat'))
+    expect(await screen.findByText('Alpha heard: Tell me more about option 1.')).toBeInTheDocument()
+    expect(screen.queryByText('Alpha heard: hi')).not.toBeInTheDocument()
+  })
+
+  it('clears the feed after confirming', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [liveCard(1), liveCard(2)])
+    renderRoute('/campaigns/1/live')
+
+    await waitFor(() => expect(cards()).toHaveLength(2))
+    await userEvent.click(screen.getByRole('button', { name: 'Clear feed' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Clear the Live feed' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear feed' }))
+
+    await waitFor(() => expect(cards()).toHaveLength(0))
+    expect(api.calls.some((c) => c.method === 'DELETE' && c.path === '/api/campaigns/1/live-cards')).toBe(true)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('loads older cards with Show older', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, Array.from({ length: 52 }, (_, index) => liveCard(index + 1)))
+    renderRoute('/campaigns/1/live')
+
+    await waitFor(() => expect(cards()).toHaveLength(50))
+    await userEvent.click(screen.getByRole('button', { name: 'Show older' }))
+    await waitFor(() => expect(cards()).toHaveLength(52))
+    expect(screen.queryByRole('button', { name: 'Show older' })).not.toBeInTheDocument()
+  })
+
+  it('disables the buttons and offers Stop while a reply streams', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    let release = () => {}
+    api.hold = null
+    renderRoute('/campaigns/1/live')
+    await button('🧑 NPC')
+    api.hold = new Promise<void>((resolve) => (release = resolve))
+
+    await userEvent.click(screen.getByRole('button', { name: '🧑 NPC' }))
+    expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '🍺 Tavern' })).toBeDisabled()
+
+    api.hold = null
+    release()
+    await waitFor(() => expect(screen.getByRole('button', { name: '🍺 Tavern' })).toBeEnabled())
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+  })
+
+  it('says what went wrong when a tap fails, and saves nothing', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.fail = (method, path) => method === 'POST' && path.includes('/quick/')
+    renderRoute('/campaigns/1/live')
+
+    await userEvent.click(await button('🧑 NPC'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The LoreIQ server returned HTTP 500')
+    expect(cards()).toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})

@@ -1,0 +1,77 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.input {
+  color: var(--text-muted);
+}
+
+.stopped {
+  padding: 0 0.4rem;
+  border: 1px solid var(--warning-border);
+  border-radius: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.waiting {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.option::marker {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.row > :first-child {
+  flex: 1;
+}
+
+.expand,
+.again {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.footer {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}

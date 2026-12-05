@@ -1,6 +1,6 @@
 # Edition Packs
 
-LoreIQ's core holds no game content. The words it uses come from an **edition pack**: the persona the Co-DM speaks with, the prompt templates behind its buttons, the labels and suggested fields of each lore type, and how an Obsidian vault's folders and tags map to those types. Swapping the pack changes what LoreIQ says and suggests without touching the core.
+LoreIQ's core holds no game content. The words it uses come from an **edition pack**: the personas the Co-DM speaks with, Live mode's quick buttons and the prompt templates behind them, the labels and suggested fields of each lore type, and how an Obsidian vault's folders and tags map to those types. Swapping the pack changes what LoreIQ says and suggests without touching the core.
 
 The CoDM pack, in [`src/loreiq_core/packs/codm/`](../src/loreiq_core/packs/codm/), is the default and the example used below.
 
@@ -10,6 +10,7 @@ The CoDM pack, in [`src/loreiq_core/packs/codm/`](../src/loreiq_core/packs/codm/
 - [pack.json](#packjson)
 - [Personas](#personas)
 - [Templates](#templates)
+- [Quick buttons](#quick-buttons)
 - [Lore types](#lore-types)
 - [Vault mapping](#vault-mapping)
 - [Installing and choosing a pack](#installing-and-choosing-a-pack)
@@ -25,7 +26,11 @@ codm/
 ├── __init__.py          # makes the folder importable; nothing else
 ├── pack.json            # what the pack is and where its parts live
 ├── personas/
-│   └── prep.md          # the Co-DM's persona for Prep mode (the chat)
+│   ├── prep.md          # the Co-DM's persona for Prep mode (the chat)
+│   └── live.md          # its persona for Live mode (the quick buttons)
+├── templates/
+│   ├── npc.md           # one prompt per quick button
+│   └── ...
 ├── lore_types.json      # labels, order and suggested fields
 └── vault.json           # how vault folders and tags become lore types
 ```
@@ -38,8 +43,12 @@ codm/
   "name": "CoDM",
   "version": "1.0.0",
   "description": "The Co-DM: fast, lore-grounded ideas for the Dungeon Master...",
-  "personas": { "prep": "personas/prep.md" },
-  "templates": {},
+  "personas": { "prep": "personas/prep.md", "live": "personas/live.md" },
+  "templates": { "npc": "templates/npc.md", "tavern": "templates/tavern.md" },
+  "quick_buttons": [
+    { "id": "npc", "label": "NPC", "icon": "🧑", "template": "npc" },
+    { "id": "tavern", "label": "Tavern", "icon": "🍺", "template": "tavern" }
+  ],
   "lore_types": "lore_types.json",
   "vault": "vault.json"
 }
@@ -53,6 +62,7 @@ codm/
 | `description` | no | One or two sentences about the pack. |
 | `personas` | yes | Mode to file: the persona for each mode. |
 | `templates` | no | Template name to file. |
+| `quick_buttons` | no | Live mode's buttons, in the order shown. |
 | `lore_types` | yes | The lore types file. |
 | `vault` | yes | The vault mapping file. |
 
@@ -62,7 +72,7 @@ Every file path is relative to the pack folder and must stay inside it.
 
 A persona is Markdown that opens every conversation as the system message: who the Co-DM is, what it does and what it never does. LoreIQ adds the campaign's name and the lore it found after it.
 
-There is one persona per mode. `prep` (the chat screen, where depth matters) is required. `live` (the table, where speed matters) is optional for now and becomes required when Live mode's quick buttons arrive.
+There is one persona per mode, and both are required: `prep` for the chat screen, where depth matters, and `live` for the quick buttons at the table, where speed matters. The CoDM pack's Live persona asks for exactly three numbered options of one or two sentences, with no introduction, and has the model mark anything it invents with "(new)".
 
 ## Templates
 
@@ -72,11 +82,26 @@ A template is a Markdown prompt with placeholders that LoreIQ fills in:
 | --- | --- |
 | `{campaign}` | The campaign's name |
 | `{lore}` | The lore entries found for the request |
-| `{input}` | The DM's own words, such as "in the docks" |
+| `{input}` | The DM's one-line context, such as "in the docks", or `nothing` when they gave none |
+
+A quick button's template is the DM's message; the Live persona, the campaign and the lore go in the system message, as in the chat. A template that uses `{lore}` gets the lore in its own text instead. The CoDM pack's templates use only `{input}`.
 
 Any other name in braces stops the pack from loading. So do positional (`{}`, `{0}`) and formatted (`{lore:>10}`) placeholders. Write `{{` and `}}` for a literal brace. Templates hold text, not logic: there are no conditions or loops.
 
-The CoDM pack has no templates yet. Live mode's quick buttons (NPC, Tavern, Rumor, Complication, Name) are its first.
+## Quick buttons
+
+Each quick button is one tap on the Live screen: LoreIQ sends the button's template, with the DM's optional context, and shows the reply as a card in the campaign's Live feed.
+
+| Key | Required | What it holds |
+| --- | --- | --- |
+| `id` | yes | Lowercase letters, digits and hyphens. Used in the API path and saved on each card. |
+| `label` | yes | The button's text, up to 24 characters. |
+| `icon` | no | An emoji shown before the label. |
+| `template` | yes | The name of one of the pack's templates. |
+
+The lore for a tap is found from the button's label and the DM's context ("NPC in Brinemoor"). A saved card keeps its button's id; if a later pack drops that button, the card still shows, under the id.
+
+The CoDM pack has five: NPC, Tavern, Rumor, Complication and Name.
 
 ## Lore types
 
@@ -131,8 +156,9 @@ LoreIQ loads and checks the whole pack when it starts. Any problem stops it with
 
 - a missing pack, or a missing or unreadable `pack.json`
 - a missing required entry, or a file that doesn't exist
-- no `prep` persona, or a persona for an unknown mode
+- no `prep` or `live` persona, or a persona for an unknown mode
 - an unknown placeholder in a template
+- a quick button that's malformed, listed twice, or names a template the pack doesn't have
 - a lore type that's missing, repeated or unknown
 - a vault mapping that names an unknown type or lacks a rule
 
@@ -140,6 +166,5 @@ LoreIQ loads and checks the whole pack when it starts. Any problem stops it with
 
 The interface grows as LoreIQ uses more of it. Each part below is added, and checked the same way, when the feature that reads it is built:
 
-- **Quick buttons:** each button's label, icon and template, for Live mode.
 - **Model profiles:** the models a pack recommends for each mode, and their context sizes.
 - **Theme:** colors and a name for the web app.

@@ -1,0 +1,274 @@
+"""Live mode's quick buttons and the Live feed.
+
+POST /api/campaigns/{id}/quick/{button} sends the pack's template for the button,
+with the DM's optional one-line context, under the pack's Live persona, and
+streams the reply as the chat does (sources, tokens, done; or an error). The lore
+is found from the button's label and the context ("NPC in Brinemoor").
+
+The reply becomes a card in the campaign's Live feed (D91, D92): saved when the
+stream ends, "done" if the reply finished or "stopped" if the DM pressed Stop
+partway. A reply that fails with a model error isn't saved.
+"""
+
+import logging
+import sqlite3
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, Field
+
+from loreiq_core.campaigns import NOT_FOUND, Campaign, fetch
+from loreiq_core.chat import (
+    ChatEvent,
+    ChatMessage,
+    DoneEvent,
+    ErrorEvent,
+    ErrorResponse,
+    OpenReply,
+    SourcesEvent,
+    TokenEvent,
+    chat_campaign,
+    error_code,
+    lore_budget,
+    reply_lore,
+    start_reply,
+)
+from loreiq_core.db import connect, get_db, utc_now
+from loreiq_core.errors import api_error
+from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, get_chat_model
+from loreiq_core.pack import Pack, QuickButton, active_pack
+from loreiq_core.prompt import build_system_prompt, lore_section
+from loreiq_core.retrieve import Retrieval
+from loreiq_core.settings import Settings
+
+router = APIRouter(tags=["live"])
+logger = logging.getLogger(__name__)
+
+MAX_INPUT = 200
+# What a template's {input} reads when the DM gave no context.
+NO_INPUT = "nothing"
+PAGE_SIZE = 50
+MAX_PAGE_SIZE = 100
+
+Db = Annotated[sqlite3.Connection, Depends(get_db)]
+CardState = Literal["done", "stopped"]
+
+
+class QuickRequest(BaseModel):
+    input: str = Field(
+        default="",
+        max_length=MAX_INPUT,
+        description='The DM\'s optional one-line context, such as "in Brinemoor"',
+    )
+
+
+class QuickErrorDetail(BaseModel):
+    code: Literal["quick_button_not_found"]
+    message: str
+
+
+class QuickErrorResponse(BaseModel):
+    detail: QuickErrorDetail
+
+
+class LiveCard(BaseModel):
+    id: int
+    button: str = Field(description="The pack's button id; its label comes from GET /api/pack")
+    input: str
+    reply: str
+    state: CardState = Field(description='"stopped": the DM pressed Stop partway')
+    sources: SourcesEvent = Field(description="The lore the reply was given")
+    created_at: str
+
+
+class LiveCardPage(BaseModel):
+    cards: list[LiveCard] = Field(description="Newest first")
+    more: bool = Field(description="Whether older cards remain (ask with before=)")
+
+
+# --- Building the request -------------------------------------------------------------
+
+
+def query_for(button: QuickButton, text: str) -> list[Message]:
+    """What the lore is found from: the button's label and the DM's context."""
+    return [Message("user", f"{button.label} {text.strip()}".strip())]
+
+
+def quick_messages(
+    pack: Pack, button: QuickButton, campaign: Campaign, text: str, retrieval: Retrieval
+) -> list[Message]:
+    """The Live persona, the campaign and the lore as the system message (as the
+    chat has it), then the button's template as the DM's message. A template that
+    places {lore} itself gets the lore there instead."""
+    template = pack.template(button.template)
+    values = {
+        "input": text.strip() or NO_INPUT,
+        "campaign": campaign.name,
+        "lore": lore_section(retrieval.entries) if retrieval.entries else "(none found)",
+    }
+    lore_in_system = [] if "lore" in template.slots else retrieval.entries
+    system = build_system_prompt(pack.persona("live"), campaign, lore_in_system)
+    user = template.fill(**{slot: values[slot] for slot in template.slots})
+    return [Message("system", system), Message("user", user)]
+
+
+async def quick_lore(
+    db_path: Path,
+    pack: Pack,
+    button: QuickButton,
+    campaign: Campaign,
+    text: str,
+    embedder: EmbedModel,
+    settings: Settings,
+) -> Retrieval:
+    """The lore for a tap. The eval set calls this directly, as it does the chat's."""
+    template = pack.template(button.template)
+    budget = lore_budget(
+        campaign,
+        [ChatMessage(role="user", content=template.text + text)],
+        settings.num_ctx,
+        pack.persona("live"),
+    )
+    return await reply_lore(
+        db_path, campaign, query_for(button, text), embedder, settings, budget, "quick"
+    )
+
+
+# --- The button ------------------------------------------------------------------------
+
+
+def find_button(button: str) -> QuickButton:
+    found = active_pack().quick_button(button)
+    if found is None:
+        raise api_error(404, "quick_button_not_found", f'There\'s no quick button "{button}".')
+    return found
+
+
+async def open_quick_reply(
+    button: str,
+    request: Request,
+    campaign: Annotated[Campaign, Depends(chat_campaign)],
+    chat_model: Annotated[ChatModel, Depends(get_chat_model)],
+    body: QuickRequest | None = None,
+) -> tuple[Campaign, QuickButton, str, OpenReply]:
+    found = find_button(button)
+    text = body.input if body else ""
+    settings = request.app.state.settings
+    pack = active_pack()
+    reply = await start_reply(
+        request,
+        chat_model,
+        settings.chat_model,  # 4.4 gives Live its own model
+        lambda: quick_lore(
+            request.app.state.db_path, pack, found, campaign, text, chat_model, settings
+        ),
+        lambda retrieval: quick_messages(pack, found, campaign, text, retrieval),
+    )
+    return campaign, found, text, reply
+
+
+@router.post(
+    "/campaigns/{campaign_id}/quick/{button}",
+    responses={
+        404: {"model": QuickErrorResponse, "description": "No such campaign or button"},
+        503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"},
+    },
+)
+async def quick(
+    opened: Annotated[tuple[Campaign, QuickButton, str, OpenReply], Depends(open_quick_reply)],
+    request: Request,
+) -> AsyncIterator[ChatEvent]:
+    """Stream a quick button's reply and save it as a card when it ends. If the
+    client disconnects (the DM pressed Stop), the reply so far is saved as stopped."""
+    campaign, button, text, reply = opened
+    pieces: list[str] = []
+    ended = False  # finished, or failed: either way, nothing left to save on exit
+    try:
+        yield reply.sources
+        if reply.first is not None:
+            pieces.append(reply.first)
+            yield TokenEvent(text=reply.first)
+        async for piece in reply.rest:
+            pieces.append(piece)
+            yield TokenEvent(text=piece)
+        ended = True
+        # Saved before "done", so a client that reloads the feed then finds the card.
+        save_card(request.app.state.db_path, campaign.id, button.id, text, pieces, reply, "done")
+        yield DoneEvent()
+    except ModelError as error:
+        ended = True
+        yield ErrorEvent(code=error_code(error), message=str(error))
+    finally:
+        if not ended:
+            save_card(
+                request.app.state.db_path, campaign.id, button.id, text, pieces, reply, "stopped"
+            )
+        await reply.rest.aclose()
+
+
+def save_card(
+    db_path: Path,
+    campaign_id: int,
+    button: str,
+    text: str,
+    pieces: list[str],
+    reply: OpenReply,
+    state: CardState,
+) -> None:
+    sources = reply.sources.model_dump_json(exclude={"type"})
+    connection = connect(db_path)
+    try:
+        connection.execute(
+            "INSERT INTO live_cards (campaign_id, button, input, reply, state, sources, created_at)"
+            " SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM campaigns WHERE id = ?)",
+            (campaign_id, button, text, "".join(pieces), state, sources, utc_now(), campaign_id),
+        )
+        connection.commit()
+    except sqlite3.Error:
+        # The reply already reached the DM; losing its card shouldn't break the stream.
+        logger.exception("couldn't save the live card for campaign %d", campaign_id)
+    finally:
+        connection.close()
+
+
+# --- The feed --------------------------------------------------------------------------
+
+
+@router.get("/campaigns/{campaign_id}/live-cards", responses=NOT_FOUND)
+def list_cards(
+    campaign_id: int,
+    db: Db,
+    before: Annotated[int | None, Query(description="Only cards older than this id")] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE,
+) -> LiveCardPage:
+    """The campaign's Live feed, newest first, a page at a time."""
+    fetch(db, campaign_id)
+    rows = db.execute(
+        "SELECT id, button, input, reply, state, sources, created_at FROM live_cards"
+        " WHERE campaign_id = ? AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
+        (campaign_id, before, before, limit + 1),
+    ).fetchall()
+    cards = [
+        LiveCard(
+            id=row["id"],
+            button=row["button"],
+            input=row["input"],
+            reply=row["reply"],
+            state=row["state"],
+            sources=SourcesEvent.model_validate_json(row["sources"]),
+            created_at=row["created_at"],
+        )
+        for row in rows[:limit]
+    ]
+    return LiveCardPage(cards=cards, more=len(rows) > limit)
+
+
+@router.delete("/campaigns/{campaign_id}/live-cards", status_code=204, responses=NOT_FOUND)
+def clear_cards(campaign_id: int, db: Db) -> Response:
+    """Clear the campaign's Live feed."""
+    fetch(db, campaign_id)
+    db.execute("DELETE FROM live_cards WHERE campaign_id = ?", (campaign_id,))
+    db.commit()
+    return Response(status_code=204)

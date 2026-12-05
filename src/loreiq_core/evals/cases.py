@@ -5,9 +5,11 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from loreiq_core.chat import ChatMessage, ChatRequest
+from loreiq_core.pack import active_pack
+from loreiq_core.quick import MAX_INPUT
 
 # One name the reply must contain, or a list of names of which any will do.
 Term = str | list[str]
@@ -42,15 +44,41 @@ class Case(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
-    # Live cases (the quick buttons) arrive with Live mode, in step 4.3.
-    mode: Literal["prep"]
-    message: str = Field(min_length=1)
+    mode: Literal["prep", "live"]
+    # Prep: a chat message, after any earlier turns.
+    message: str = ""
     history: list[Turn] = Field(default_factory=list, description="Earlier turns, oldest first")
+    # Live: a quick button, with the DM's optional one-line context.
+    button: str = ""
+    input: str = Field(default="", max_length=MAX_INPUT)
     checks: Checks
+
+    @model_validator(mode="after")
+    def check_mode_fields(self) -> "Case":
+        if self.mode == "prep":
+            if not self.message.strip():
+                raise ValueError("a prep case needs a message")
+            if self.button or self.input:
+                raise ValueError("button and input are for live cases")
+        else:
+            if not self.button:
+                raise ValueError("a live case needs a button")
+            if self.message or self.history:
+                raise ValueError("message and history are for prep cases")
+            if active_pack().quick_button(self.button) is None:
+                raise ValueError(f"the active pack has no quick button {self.button!r}")
+        return self
 
     def conversation(self) -> list[ChatMessage]:
         turns = [ChatMessage(role=t.role, content=t.content) for t in self.history]
         return [*turns, ChatMessage(role="user", content=self.message)]
+
+    def asked(self) -> str:
+        """The request, as the report shows it."""
+        if self.mode == "prep":
+            return self.message
+        label = active_pack().quick_button(self.button).label  # type: ignore[union-attr]
+        return f"{label} button" + (f': "{self.input}"' if self.input else "")
 
 
 def load_cases(folder: Path, groups: list[str] | None = None) -> dict[str, list[Case]]:
@@ -85,8 +113,9 @@ def load_file(path: Path) -> list[Case]:
         where = f"{path.name}, case {name or number}"
         try:
             case = Case.model_validate(item)
-            # The chat's own rules for a conversation (length, last turn the DM's).
-            ChatRequest(messages=case.conversation())
+            if case.mode == "prep":
+                # The chat's own rules for a conversation (length, last turn the DM's).
+                ChatRequest(messages=case.conversation())
         except ValidationError as error:
             first = error.errors()[0]
             place = ".".join(str(part) for part in first["loc"]) or "the case"

@@ -1,7 +1,15 @@
 // A stand-in for the LoreIQ API in unit tests: fetch is stubbed with an
 // in-memory campaigns store that behaves like the real routes.
 import { vi } from 'vitest'
-import type { Campaign, ImportProgress, LoreEntry, LoreType, VaultStatus } from '../api/client'
+import type {
+  Campaign,
+  ImportProgress,
+  LiveCard,
+  LoreEntry,
+  LoreType,
+  QuickButton,
+  VaultStatus,
+} from '../api/client'
 
 type Call = { method: string; path: string; body: unknown }
 
@@ -90,6 +98,26 @@ export function progress(extra: Partial<ImportProgress> = {}): ImportProgress {
 /** A path the fake treats as not being a folder. */
 export const MISSING_FOLDER = '/nowhere'
 
+export const quickButtons: QuickButton[] = [
+  { id: 'npc', label: 'NPC', icon: '🧑' },
+  { id: 'tavern', label: 'Tavern', icon: '🍺' },
+  { id: 'name', label: 'Name', icon: '🏷️' },
+]
+
+/** A saved Live card, as GET live-cards returns it. */
+export function liveCard(id: number, extra: Partial<LiveCard> = {}): LiveCard {
+  return {
+    id,
+    button: 'npc',
+    input: '',
+    reply: '1. Mara\n2. Tobin\n3. Wex',
+    state: 'done',
+    sources: { type: 'sources', entries: [], search_note: null },
+    created_at: '2026-12-05T12:00:00Z',
+    ...extra,
+  }
+}
+
 export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const state = {
     campaigns: initial.map((item) => ({ ...item })),
@@ -104,6 +132,49 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     /** Each campaign's vault; a campaign missing here has none. Tests may edit
      *  these to move an import along. */
     vaults: new Map<number, VaultStatus>(),
+    /** Each campaign's Live feed, oldest first. */
+    cards: new Map<number, LiveCard[]>(),
+    /** What a quick-button tap streams back, after its sources. */
+    quickReply: (button: string, input: string) =>
+      `1. A ${button}${input ? ` ${input}` : ''}\n2. Another\n3. A third`,
+  }
+  let nextCardId = 1000
+  const cardsOf = (campaignId: number) => {
+    if (!state.cards.has(campaignId)) state.cards.set(campaignId, [])
+    return state.cards.get(campaignId)!
+  }
+  const stream = (lines: unknown[]) =>
+    new Response(lines.map((item) => JSON.stringify(item)).join('\n') + '\n', {
+      headers: { 'Content-Type': 'application/jsonl' },
+    })
+
+  const handleLive = (method: string, path: string, body: Record<string, unknown>): Response | null => {
+    const url = new URL(path, 'http://test')
+    const match = url.pathname.match(/^\/api\/campaigns\/(\d+)\/(?:live-cards|quick\/([^/]+))$/)
+    if (!match) return null
+    const campaignId = Number(match[1])
+    if (!state.campaigns.some((item) => item.id === campaignId)) {
+      return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+    }
+    const cards = cardsOf(campaignId)
+    if (match[2]) {
+      const button = decodeURIComponent(match[2])
+      if (!quickButtons.some((item) => item.id === button)) {
+        return error(404, 'quick_button_not_found', `There's no quick button "${button}".`)
+      }
+      const input = String(body.input ?? '')
+      const reply = state.quickReply(button, input)
+      const sources = { type: 'sources', entries: [], search_note: null }
+      cards.push(liveCard(nextCardId++, { button, input, reply, sources: sources as LiveCard['sources'] }))
+      return stream([sources, { type: 'token', text: reply }, { type: 'done' }])
+    }
+    if (method === 'DELETE') {
+      state.cards.set(campaignId, [])
+      return new Response(null, { status: 204 })
+    }
+    const before = Number(url.searchParams.get('before') ?? Infinity)
+    const older = [...cards].reverse().filter((card) => card.id < before)
+    return Response.json({ cards: older.slice(0, 50), more: older.length > 50 })
   }
   const vaultOf = (campaignId: number) => {
     if (!state.vaults.has(campaignId)) state.vaults.set(campaignId, noVault())
@@ -151,7 +222,14 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
 
   const handleLore = (method: string, path: string, body: Partial<LoreEntry>): Response | null => {
     if (path === '/api/pack') {
-      return Response.json({ id: 'codm', name: 'CoDM', version: '1.0.0', description: '', lore_types: loreTypes })
+      return Response.json({
+        id: 'codm',
+        name: 'CoDM',
+        version: '1.0.0',
+        description: '',
+        lore_types: loreTypes,
+        quick_buttons: quickButtons,
+      })
     }
     const url = new URL(path, 'http://test')
     const match = url.pathname.match(/^\/api\/campaigns\/(\d+)\/(lore|tags)(?:\/(\d+))?$/)
@@ -223,6 +301,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (loreResponse) return loreResponse
     const vaultResponse = handleVault(method, path, body)
     if (vaultResponse) return vaultResponse
+    const liveResponse = handleLive(method, path, (body ?? {}) as Record<string, unknown>)
+    if (liveResponse) return liveResponse
     if (path === '/api/status') {
       return Response.json({
         ollama: {

@@ -145,6 +145,245 @@
         }
       }
     },
+    "/api/campaigns/{campaign_id}/quick/{button}": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Quick",
+        "description": "Stream a quick button's reply and save it as a card when it ends. If the\nclient disconnects (the DM pressed Stop), the reply so far is saved as stopped.",
+        "operationId": "quick_api_campaigns__campaign_id__quick__button__post",
+        "parameters": [
+          {
+            "name": "button",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Button"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuickRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/jsonl": {
+                "itemSchema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SourcesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DoneEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEvent"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                      "sources": "#/components/schemas/SourcesEvent",
+                      "token": "#/components/schemas/TokenEvent",
+                      "done": "#/components/schemas/DoneEvent",
+                      "error": "#/components/schemas/ErrorEvent"
+                    }
+                  },
+                  "title": "Streamitem Quick Api Campaigns  Campaign Id  Quick  Button  Post"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign or button",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ollama failed before the reply began",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/live-cards": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "List Cards",
+        "description": "The campaign's Live feed, newest first, a page at a time.",
+        "operationId": "list_cards_api_campaigns__campaign_id__live_cards_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only cards older than this id",
+              "title": "Before"
+            },
+            "description": "Only cards older than this id"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveCardPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Clear Cards",
+        "description": "Clear the campaign's Live feed.",
+        "operationId": "clear_cards_api_campaigns__campaign_id__live_cards_delete",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns": {
       "get": {
         "tags": [
@@ -1656,6 +1895,78 @@
         ],
         "title": "LinkTarget"
       },
+      "LiveCard": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "button": {
+            "type": "string",
+            "title": "Button",
+            "description": "The pack's button id; its label comes from GET /api/pack"
+          },
+          "input": {
+            "type": "string",
+            "title": "Input"
+          },
+          "reply": {
+            "type": "string",
+            "title": "Reply"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "stopped"
+            ],
+            "title": "State",
+            "description": "\"stopped\": the DM pressed Stop partway"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/SourcesEvent",
+            "description": "The lore the reply was given"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "button",
+          "input",
+          "reply",
+          "state",
+          "sources",
+          "created_at"
+        ],
+        "title": "LiveCard"
+      },
+      "LiveCardPage": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/LiveCard"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "Newest first"
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "Whether older cards remain (ask with before=)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards",
+          "more"
+        ],
+        "title": "LiveCardPage"
+      },
       "LoreEntry": {
         "properties": {
           "id": {
@@ -2322,6 +2633,14 @@
             "type": "array",
             "title": "Lore Types",
             "description": "The lore types in display order"
+          },
+          "quick_buttons": {
+            "items": {
+              "$ref": "#/components/schemas/QuickButtonInfo"
+            },
+            "type": "array",
+            "title": "Quick Buttons",
+            "description": "Live mode's buttons, in order"
           }
         },
         "type": "object",
@@ -2330,9 +2649,78 @@
           "name",
           "version",
           "description",
-          "lore_types"
+          "lore_types",
+          "quick_buttons"
         ],
         "title": "PackInfo"
+      },
+      "QuickButtonInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "description": "An emoji, or empty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "icon"
+        ],
+        "title": "QuickButtonInfo"
+      },
+      "QuickErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "quick_button_not_found",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "QuickErrorDetail"
+      },
+      "QuickErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/QuickErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "QuickErrorResponse"
+      },
+      "QuickRequest": {
+        "properties": {
+          "input": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Input",
+            "description": "The DM's optional one-line context, such as \"in Brinemoor\"",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "QuickRequest"
       },
       "SearchStatus": {
         "properties": {

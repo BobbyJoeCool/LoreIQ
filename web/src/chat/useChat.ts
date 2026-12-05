@@ -90,6 +90,20 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     }
   }, [state.draft, state.streaming, state.turns, onFailure, store, campaignId, dispatch])
 
+  // A conversation seeded elsewhere (Expand on a Live card) sends its draft once
+  // the chat shows it. Deferred a tick, and the flag re-read from the store then:
+  // StrictMode mounts, unmounts (aborting any send) and mounts again, and only the
+  // last mount's timer survives to send.
+  useEffect(() => {
+    if (!state.sendWhenShown || state.streaming) return
+    const timer = setTimeout(() => {
+      if (!store.get(key).sendWhenShown) return
+      dispatch({ type: 'sending' })
+      void send()
+    })
+    return () => clearTimeout(timer)
+  }, [state.sendWhenShown, state.streaming, store, key, dispatch, send])
+
   const stop = useCallback(() => controller.current?.abort(), [])
   const clearProblem = useCallback(() => dispatch({ type: 'problem', problem: null }), [dispatch])
 

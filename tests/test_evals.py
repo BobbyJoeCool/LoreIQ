@@ -223,9 +223,24 @@ def write(folder: Path, name: str, text: str) -> Path:
     return path
 
 
+def test_the_live_cases_load_and_cover_every_button_twice():
+    cases = load_cases(CASES)["live"]
+    assert all(case.mode == "live" for case in cases)
+    buttons = [case.button for case in cases]
+    assert sorted(set(buttons)) == ["complication", "name", "npc", "rumor", "tavern"]
+    assert all(buttons.count(b) == 2 for b in set(buttons))
+
+
+def test_a_live_case_is_shown_as_its_button_and_context(tmp_path):
+    write(tmp_path, "live.yaml", LIVE + LIVE.replace("one", "two") + "  input: in Brinemoor\n")
+    first, second = load_cases(tmp_path)["live"]
+    assert first.asked() == "NPC button"
+    assert second.asked() == 'NPC button: "in Brinemoor"'
+
+
 def test_the_prep_cases_load():
     cases = load_cases(CASES)
-    assert list(cases) == ["prep"]
+    assert list(cases) == ["live", "prep"]
     assert len(cases["prep"]) >= 10
     assert all(case.mode == "prep" for case in cases["prep"])
 
@@ -238,7 +253,7 @@ def fixture_text() -> str:
 def test_every_name_a_case_expects_is_in_the_fixture_vault():
     """So "mentions" tests grounding: a name the model can only get from the lore."""
     text = fixture_text().lower()
-    for case in load_cases(CASES)["prep"]:
+    for case in [*load_cases(CASES)["prep"], *load_cases(CASES)["live"]]:
         for term in case.checks.mentions:
             choices = [term] if isinstance(term, str) else term
             assert any(c.lower() in text for c in choices), (case.id, term)
@@ -254,6 +269,7 @@ def test_a_follow_up_case_sends_its_earlier_turns_first():
 
 
 CASE = "- id: one\n  mode: prep\n  message: Hi\n  checks: {options: 3}\n"
+LIVE = "- id: one\n  mode: live\n  button: npc\n  checks: {options: 3}\n"
 
 
 def test_cases_pick_their_groups(tmp_path):
@@ -272,8 +288,16 @@ def test_cases_pick_their_groups(tmp_path):
         ("id: one", "must hold a list of cases"),
         ("[]", "must hold a list of cases"),
         (CASE.replace("one", "One Two"), "case One Two: id: String should match pattern"),
-        (CASE.replace("prep", "live"), "case one: mode: Input should be 'prep'"),
-        (CASE.replace("Hi", "''"), "case one: message"),
+        (
+            CASE.replace("prep", "live"),
+            "case one: the case: Value error, a live case needs a button",
+        ),
+        (CASE.replace("prep", "story"), "case one: mode: Input should be 'prep' or 'live'"),
+        (CASE.replace("Hi", "''"), "case one: the case: Value error, a prep case needs a message"),
+        (CASE + "  button: npc\n", "button and input are for live cases"),
+        (LIVE.replace("npc", "dragon"), "the active pack has no quick button 'dragon'"),
+        (LIVE + "  message: Hi\n", "message and history are for prep cases"),
+        (LIVE + "  input: " + "x" * 201 + "\n", "case one: input: String should have at most 200"),
         (CASE + "  colour: red\n", "case one: colour: Extra inputs are not permitted"),
         (CASE.replace("options: 3", "option: 3"), "case one: checks.option: Extra inputs"),
         (CASE.replace("options: 3", "options: 0"), "case one: checks.options"),
@@ -573,3 +597,29 @@ def test_the_cli_refuses_a_repeat_below_one(capsys):
 def test_commit_marks_a_checkout_with_changes(tmp_path):
     assert commit(tmp_path) == "unknown"
     assert re.fullmatch(r"[0-9a-f]{7,}(\+dirty)?", commit(REPO))
+
+
+@pytest.mark.anyio
+async def test_a_live_case_is_answered_the_way_its_quick_button_is(
+    tmp_path, eval_settings, fake_model
+):
+    write(
+        tmp_path / "cases",
+        "live.yaml",
+        "- id: guild\n  mode: live\n  button: rumor\n  input: about Borin Ironhand\n"
+        "  checks: {options: 3}\n",
+    )
+    activate(eval_settings.pack)
+    cases = load_cases(tmp_path / "cases")
+    db_path, campaign = await prepare(
+        eval_settings.data_dir, VAULT, fake_model, eval_settings.embed_model
+    )
+    run = new_run(eval_settings, tmp_path / "cases", list(cases), repeat=1)
+    await run_cases(cases, campaign, db_path, fake_model, eval_settings, run)
+    (result,) = run.results
+    assert result.message == 'Rumor button: "about Borin Ironhand"'
+    answer = result.runs[0]
+    assert "Borin Ironhand" in answer.lore
+    # The fake answers about the DM's message: here, the rumor template.
+    assert "Three rumors the party could overhear" in answer.reply
+    assert answer.checks[0].passed

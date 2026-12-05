@@ -16,6 +16,7 @@ from loreiq_core.evals.cases import Case
 from loreiq_core.evals.checks import CheckResult, run_checks
 from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, is_installed
 from loreiq_core.pack import active_pack
+from loreiq_core.quick import quick_lore, quick_messages
 from loreiq_core.retrieve import estimate_tokens
 from loreiq_core.settings import Settings
 
@@ -93,11 +94,19 @@ async def warm_up(model: Model, settings: Settings) -> float:
 async def run_case(
     case: Case, campaign: Campaign, db_path: Path, model: Model, settings: Settings
 ) -> RunResult:
-    history = case.conversation()
     started = time.monotonic()
-    retrieval = await chat_lore(db_path, campaign, history, model, settings)
-    lore_seconds = time.monotonic() - started
-    messages = build_messages(history, campaign, retrieval, settings.num_ctx)
+    if case.mode == "prep":
+        history = case.conversation()
+        retrieval = await chat_lore(db_path, campaign, history, model, settings)
+        lore_seconds = time.monotonic() - started
+        messages = build_messages(history, campaign, retrieval, settings.num_ctx)
+    else:
+        pack = active_pack()
+        button = pack.quick_button(case.button)
+        assert button is not None  # checked when the case loaded
+        retrieval = await quick_lore(db_path, pack, button, campaign, case.input, model, settings)
+        lore_seconds = time.monotonic() - started
+        messages = quick_messages(pack, button, campaign, case.input, retrieval)
     pieces: list[str] = []
     first: float | None = None
     error: str | None = None
@@ -138,7 +147,7 @@ async def run_cases(
     done = 0
     for group, group_cases in cases.items():
         for case in group_cases:
-            result = CaseResult(group, case.id, case.message)
+            result = CaseResult(group, case.id, case.asked())
             for _ in range(run.repeat):
                 outcome = await run_case(case, campaign, db_path, model, settings)
                 result.runs.append(outcome)

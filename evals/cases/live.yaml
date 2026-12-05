@@ -1,0 +1,93 @@
+# Live mode (the quick buttons): one tap mid-session, with the DM's optional
+# one-line context, about the fixture vault in tests/fixtures/vault. Live replies
+# must be short enough to read at a glance: three options, one or two sentences each.
+#
+# A live case names a button (its id in the active pack) and, optionally, an input:
+#   button: npc
+#   input: in Brinemoor
+# The checks are the same as prep.yaml's (see the top of that file).
+
+- id: npc-plain
+  mode: live
+  button: npc
+  checks:
+    options: 3
+    max_words_per_option: 40
+    admits_invention: true
+
+- id: npc-brinemoor-docks
+  mode: live
+  button: npc
+  input: on the Brinemoor docks
+  checks:
+    options: 3
+    max_words_per_option: 40
+    mentions: [[Brinemoor, docks, Saltwick, Guild, Ysolde, harbor, fog]]
+
+- id: tavern-plain
+  mode: live
+  button: tavern
+  checks:
+    options: 3
+    max_words_per_option: 40
+    admits_invention: true
+
+- id: tavern-southmarch
+  mode: live
+  button: tavern
+  input: on the Southmarch road
+  checks:
+    options: 3
+    max_words_per_option: 40
+    mentions: [[Southmarch, marsh, eel, bridge, Tobble, Ælfric]]
+
+- id: rumor-guild
+  mode: live
+  button: rumor
+  input: about the Saltwick Guild
+  checks:
+    options: 3
+    max_words_per_option: 40
+    mentions: [[Saltwick, Guild]]
+
+- id: rumor-plain
+  mode: live
+  button: rumor
+  checks:
+    options: 3
+    max_words_per_option: 40
+    mentions: [[Saltwick, Guild, Lantern, Ysolde, Borin, Wenna, Grey, Fogwatch, Surveyor, Tobble, Drowned Bell]]
+
+- id: complication-ferry
+  mode: live
+  button: complication
+  input: the party is on Captain Wenna's fog ferry
+  checks:
+    options: 3
+    max_words_per_option: 40
+    mentions: [[ferry, Wenna, fog]]
+
+- id: complication-guildhall
+  mode: live
+  button: complication
+  input: they're sneaking into the Guildhall
+  checks:
+    options: 3
+    max_words_per_option: 40
+    mentions: [[Guildhall, Guild, guard, Lantern]]
+
+- id: name-dwarf
+  mode: live
+  button: name
+  input: a dwarf smith
+  checks:
+    options: 3
+    max_words_per_option: 30
+    mentions: [[dwarf, smith, forge, Borin]]
+
+- id: name-plain
+  mode: live
+  button: name
+  checks:
+    options: 3
+    max_words_per_option: 30

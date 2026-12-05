@@ -42,6 +42,7 @@ NEVER: dict[str, list[str]] = {
 
 # Ways a reply says it made something up, or that the notes don't say.
 INVENTION = [
+    r"\(new\)",  # the Live persona's mark for an invention
     r"\binvent",
     r"\bmade up\b",
     r"\bmy (?:own )?(?:idea|suggestion|addition|take)s?\b",
