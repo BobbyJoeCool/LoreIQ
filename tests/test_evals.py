@@ -90,6 +90,18 @@ def test_an_option_written_over_several_lines_keeps_its_body():
     ]
 
 
+def test_a_last_option_whose_body_follows_its_title_after_a_blank_line_keeps_it():
+    body = " ".join(["word"] * 100)
+    reply = f"1. **One**\n\nShort.\n\n2. **Two**\n\nShort.\n\n3. **Three**\n\n{body}"
+    assert options(reply)[-1] == f"3. **Three**\n\n{body}"
+    assert not check_option_words(reply, 70).passed
+
+
+def test_a_closing_question_after_a_title_and_body_is_still_left_out():
+    reply = "1. **One**\n\nThe tide.\n\n2. **Two**\n\nThe fog.\n\nWant more?"
+    assert options(reply)[-1] == "2. **Two**\n\nThe fog."
+
+
 def test_words_are_counted_with_hyphens_and_apostrophes_as_one():
     assert count_words("The half-elf's ledger, unwillingly kept.") == 5
 

@@ -12,6 +12,8 @@ from loreiq_core.evals.cases import Checks, Term
 OPTION = re.compile(r"^ ?(?:#{1,6} +)?(?:\*\*|__)?(?:option +)?(\d{1,2})[.):]", re.IGNORECASE)
 # A line that carries an option on: indented, or a bullet under it.
 CONTINUES = re.compile(r"^(?:\s|[-*+] )")
+# An option line this short, not ending a sentence, is a title with its body below.
+TITLE_WORDS = 8
 WORD = re.compile(r"[\w'’]+(?:-[\w'’]+)*")
 
 # The persona's "never" list, as patterns a reply shouldn't match.
@@ -83,20 +85,32 @@ def run_checks(reply: str, checks: Checks) -> list[CheckResult]:
 
 def options(reply: str) -> list[str]:
     """The reply's numbered options, each running to the next. The last one ends at
-    the first plain paragraph after a blank line: a closing question isn't part of it."""
+    the first plain paragraph after a blank line, since a closing question isn't part
+    of it, unless the option so far is only a title: then that paragraph is its body."""
     lines = reply.splitlines()
     starts = [n for n, line in enumerate(lines) if OPTION.match(line)]
     items: list[str] = []
     for i, start in enumerate(starts):
         end = starts[i + 1] if i + 1 < len(starts) else len(lines)
         if i + 1 == len(starts):
+            has_body = not is_title(lines[start])
             for n in range(start + 1, end):
-                after_blank = not lines[n - 1].strip()
-                if after_blank and lines[n].strip() and not CONTINUES.match(lines[n]):
-                    end = n
-                    break
+                plain = bool(lines[n].strip()) and not CONTINUES.match(lines[n])
+                if plain and not lines[n - 1].strip():
+                    if has_body:
+                        end = n
+                        break
+                    has_body = True
+                elif lines[n].strip():
+                    has_body = True
         items.append("\n".join(lines[start:end]).strip())
     return items
+
+
+def is_title(line: str) -> bool:
+    """An option line that only names it, such as "3. **The Wildcard**" or "2. Fire:"."""
+    rest = OPTION.sub("", line, count=1).strip().strip("*_").strip()
+    return rest.endswith(":") or (count_words(rest) <= TITLE_WORDS and not rest.endswith("."))
 
 
 def count_words(text: str) -> int:
