@@ -48,6 +48,15 @@
   color: var(--text);
 }
 
+/* Right-aligned on its own; beside the tabs when a campaign is open. */
+.settings {
+  margin-left: auto;
+}
+
+.tabs + .settings {
+  margin-left: 0;
+}
+
 .main {
   flex: 1;
   display: flex;
@@ -65,5 +74,16 @@
   .tab {
     flex: 1;
     text-align: center;
+  }
+
+  /* Settings stays on the top row, after the switcher; the tabs wrap below. */
+  .tabs {
+    order: 1;
+  }
+
+  .settings,
+  .tabs + .settings {
+    flex: 0;
+    margin-left: auto;
   }
 }

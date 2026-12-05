@@ -26,6 +26,7 @@ async def test_tags_lists_the_fake_model(fake_ollama_client):
     assert response.status_code == 200
     assert [m["name"] for m in response.json()["models"]] == [
         "fake-model:latest",
+        "fake-small:latest",
         "fake-embed:latest",
     ]
 

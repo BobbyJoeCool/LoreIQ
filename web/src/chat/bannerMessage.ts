@@ -35,11 +35,14 @@ export function bannerMessage(
       text: "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then press Retry.",
     }
   }
-  if (status?.ollama.model_installed === false || problem?.code === 'model_not_found') {
-    const model = status?.ollama.chat_model ?? 'the chat model'
+  // The banner shows on the chat screen, so the model is Prep's.
+  if (status?.ollama.prep_model_installed === false || problem?.code === 'model_not_found') {
+    const model = status?.ollama.prep_model ?? 'the Prep model'
     return {
       kind: 'model-missing',
-      text: `The model "${model}" isn't installed. Run \`ollama pull ${model}\`, then press Retry.`,
+      text:
+        `The Prep model "${model}" isn't installed. Pick another in Settings, or run ` +
+        `\`ollama pull ${model}\`, then press Retry.`,
     }
   }
   if (problem) {

@@ -35,8 +35,10 @@ test.describe('smoke', () => {
     expect(response.ok()).toBe(true)
     expect((await response.json()).ollama).toMatchObject({
       reachable: true,
-      chat_model: 'fake-model',
-      model_installed: true,
+      prep_model: 'fake-model',
+      prep_model_installed: true,
+      live_model: 'fake-model',
+      live_model_installed: true,
       embed_model: 'fake-embed',
       embed_model_installed: true,
     })

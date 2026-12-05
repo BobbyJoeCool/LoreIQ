@@ -16,7 +16,7 @@ from fixtures import vault_expected
 from loreiq_core.app import create_app
 from loreiq_core.campaigns import Campaign
 from loreiq_core.chat import MAX_HISTORY, MAX_USER_MESSAGE, REPLY_ROOM, build_messages, persona
-from loreiq_core.models import Message, ModelError
+from loreiq_core.models import InstalledModel, Message, ModelError, RunOptions
 from loreiq_core.prompt import LORE_INTRO, build_system_prompt
 from loreiq_core.retrieve import Reason, Retrieval, RetrievedChunk, RetrievedEntry
 
@@ -53,17 +53,36 @@ class RecordingModel:
     def __init__(self, pieces: Sequence[str] = ("ok",)) -> None:
         self.pieces = pieces
         self.sent: list[Message] = []
+        self.model: str | None = None
+        self.options: RunOptions | None = None
+        self.loaded: list[tuple[str, RunOptions]] = []
 
     async def list_models(self) -> list[str]:
-        return ["fake-model:latest"]
+        return [model.name for model in await self.installed_models()]
 
-    async def chat_stream(self, model: str, messages: Sequence[Message]) -> AsyncIterator[str]:
+    async def installed_models(self) -> list[InstalledModel]:
+        return [
+            InstalledModel("fake-model:latest", fake_ollama.SIZES["fake-model"], "12B"),
+            InstalledModel("fake-small:latest", fake_ollama.SIZES["fake-small"], "4B"),
+        ]
+
+    async def chat_stream(
+        self, model: str, messages: Sequence[Message], options: RunOptions | None = None
+    ) -> AsyncIterator[str]:
         self.sent = list(messages)
+        self.model = model
+        self.options = options
         for piece in self.pieces:
             yield piece
 
     async def embed(self, model: str, texts: Sequence[str]) -> list[list[float]]:
         return [fake_ollama.embedding(text) for text in texts]
+
+    async def can_chat(self, model: str) -> bool:
+        return True
+
+    async def load(self, model: str, options: RunOptions) -> None:
+        self.loaded.append((model, options))
 
     async def aclose(self) -> None:
         pass
@@ -255,18 +274,19 @@ def test_ollama_unreachable_is_a_503_before_streaming(make_client, refusing):
 
 
 def test_missing_model_is_a_503_before_streaming(make_client):
-    response = post_chat(make_client(chat_model="gemma3:12b"), [user("hi")])
+    response = post_chat(make_client(prep_model="gemma3:12b"), [user("hi")])
 
     assert response.status_code == 503
     assert response.json()["detail"] == {
         "code": "model_not_found",
-        "message": 'The model "gemma3:12b" isn\'t installed.',
+        "message": 'The Prep model "gemma3:12b" isn\'t installed. Pick another in Settings,'
+        " or run `ollama pull gemma3:12b`.",
     }
 
 
 def test_other_ollama_failure_before_streaming_is_a_503(make_client):
     class Broken(RecordingModel):
-        async def chat_stream(self, model, messages):
+        async def chat_stream(self, model, messages, options=None):
             raise ModelError("out of memory")
             yield  # makes this an async generator
 
@@ -278,7 +298,7 @@ def test_other_ollama_failure_before_streaming_is_a_503(make_client):
 
 def test_an_empty_reply_is_just_done(make_client):
     class Silent(RecordingModel):
-        async def chat_stream(self, model, messages):
+        async def chat_stream(self, model, messages, options=None):
             return
             yield  # makes this an async generator
 
@@ -329,7 +349,7 @@ def test_client_disconnect_closes_the_model_stream(settings):
     closed = threading.Event()
 
     class Endless(RecordingModel):
-        async def chat_stream(self, model, messages):
+        async def chat_stream(self, model, messages, options=None):
             try:
                 while True:
                     yield "word "
@@ -361,7 +381,7 @@ def test_disconnect_before_the_first_token_closes_the_model_stream(settings):
     closed = threading.Event()
 
     class Loading(RecordingModel):
-        async def chat_stream(self, model, messages):
+        async def chat_stream(self, model, messages, options=None):
             started.set()
             try:
                 await asyncio.sleep(60)
@@ -585,7 +605,7 @@ def test_without_a_context_size_the_last_turns_all_go():
 
 def test_lore_shrinks_to_fit_a_small_context_window(make_client):
     model = RecordingModel()
-    client = make_client(model=model, num_ctx=2048)
+    client = make_client(model=model, prep_num_ctx=2048)
     path = chat_url(client)
     cid = path.split("/")[3]
     long_body = "\n\n".join(f"## Part {n}\n\n" + "The forge burns hot. " * 70 for n in range(8))

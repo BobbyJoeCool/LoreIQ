@@ -8,8 +8,10 @@ function status(reachable: boolean, installed: boolean): Status {
     ollama: {
       reachable,
       url: 'http://localhost:11434',
-      chat_model: 'gemma3:12b',
-      model_installed: installed,
+      prep_model: 'gemma3:12b',
+      prep_model_installed: installed,
+      live_model: 'gemma3:4b',
+      live_model_installed: true,
       embed_model: 'nomic-embed-text',
       embed_model_installed: true,
     },
@@ -43,10 +45,17 @@ describe('bannerMessage', () => {
     )
   })
 
-  it('model not installed, naming the real model', () => {
+  it('model not installed, naming the Prep model and where to pick another', () => {
     expect(bannerMessage(status(true, false), true, null)?.text).toBe(
-      'The model "gemma3:12b" isn\'t installed. Run `ollama pull gemma3:12b`, then press Retry.',
+      'The Prep model "gemma3:12b" isn\'t installed. Pick another in Settings, or run ' +
+        '`ollama pull gemma3:12b`, then press Retry.',
     )
+  })
+
+  it('a missing Live model leaves the chat alone', () => {
+    const live = status(true, true)
+    live.ollama.live_model_installed = false
+    expect(bannerMessage(live, true, null)).toBeNull()
   })
 
   it('API not reachable, which outranks everything else', () => {

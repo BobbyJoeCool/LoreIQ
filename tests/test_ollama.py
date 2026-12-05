@@ -5,7 +5,15 @@ import httpx2
 import pytest
 
 import fake_ollama
-from loreiq_core.models import Message, ModelError, ModelNotFound, ModelUnavailable, is_installed
+from loreiq_core.models import (
+    InstalledModel,
+    Message,
+    ModelError,
+    ModelNotFound,
+    ModelUnavailable,
+    RunOptions,
+    is_installed,
+)
 from loreiq_core.ollama import TIMEOUT, OllamaClient
 
 pytestmark = pytest.mark.anyio
@@ -37,7 +45,46 @@ async def collect(stream: AsyncIterator[str]) -> str:
 
 
 async def test_list_models(ollama):
-    assert await ollama.list_models() == ["fake-model:latest", "fake-embed:latest"]
+    assert await ollama.list_models() == [
+        "fake-model:latest",
+        "fake-small:latest",
+        "fake-embed:latest",
+    ]
+
+
+async def test_installed_models_have_their_sizes(ollama):
+    models = await ollama.installed_models()
+
+    assert models[1] == InstalledModel(
+        name="fake-small:latest", size=3_000_000_000, parameter_size="4B"
+    )
+
+
+async def test_a_chat_model_can_chat_and_an_embedding_model_cant(ollama):
+    assert await ollama.can_chat(fake_ollama.SMALL_MODEL) is True
+    assert await ollama.can_chat(fake_ollama.EMBED_MODEL) is False
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(200, json={"details": {}}),  # an Ollama too old to say
+        httpx2.Response(200, json={"capabilities": "completion"}),
+        httpx2.Response(404, json={"error": "not found"}),
+        httpx2.Response(200, text="<html>"),
+    ],
+)
+async def test_a_model_is_assumed_to_chat_when_ollama_doesnt_say(response):
+    assert await mock_client(lambda request: response).can_chat("m") is True
+
+
+async def test_load_loads_the_model(ollama):
+    await ollama.load(fake_ollama.SMALL_MODEL, RunOptions(keep_alive="30m"))
+
+
+async def test_loading_a_model_that_isnt_installed_raises_model_not_found(ollama):
+    with pytest.raises(ModelNotFound):
+        await ollama.load("gemma3:27b", RunOptions())
 
 
 async def test_chat_stream_yields_the_reply_in_pieces(ollama):
@@ -90,17 +137,76 @@ async def test_connect_timeout_raises_unavailable():
 # --- Protocol details ---------------------------------------------------------------
 
 
-async def test_chat_asks_for_the_context_window_when_one_is_set():
+async def test_chat_sends_the_run_options():
     seen = {}
 
     def handler(request):
         seen["body"] = json.loads(request.content)
         return httpx2.Response(200, content=ndjson(piece("ok"), DONE))
 
-    client = OllamaClient(URL, transport=httpx2.MockTransport(handler), num_ctx=8192)
-    await collect(client.chat_stream("gemma3:12b", [Message("user", "hi")]))
+    options = RunOptions(num_ctx=4096, num_predict=300, keep_alive="30m")
+    await collect(mock_client(handler).chat_stream("gemma3:4b", HELLO, options))
 
-    assert seen["body"]["options"] == {"num_ctx": 8192}
+    assert seen["body"]["options"] == {"num_ctx": 4096, "num_predict": 300}
+    assert seen["body"]["keep_alive"] == "30m"
+
+
+async def test_options_left_unset_are_left_to_ollama():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx2.Response(200, content=ndjson(piece("ok"), DONE))
+
+    await collect(mock_client(handler).chat_stream("m", HELLO, RunOptions(num_ctx=2048)))
+
+    assert seen["body"]["options"] == {"num_ctx": 2048}
+    assert "keep_alive" not in seen["body"]
+
+
+async def test_load_sends_no_messages_and_the_options():
+    seen = {}
+
+    def handler(request):
+        seen["path"] = request.url.path
+        seen["body"] = json.loads(request.content)
+        return httpx2.Response(200, json={"done": True, "done_reason": "load"})
+
+    await mock_client(handler).load("gemma3:4b", RunOptions(num_ctx=4096, keep_alive="30m"))
+
+    assert seen["path"] == "/api/chat"
+    assert seen["body"] == {
+        "model": "gemma3:4b",
+        "messages": [],
+        "options": {"num_ctx": 4096},
+        "keep_alive": "30m",
+    }
+
+
+@pytest.mark.parametrize(("status", "error"), [(500, ModelError), (404, ModelNotFound)])
+async def test_load_failures_raise_model_errors(status, error):
+    client = mock_client(lambda request: httpx2.Response(status, json={"error": "boom"}))
+
+    with pytest.raises(error):
+        await client.load("m", RunOptions())
+
+
+async def test_load_when_ollama_is_down_is_unavailable():
+    def refuse(request):
+        raise httpx2.ConnectError("refused")
+
+    with pytest.raises(ModelUnavailable):
+        await mock_client(refuse).load("m", RunOptions())
+
+
+async def test_a_model_list_without_sizes_still_reads():
+    body = {"models": [{"name": "odd:latest"}, {"name": "neg", "size": -1, "details": None}]}
+    client = mock_client(lambda request: httpx2.Response(200, json=body))
+
+    assert await client.installed_models() == [
+        InstalledModel(name="odd:latest", size=0, parameter_size=""),
+        InstalledModel(name="neg", size=0, parameter_size=""),
+    ]
 
 
 async def test_chat_sends_model_messages_and_stream_flag():

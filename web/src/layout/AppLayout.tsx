@@ -1,4 +1,5 @@
-// Every screen's frame: the header (logo, campaign switcher, section tabs) and main.
+// Every screen's frame: the header (logo, campaign switcher, section tabs, Settings)
+// and main.
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { parseCampaignId } from '../campaigns/campaign'
 import styles from './AppLayout.module.css'
@@ -30,6 +31,9 @@ export function AppLayout() {
             </nav>
           </>
         )}
+        <NavLink to="/settings" className={`${styles.tab} ${styles.settings}`}>
+          Settings
+        </NavLink>
       </header>
       <main className={styles.main}>
         <Outlet />

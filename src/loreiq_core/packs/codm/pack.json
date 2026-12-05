@@ -46,6 +46,10 @@
       "template": "name"
     }
   ],
+  "models": {
+    "live": ["phi4-mini"],
+    "prep": ["gemma3:12b"]
+  },
   "lore_types": "lore_types.json",
   "vault": "vault.json"
 }

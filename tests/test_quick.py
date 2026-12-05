@@ -150,11 +150,15 @@ def test_context_longer_than_the_limit_is_refused(client):
 
 
 def test_a_model_that_isnt_installed_is_a_503_and_saves_no_card(make_client):
-    client = make_client(chat_model="missing-model")
+    client = make_client(live_model="missing-model")
     campaign = new_campaign(client)
     response = tap(client, campaign)
     assert response.status_code == 503
-    assert response.json()["detail"]["code"] == "model_not_found"
+    assert response.json()["detail"] == {
+        "code": "model_not_found",
+        "message": 'The Live model "missing-model" isn\'t installed. Pick another in Settings,'
+        " or run `ollama pull missing-model`.",
+    }
     assert cards(client, campaign)["cards"] == []
 
 
@@ -259,7 +263,7 @@ def test_pressing_stop_saves_the_reply_so_far_as_stopped(settings):
     closed = threading.Event()
 
     class Endless(RecordingModel):
-        async def chat_stream(self, model, messages):
+        async def chat_stream(self, model, messages, options=None):
             try:
                 while True:
                     yield "word "

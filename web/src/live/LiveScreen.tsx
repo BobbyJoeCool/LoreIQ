@@ -1,9 +1,9 @@
 // Live mode: the quick buttons, an optional one-line context for the next tap,
 // and the campaign's feed of results, newest first (D52, D91).
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { useNavigate, useOutletContext } from 'react-router'
-import type { Campaign, LiveCard as SavedCard } from '../api/client'
+import { useCallback, useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { Link, useNavigate, useOutletContext } from 'react-router'
+import { ApiError, warmModel, type Campaign, type LiveCard as SavedCard } from '../api/client'
 import { campaignKeys, useClearLiveCards, useLiveCards, useQuickButtons } from '../api/queries'
 import type { TurnSources } from '../chat/chatState'
 import { conversationKey, useChatStore } from '../chat/chatStore'
@@ -43,6 +43,7 @@ export function LiveScreen() {
   const [context, setContext] = useState('')
   const [clearing, setClearing] = useState(false)
   const [expanding, setExpanding] = useState<{ card: CardView; option: number } | null>(null)
+  const [warmProblem, setWarmProblem] = useState<string | null>(null)
   const contextId = useId()
   const chatKey = conversationKey(campaign)
   const chatHasTurns = useSyncExternalStore(
@@ -55,6 +56,21 @@ export function LiveScreen() {
     void queryClient.invalidateQueries({ queryKey: campaignKeys.one(campaign.id) })
   }, [status, queryClient, campaign.id])
   const quick = useQuickReply(campaign.id, { onFailure })
+
+  // Load the Live model as the screen opens, so the first tap doesn't wait for it
+  // (D101). A missing model is worth saying now, before the DM taps; anything
+  // else (Ollama down, say) the first tap reports in full.
+  useEffect(() => {
+    let current = true
+    warmModel('live').catch((error: unknown) => {
+      if (current && error instanceof ApiError && error.code === 'model_not_found') {
+        setWarmProblem(error.message)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [])
 
   const find = (id: string) => buttons.data?.find((button) => button.id === id)
 
@@ -136,10 +152,19 @@ export function LiveScreen() {
         )}
       </form>
 
-      {quick.problem && (
+      {(quick.problem || warmProblem) && (
         <div className={styles.problem} role="alert">
-          <p>{quick.problem.message}</p>
-          <button type="button" onClick={quick.clearProblem}>
+          <p>{quick.problem?.message ?? warmProblem}</p>
+          {(quick.problem?.code === 'model_not_found' || (!quick.problem && warmProblem)) && (
+            <Link to="/settings">Open Settings</Link>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              quick.clearProblem()
+              setWarmProblem(null)
+            }}
+          >
             Dismiss
           </button>
         </div>

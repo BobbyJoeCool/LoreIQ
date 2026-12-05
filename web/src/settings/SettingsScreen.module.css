@@ -1,0 +1,72 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.section > p {
+  margin: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.card > p {
+  margin: 0;
+}
+
+.legend {
+  padding: 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+/* Nothing to say yet: no gap for it. The status stays in the page, so a screen
+   reader hears "Saved." when it appears. */
+.footer:has(.saved:empty):not(:has(button)) {
+  margin-top: -0.9rem;
+}
+
+.saved {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.memory {
+  color: var(--text-muted);
+}
+
+.warning {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--warning-border);
+  border-radius: 0.5rem;
+  background: var(--warning-bg);
+}
+
+.warning p {
+  margin: 0;
+}

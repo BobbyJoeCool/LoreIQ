@@ -46,7 +46,7 @@ describe('the Live screen', () => {
     expect(within(card).getByText('A npc in Brinemoor')).toBeInTheDocument()
     expect(context()).toHaveValue('')
     const tap = api.calls.find((call) => call.path === '/api/campaigns/1/quick/npc')
-    expect(tap?.body).toEqual({ input: 'in Brinemoor' })
+    expect(tap?.body).toEqual({ input: 'in Brinemoor', mode: 'live' })
   })
 
   it('shows the saved feed newest first, with stopped cards marked', async () => {
@@ -85,7 +85,7 @@ describe('the Live screen', () => {
     await waitFor(() => expect(cards()).toHaveLength(2))
     expect(within(cards()[0]).getByText('A name a ship')).toBeInTheDocument()
     const tap = api.calls.find((call) => call.path === '/api/campaigns/1/quick/name')
-    expect(tap?.body).toEqual({ input: 'a ship' })
+    expect(tap?.body).toEqual({ input: 'a ship', mode: 'live' })
   })
 
   it('expands an option into a new chat conversation and sends the follow-up (D95)', async () => {
@@ -107,6 +107,7 @@ describe('the Live screen', () => {
         { role: 'assistant', content: '1. Mara\n2. Tobin\n3. Wex' },
         { role: 'user', content: 'Tell me more about option 2.' },
       ],
+      mode: 'prep',
     })
   })
 
@@ -201,5 +202,50 @@ describe('the Live screen', () => {
     expect(cards()).toHaveLength(0)
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('loads the Live model as it opens, so the first tap doesn’t wait for it', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/live')
+
+    await button('🧑 NPC')
+    expect(api.calls).toContainEqual({ method: 'POST', path: '/api/model-settings/live/warm', body: undefined })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says on opening when the Live model isn’t installed, with a way to Settings', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    const message =
+      'The Live model "phi4-mini" isn\'t installed. Pick another in Settings, or run `ollama pull phi4-mini`.'
+    api.warmError = { status: 503, code: 'model_not_found', message }
+    const app = renderRoute('/campaigns/1/live')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    await userEvent.click(screen.getByRole('link', { name: 'Open Settings' }))
+    expect(app.path()).toBe('/settings')
+  })
+
+  it('leaves other warm-up failures to the first tap', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.warmError = { status: 503, code: 'ollama_unavailable', message: "Can't reach Ollama." }
+    renderRoute('/campaigns/1/live')
+
+    await button('🧑 NPC')
+    await waitFor(() =>
+      expect(api.calls.some((call) => call.path.endsWith('/warm'))).toBe(true),
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('links a tap’s missing-model error to Settings', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    const message = 'The Live model "phi4-mini" isn\'t installed. Pick another in Settings, or run `ollama pull phi4-mini`.'
+    api.quickError = { status: 503, code: 'model_not_found', message }
+    renderRoute('/campaigns/1/live')
+
+    await userEvent.click(await button('🧑 NPC'))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(message)
+    expect(within(alert).getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings')
   })
 })

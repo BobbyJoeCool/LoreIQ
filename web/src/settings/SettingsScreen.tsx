@@ -1,0 +1,218 @@
+// /settings: each mode's model and how long it stays loaded (D89). A change saves
+// at once; the server answers with the whole new state, memory check included.
+import { useId } from 'react'
+import type { Mode, ModeChange, ModelInfo, ModelSettings, ModeSettings } from '../api/client'
+import { useChangeModelSettings, useModelSettings } from '../api/queries'
+import formStyles from '../campaigns/CampaignForm.module.css'
+import { Loading, Page } from '../ui/Page'
+import pageStyles from '../ui/Page.module.css'
+import { QueryProblem } from '../ui/QueryProblem'
+import { gigabytes, keepAliveLabel, memoryText, modelLabel } from './format'
+import styles from './SettingsScreen.module.css'
+
+const MODES: { mode: Mode; title: string; blurb: string }[] = [
+  {
+    mode: 'live',
+    title: 'Live',
+    blurb: 'The quick buttons at the table. Answers need to come in seconds, so a small model suits it.',
+  },
+  {
+    mode: 'prep',
+    title: 'Prep',
+    blurb: 'The chat, between sessions. It can take a bigger, slower model.',
+  },
+]
+
+/** The same model, whether or not the name spells out ":latest" (as Ollama treats it). */
+function sameModel(a: string, b: string): boolean {
+  const full = (name: string) => (name.includes(':') ? name : `${name}:latest`)
+  return full(a) === full(b)
+}
+
+export function SettingsScreen() {
+  const settings = useModelSettings()
+
+  if (settings.isPending) return <Loading what="settings" />
+
+  return (
+    <Page>
+      <h2 className={pageStyles.heading}>Settings</h2>
+      {settings.isError ? (
+        <QueryProblem
+          error={settings.error}
+          retrying={settings.isFetching}
+          onRetry={() => void settings.refetch()}
+        />
+      ) : (
+        <Models
+          settings={settings.data}
+          retrying={settings.isFetching}
+          onRetry={() => void settings.refetch()}
+        />
+      )}
+    </Page>
+  )
+}
+
+type ModelsProps = { settings: ModelSettings; retrying: boolean; onRetry: () => void }
+
+function Models({ settings, retrying, onRetry }: ModelsProps) {
+  const headingId = useId()
+  const ollamaOk = settings.ollama === 'ok'
+
+  return (
+    <section className={styles.section} aria-labelledby={headingId}>
+      <h3 id={headingId} className={styles.heading}>
+        Models
+      </h3>
+      <p className={formStyles.hint}>
+        Each mode runs its own Ollama model. A change applies to the next request.
+      </p>
+
+      {!ollamaOk && (
+        <div className={styles.warning} role="alert">
+          {settings.ollama === 'unavailable' ? (
+            <p>
+              Can't reach Ollama, so the installed models can't be listed. Open the Ollama app (or
+              run <code>ollama serve</code>), then press Retry.
+            </p>
+          ) : (
+            <p>Ollama couldn't list the installed models. Press Retry to ask again.</p>
+          )}
+          <button type="button" disabled={retrying} onClick={onRetry}>
+            {retrying ? 'Checking…' : 'Retry'}
+          </button>
+        </div>
+      )}
+
+      {MODES.map(({ mode, title, blurb }) => (
+        <ModeCard
+          key={mode}
+          mode={mode}
+          title={title}
+          blurb={blurb}
+          current={settings[mode]}
+          models={settings.models}
+          keepAlives={settings.keep_alives}
+          ollamaOk={ollamaOk}
+        />
+      ))}
+
+      {settings.memory && (
+        <p
+          className={settings.memory.fits ? styles.memory : styles.warning}
+          role={settings.memory.fits ? undefined : 'alert'}
+        >
+          {memoryText(settings.memory)}
+        </p>
+      )}
+    </section>
+  )
+}
+
+type ModeCardProps = {
+  mode: Mode
+  title: string
+  blurb: string
+  current: ModeSettings
+  models: ModelInfo[]
+  keepAlives: ModelSettings['keep_alives']
+  ollamaOk: boolean
+}
+
+function ModeCard({ mode, title, blurb, current, models, keepAlives, ollamaOk }: ModeCardProps) {
+  // One per card, so "Saved" and any error show beside the mode they're about.
+  const change = useChangeModelSettings()
+  const modelId = useId()
+  const keepAliveId = useId()
+  const listed = models.find((model) => sameModel(model.name, current.model))
+  const isDefault =
+    sameModel(current.model, current.default_model) &&
+    current.keep_alive === current.default_keep_alive
+
+  const save = (fields: ModeChange) => change.mutate({ mode, change: fields })
+
+  return (
+    <fieldset className={styles.card}>
+      <legend className={styles.legend}>{title}</legend>
+      <p className={formStyles.hint}>{blurb}</p>
+
+      <div className={formStyles.field}>
+        <label htmlFor={modelId}>Model</label>
+        <select
+          id={modelId}
+          value={listed?.name ?? current.model}
+          disabled={!ollamaOk || change.isPending}
+          onChange={(event) => save({ model: event.target.value })}
+        >
+          {!listed && (
+            <option value={current.model}>
+              {current.model}
+              {current.installed === false ? ' (not installed)' : ''}
+            </option>
+          )}
+          {models.map((model) => (
+            <option key={model.name} value={model.name}>
+              {modelLabel(model, mode)}
+            </option>
+          ))}
+        </select>
+        {current.installed === false && (
+          <p className={formStyles.error} role="alert">
+            "{current.model}" isn't installed, so {title} can't answer. Pick an installed model, or
+            run <code>ollama pull {current.model}</code>.
+          </p>
+        )}
+      </div>
+
+      <div className={formStyles.field}>
+        <label htmlFor={keepAliveId}>Keep loaded after use</label>
+        <select
+          id={keepAliveId}
+          value={current.keep_alive}
+          disabled={change.isPending}
+          onChange={(event) =>
+            save({ keep_alive: event.target.value as ModeSettings['keep_alive'] })
+          }
+        >
+          {keepAlives.map((keepAlive) => (
+            <option key={keepAlive} value={keepAlive}>
+              {keepAliveLabel(keepAlive)}
+            </option>
+          ))}
+        </select>
+        <p className={formStyles.hint}>
+          How long Ollama keeps the model in memory after a request, so the next one starts
+          without loading it.
+        </p>
+      </div>
+
+      <p className={formStyles.hint}>
+        Default: {current.default_model}, kept {keepAliveLabel(current.default_keep_alive)}.
+        Context window: {current.num_ctx.toLocaleString('en-US')} tokens (set in .env).
+        {listed && ` Size: ${gigabytes(listed.size)}.`}
+      </p>
+
+      <div className={styles.footer}>
+        <span role="status" className={styles.saved}>
+          {change.isPending ? 'Saving…' : change.isSuccess ? 'Saved.' : ''}
+        </span>
+        {!isDefault && (
+          <button
+            type="button"
+            className={formStyles.secondary}
+            disabled={change.isPending}
+            onClick={() => save({ model: null, keep_alive: null })}
+          >
+            Reset to default
+          </button>
+        )}
+      </div>
+      {change.error && (
+        <p className={formStyles.error} role="alert">
+          Couldn't save: {change.error.message}
+        </p>
+      )}
+    </fieldset>
+  )
+}

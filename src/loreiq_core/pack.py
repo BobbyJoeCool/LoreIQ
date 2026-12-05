@@ -135,6 +135,9 @@ class Pack:
     lore_types: tuple[LoreType, ...]
     vault: Mapping[str, Any] = field(repr=False)
     quick_buttons: tuple[QuickButton, ...] = ()
+    # Model names the pack recommends per mode, best first; the model picker marks
+    # them. Only advice: the DM can pick any installed model.
+    recommended_models: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     # Changes whenever the vault mapping does: an import re-reads every note then,
     # since an unchanged file may now get another type, DM-only flag or fields.
     vault_fingerprint: str = ""
@@ -147,6 +150,9 @@ class Pack:
 
     def quick_button(self, button_id: str) -> QuickButton | None:
         return next((b for b in self.quick_buttons if b.id == button_id), None)
+
+    def recommends(self, mode: Mode) -> tuple[str, ...]:
+        return self.recommended_models.get(mode, ())
 
     def template(self, name: str) -> Template:
         try:
@@ -202,6 +208,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
         raise PackError(f"{where}: {error}") from None
 
     quick_buttons = check_quick_buttons(manifest.get("quick_buttons", []), templates, where)
+    recommended = check_models(manifest.get("models", {}), where)
     lore_types = check_lore_types(read_json(folder, text("lore_types"), where), where)
     vault = read_json(folder, text("vault"), where)
     check_vault(vault, where)
@@ -216,6 +223,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
         lore_types=lore_types,
         vault=vault,
         quick_buttons=quick_buttons,
+        recommended_models=recommended,
         vault_fingerprint=fingerprint(vault),
         index_fingerprint=fingerprint({"labels": lore_type_labels(lore_types), "vault": vault}),
     )
@@ -289,6 +297,27 @@ def check_quick_buttons(
             raise PackError(f"{where}: quick button {button.id} is listed twice")
         buttons.append(button)
     return tuple(buttons)
+
+
+def check_models(data: Any, where: str) -> dict[str, tuple[str, ...]]:
+    """`models`: per mode, a list of recommended Ollama model names."""
+    if not isinstance(data, dict):
+        raise PackError(f"{where}: {MANIFEST}'s 'models' must be an object of modes")
+    if unknown := set(data) - set(MODES):
+        raise PackError(
+            f"{where}: 'models' names unknown mode {', '.join(sorted(unknown))};"
+            f" modes are {', '.join(MODES)}"
+        )
+    models: dict[str, tuple[str, ...]] = {}
+    for mode, names in data.items():
+        if not isinstance(names, list) or not all(
+            isinstance(name, str) and name.strip() and name == name.strip() for name in names
+        ):
+            raise PackError(f"{where}: 'models.{mode}' must be a list of model names")
+        if len(set(names)) != len(names):
+            raise PackError(f"{where}: 'models.{mode}' lists a model twice")
+        models[mode] = tuple(names)
+    return models
 
 
 def check_lore_types(data: Mapping[str, Any], where: str) -> tuple[LoreType, ...]:
