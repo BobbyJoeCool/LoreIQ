@@ -11,6 +11,7 @@ old one imported (D66); the UI confirms that first, with the count from GET.
 
 import json
 import os
+import re
 import sqlite3
 import unicodedata
 from pathlib import Path
@@ -173,8 +174,23 @@ def require_local(request: Request) -> None:
         )
 
 
+# A backslash before a character, as a shell escapes one (`Mobile\ Documents`).
+SHELL_ESCAPE = re.compile(r"\\(.)")
+
+
+def unescaped(raw: str) -> str:
+    r"""The path as pasted, unless only its shell-unescaped form exists: Finder's Copy
+    as Pathname can give `Mobile\ Documents/iCloud\~md\~obsidian`. A path that
+    really holds a backslash is kept, since it is tried first."""
+    if "\\" not in raw or folder_state(Path(raw).expanduser()) != "missing":
+        return raw
+    plain = SHELL_ESCAPE.sub(r"\1", raw)
+    return plain if folder_state(Path(plain).expanduser()) != "missing" else raw
+
+
 def vault_folder(raw: str) -> str:
     """The folder a pasted path names, checked and resolved, or a 400 saying why not."""
+    raw = unescaped(raw)
     path = Path(raw).expanduser()
     if not path.is_absolute():
         raise api_error(

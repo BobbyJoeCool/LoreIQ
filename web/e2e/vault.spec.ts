@@ -31,6 +31,18 @@ async function imported(page: Page, notes: number) {
 }
 
 test.describe('the Obsidian vault', () => {
+  test('a path copied with shell escapes connects the vault', async ({ page, campaign }) => {
+    // Finder's Copy as Pathname can escape spaces and tildes, as in an iCloud vault's path.
+    const icloud = join(await mkdtemp(join(tmpdir(), 'loreiq-vault-')), 'Mobile Documents', 'iCloud~md~obsidian')
+    const folder = join(icloud, 'Vellmark')
+    await cp(FIXTURE_VAULT, folder, { recursive: true })
+
+    await connect(page, campaign, folder.replace(/([ ~])/g, '\\$1'))
+
+    await imported(page, FIXTURE_NOTES)
+    await expect(panel(page).getByText('Vault: Vellmark')).toBeVisible()
+  })
+
   test('connecting the vault imports its notes as lore, by type', async ({ page, campaign }) => {
     await connect(page, campaign, FIXTURE_VAULT)
 
