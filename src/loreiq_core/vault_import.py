@@ -75,6 +75,7 @@ class ImportJob:
     warnings: list[NoteWarning] = field(default_factory=list)
     skipped: list[tuple[str, str]] = field(default_factory=list)  # (path, reason)
     waiting: list[str] = field(default_factory=list)
+    downloading: int = 0  # notes only in iCloud when the scan found them
     error: str | None = None
     finished_at: str | None = None
     stop_requested: threading.Event = field(default_factory=threading.Event, repr=False)
@@ -214,6 +215,8 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
     job.total = len(found.notes)
     job.skipped = [(item.path, item.reason) for item in found.skipped]
     job.waiting = list(found.waiting)
+    job.downloading = len(found.downloading)
+    cloud_only = set(found.downloading)
     job.phase = "reading"
 
     known = dict(
@@ -224,6 +227,12 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
         ).fetchall()
     )
     keep = set(found.notes) | set(found.waiting)  # a note waiting on iCloud isn't gone
+    # Entries whose files are gone, by content: a note that turns up under a new
+    # path with the same bytes was renamed or moved, and keeps its entry (and id).
+    gone_by_hash: dict[str, list[str]] = {}
+    for vault_file, digest in known.items():
+        if vault_file not in keep and not inside(vault_file, found.unreadable):
+            gone_by_hash.setdefault(digest, []).append(vault_file)
     noted: set[str] = set()
     for folder in found.unreadable:
         shown = f"{folder}/" if folder else "The vault folder"
@@ -236,19 +245,33 @@ def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connectio
         try:
             note = read_note(root, path, rules)
         except OSError as error:
-            job.warnings.append(NoteWarning(path, f"couldn't be read: {error.strerror or error}"))
+            reason = (
+                "is only in iCloud and couldn't be downloaded; its entry was kept"
+                if path in cloud_only
+                else f"couldn't be read: {error.strerror or error}"
+            )
+            job.warnings.append(NoteWarning(path, reason))
             noted.add(path)
             job.read += 1
             continue  # its entry, if any, stays as it was
         for message in note.warnings:
             job.warnings.append(NoteWarning(path, message))
             noted.add(path)
+        moved_from = None
+        if path not in known and gone_by_hash.get(note.content_hash):
+            moved_from = gone_by_hash[note.content_hash].pop(0)
         if known.get(path) == note.content_hash:
             job.unchanged += 1
         else:
             with write(jobs, job, connection):
+                if moved_from is not None:
+                    connection.execute(
+                        "UPDATE lore_entries SET vault_file = ?"
+                        " WHERE campaign_id = ? AND source = 'vault' AND vault_file = ?",
+                        (path, job.campaign_id, moved_from),
+                    )
                 upsert(connection, job.campaign_id, note)
-            if path in known:
+            if path in known or moved_from is not None:
                 job.updated += 1
             else:
                 job.added += 1

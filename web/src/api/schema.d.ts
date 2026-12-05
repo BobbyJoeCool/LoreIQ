@@ -439,6 +439,11 @@ export interface components {
              * @description Notes still only in iCloud, not downloaded yet
              */
             waiting: string[];
+            /**
+             * Downloading
+             * @description Notes only in iCloud when the import began, downloaded as they're read
+             */
+            downloading: number;
             /** Error */
             error: string | null;
         };

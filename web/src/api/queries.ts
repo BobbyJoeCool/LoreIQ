@@ -184,10 +184,14 @@ export function useDeleteLore(campaignId: number) {
 
 // --- Vault --------------------------------------------------------------------
 // The vault's status sits under its campaign too. While an import runs, the
-// status is polled; when it ends, the campaign's lore is refetched.
+// status is polled; when one finishes, the campaign's lore is refetched. A
+// connected vault is also polled now and then: LoreIQ re-imports it on its own
+// when notes are saved.
 
 /** How often the vault status is polled while an import runs. */
 export const VAULT_POLL_MS = 1000
+/** How often a connected vault's status is polled otherwise. */
+export const VAULT_IDLE_POLL_MS = 5000
 
 export const vaultKeys = {
   one: (campaignId: number) => ['campaigns', campaignId, 'vault'] as const,
@@ -203,15 +207,23 @@ export function useVault(campaignId: number) {
   const query = useQuery({
     queryKey: vaultKeys.one(campaignId),
     queryFn: () => getVault(campaignId),
-    refetchInterval: (current) => (isBusy(current.state.data) ? VAULT_POLL_MS : false),
+    refetchInterval: (current) => {
+      const status = current.state.data
+      if (isBusy(status)) return VAULT_POLL_MS
+      return status?.path ? VAULT_IDLE_POLL_MS : false
+    },
   })
-  // An import that was running and isn't any more has changed the lore.
-  const wasRunning = useRef(false)
-  const running = isRunning(query.data)
+  // An import that finished since the last look has changed the lore, even one
+  // that started and ended between two polls.
+  const lastSeen = useRef<string | undefined>(undefined)
+  const progress = query.data?.progress
+  const seen = query.data ? `${progress?.state ?? 'none'} ${progress?.finished_at ?? ''}` : undefined
   useEffect(() => {
-    if (wasRunning.current && !running) void invalidate()
-    wasRunning.current = running
-  }, [running, invalidate])
+    if (seen === undefined) return
+    const finishedSince = lastSeen.current !== undefined && seen !== lastSeen.current
+    if (finishedSince && !seen.startsWith('running')) void invalidate()
+    lastSeen.current = seen
+  }, [seen, invalidate])
   return query
 }
 

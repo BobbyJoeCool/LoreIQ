@@ -168,7 +168,11 @@ function ImportLine({ status }: { status: VaultStatus }) {
         : `Importing: ${progress.read} of ${progress.total} notes read`
     return (
       <div className={styles.progress} role="status">
-        <span>{label}</span>
+        <span>
+          {label}
+          {progress.downloading > 0 &&
+            ` · ${progress.downloading} ${progress.downloading === 1 ? 'note' : 'notes'} downloading from iCloud`}
+        </span>
         <progress
           aria-label="Import progress"
           max={Math.max(progress.total, 1)}

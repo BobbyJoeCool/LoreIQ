@@ -76,6 +76,9 @@ class VaultScan:
     # Folders that couldn't be listed ("" for the vault itself): their notes are
     # unknown, not gone.
     unreadable: list[str] = field(default_factory=list)
+    # Notes kept only in iCloud (macOS 14 and later): listed under their own names,
+    # and downloaded by macOS when they're read. Also in `notes`.
+    downloading: list[str] = field(default_factory=list)
 
 
 FolderState = Literal["folder", "file", "missing", "not_allowed"]
@@ -107,6 +110,7 @@ def scan(root: Path, rules: VaultRules | None = None) -> VaultScan:
     skipped: list[Skipped] = []
     waiting: list[str] = []
     unreadable: list[str] = []
+    downloading: list[str] = []
 
     def cant_list(error: OSError) -> None:
         relative = Path(error.filename).relative_to(root).as_posix()
@@ -131,10 +135,29 @@ def scan(root: Path, rules: VaultRules | None = None) -> VaultScan:
                 skipped.append(Skipped(path, reason))
             else:
                 notes.append(path)
+                if cloud_only(root / relative / name):
+                    downloading.append(path)
 
     return VaultScan(
-        sorted(notes), sorted(skipped, key=lambda s: s.path), sorted(waiting), sorted(unreadable)
+        sorted(notes),
+        sorted(skipped, key=lambda s: s.path),
+        sorted(waiting),
+        sorted(unreadable),
+        sorted(downloading),
     )
+
+
+# macOS marks a file kept only in iCloud "dataless": its name and size are there,
+# its contents download when it's read. (Older macOS used .Name.md.icloud
+# placeholders instead; see ICLOUD_PLACEHOLDER.)
+SF_DATALESS = 0x40000000
+
+
+def cloud_only(full: Path) -> bool:
+    try:
+        return bool(getattr(full.stat(), "st_flags", 0) & SF_DATALESS)
+    except OSError:
+        return False
 
 
 def folder_skip_reason(path: str, name: str, *, top_level: bool, rules: VaultRules) -> str:

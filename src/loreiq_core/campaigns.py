@@ -164,4 +164,5 @@ def delete_campaign(campaign_id: int, request: Request, db: Db) -> Response:
         fetch(db, campaign_id)  # raises the 404
     db.commit()
     request.app.state.indexer.poke()  # drops its lore's vectors
+    request.app.state.vault_watcher.refresh()  # stops watching its vault
     return Response(status_code=204)

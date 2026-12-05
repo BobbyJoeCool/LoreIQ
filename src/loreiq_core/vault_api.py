@@ -97,6 +97,9 @@ class ImportProgress(BaseModel):
     warnings: list[NoteWarning]
     skipped: list[SkippedFile]
     waiting: list[str] = Field(description="Notes still only in iCloud, not downloaded yet")
+    downloading: int = Field(
+        description="Notes only in iCloud when the import began, downloaded as they're read"
+    )
     error: str | None
 
 
@@ -251,6 +254,7 @@ def progress_of(job: ImportJob | None) -> ImportProgress | None:
         warnings=[NoteWarning(path=w.path, message=w.message) for w in list(job.warnings)],
         skipped=[SkippedFile(path=path, reason=reason) for path, reason in list(job.skipped)],
         waiting=list(job.waiting),
+        downloading=job.downloading,
         error=job.error,
     )
 
@@ -342,6 +346,7 @@ def set_vault(campaign_id: int, body: VaultSettings, request: Request, db: Db) -
             remove_unused_tags(db, campaign_id)
         db.commit()
         jobs_of(request).start(campaign_id, folder, body.excludes)
+    request.app.state.vault_watcher.refresh()
     return status(request, db, campaign_id)
 
 
@@ -365,6 +370,7 @@ def clear_vault(campaign_id: int, request: Request, db: Db) -> VaultStatus:
         remove_unused_tags(db, campaign_id)
         db.commit()
         jobs_of(request).forget(campaign_id)
+    request.app.state.vault_watcher.refresh()
     get_indexer(request).poke()  # drops the entries' vectors
     return status(request, db, campaign_id)
 
