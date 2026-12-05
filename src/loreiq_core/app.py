@@ -33,7 +33,7 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
     settings = settings or Settings()
     configure_logging(settings.log_level)
     db_path = database_path(settings.data_dir)
-    chat_model = chat_model or OllamaClient(settings.ollama_url)
+    chat_model = chat_model or OllamaClient(settings.ollama_url, num_ctx=settings.num_ctx)
     indexer = Indexer(db_path, chat_model, settings.embed_model)
     vault_jobs = ImportJobs(db_path, after_import=indexer.poke)
 

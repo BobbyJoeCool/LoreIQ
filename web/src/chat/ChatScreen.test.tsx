@@ -1,7 +1,7 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { campaign, fakeApi } from '../test/fakeApi'
+import { campaign, entry, fakeApi } from '../test/fakeApi'
 import { renderRoute } from '../test/renderRoute'
 
 afterEach(() => {
@@ -48,8 +48,26 @@ describe('the chat in a campaign', () => {
     await screen.findByText('Beta heard: second question')
 
     await switchTo('Alpha')
-    expect(replies().map((reply) => reply.textContent)).toEqual(['Alpha heard: first question'])
+    expect(replies()).toHaveLength(1)
+    expect(replies()[0]).toHaveTextContent('Alpha heard: first question')
     expect(box()).toHaveValue('a note for later')
+  })
+
+  it('shows the notes a reply used, or that it used none', async () => {
+    fakeApi([campaign(1, 'Alpha')], [entry(5, 1, 'Borin Ironhand')])
+    renderRoute('/campaigns/1/chat')
+
+    await send('Who is Borin Ironhand?')
+    const reply = await screen.findByRole('article', { name: 'Co-DM' })
+    const used = await within(reply).findByText(/^Used:/)
+    expect(within(used).getByRole('link', { name: 'Borin Ironhand' })).toHaveAttribute(
+      'href',
+      '/campaigns/1/lore/5',
+    )
+
+    await send('Any rumors?')
+    await waitFor(() => expect(replies()).toHaveLength(2))
+    expect(replies()[1]).toHaveTextContent('No campaign notes used')
   })
 
   it('keeps the conversation when visiting the campaign list and coming back', async () => {

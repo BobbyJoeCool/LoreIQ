@@ -746,6 +746,55 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** Source */
+        Source: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Dm Only */
+            dm_only: boolean;
+            /**
+             * Score
+             * @description Its best chunk's retrieval score: higher is better
+             */
+            score: number;
+            /** Reasons */
+            reasons: components["schemas"]["SourceReason"][];
+        };
+        /** SourceReason */
+        SourceReason: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "named" | "keyword" | "meaning" | "linked";
+            /**
+             * Via
+             * @description For "linked": the entry linking here
+             */
+            via?: string | null;
+        };
+        /** SourcesEvent */
+        SourcesEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "sources";
+            /**
+             * Entries
+             * @description The lore the reply was given, best first
+             */
+            entries: components["schemas"]["Source"][];
+            /**
+             * Search Note
+             * @description Why vector search was left out, when it was
+             */
+            search_note?: string | null;
+        };
         /** Status */
         Status: {
             ollama: components["schemas"]["OllamaStatus"];

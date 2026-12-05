@@ -7,7 +7,13 @@ type Schemas = components['schemas']
 
 export type Status = Schemas['Status']
 export type ChatMessage = Schemas['ChatMessage']
-export type ChatEvent = Schemas['TokenEvent'] | Schemas['DoneEvent'] | Schemas['ErrorEvent']
+export type ChatEvent =
+  | Schemas['SourcesEvent']
+  | Schemas['TokenEvent']
+  | Schemas['DoneEvent']
+  | Schemas['ErrorEvent']
+export type Source = Schemas['Source']
+export type SourceReason = Schemas['SourceReason']
 export type Campaign = Schemas['Campaign']
 export type CampaignCreate = Schemas['CampaignCreate']
 export type CampaignUpdate = Schemas['CampaignUpdate']
@@ -168,7 +174,7 @@ export const clearVault = (campaignId: number) =>
 export const rescanVault = (campaignId: number) =>
   request<VaultStatus>(`${vaultPath(campaignId)}/import`, { method: 'POST' })
 
-const EVENT_TYPES = new Set(['token', 'done', 'error'])
+const EVENT_TYPES = new Set(['sources', 'token', 'done', 'error'])
 
 function isChatEvent(value: unknown): value is ChatEvent {
   return (
@@ -230,9 +236,10 @@ export async function* streamChat(
       if (!isChatEvent(value)) {
         throw new ChatError('bad_response', 'The server sent a reply LoreIQ couldn’t read', received)
       }
-      received = true
+      // "Partway" means some of the reply's text arrived, not just its sources.
+      if (value.type === 'token') received = true
       yield value
-      if (value.type !== 'token') return
+      if (value.type === 'done' || value.type === 'error') return
     }
   } catch (error) {
     if (isAbort(error) || error instanceof ChatError) throw error

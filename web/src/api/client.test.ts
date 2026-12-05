@@ -136,6 +136,26 @@ describe('streamChat', () => {
     expect(error.partway).toBe(true)
   })
 
+  it('reads on past the sources event to the reply', async () => {
+    const events: ChatEvent[] = [
+      { type: 'sources', entries: [], search_note: null },
+      { type: 'token', text: 'Hi' },
+      { type: 'done' },
+    ]
+    stubFetch(async () => streamResponse(ndjson(events)))
+
+    expect(await collect(streamChat(7, messages))).toEqual(events)
+  })
+
+  it('counts a stream cut off after its sources as not partway', async () => {
+    stubFetch(async () => streamResponse(ndjson([{ type: 'sources', entries: [], search_note: null }])))
+
+    const error = await failureOf(streamChat(7, messages))
+
+    expect(error.code).toBe('bad_response')
+    expect(error.partway).toBe(false)
+  })
+
   it('rejects an empty stream as not partway', async () => {
     stubFetch(async () => streamResponse(''))
 

@@ -246,8 +246,25 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const found = state.campaigns.find((item) => item.id === Number(chat[1]))
       if (!found) return error(404, 'campaign_not_found', "That campaign doesn't exist.")
       const messages = (body as unknown as { messages: { content: string }[] }).messages
-      const text = `${found.name} heard: ${messages[messages.length - 1].content}`
-      const lines = [{ type: 'token', text }, { type: 'done' }]
+      const latest = messages[messages.length - 1].content
+      const text = `${found.name} heard: ${latest}`
+      // Like the retriever, roughly: the campaign's entries the message names.
+      const entries = state.lore
+        .filter((item) => item.campaign_id === found.id)
+        .filter((item) => latest.toLowerCase().includes(item.name.toLowerCase()))
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          type: item.type,
+          dm_only: item.dm_only,
+          score: 0.03,
+          reasons: [{ kind: 'named', via: null }],
+        }))
+      const lines = [
+        { type: 'sources', entries, search_note: null },
+        { type: 'token', text },
+        { type: 'done' },
+      ]
       return new Response(lines.map((item) => JSON.stringify(item)).join('\n') + '\n', {
         headers: { 'Content-Type': 'application/jsonl' },
       })

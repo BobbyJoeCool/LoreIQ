@@ -24,11 +24,11 @@ test('the model is told which campaign it is in', async ({ page, request, unique
   await page.goto(`/campaigns/${alpha.id}/chat`)
 
   await ask(page, 'where are we? [fake:campaign]')
-  await expect(replies(page).last()).toHaveText(`Campaign: ${alpha.name}`)
+  await expect(replies(page).last().locator('p').first()).toHaveText(`Campaign: ${alpha.name}`)
 
   await switchTo(page, alpha.name, beta.name)
   await ask(page, 'and now? [fake:campaign]')
-  await expect(replies(page).last()).toHaveText(`Campaign: ${beta.name}`)
+  await expect(replies(page).last().locator('p').first()).toHaveText(`Campaign: ${beta.name}`)
 })
 
 test('each campaign keeps its own conversation', async ({ page, request, uniqueName }) => {

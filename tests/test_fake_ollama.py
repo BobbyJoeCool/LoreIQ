@@ -187,3 +187,12 @@ async def test_the_chat_model_cant_embed(fake_ollama_client):
     )
 
     assert response.status_code == 404
+
+
+def test_the_lore_control_names_the_entries_in_the_system_message():
+    system = (
+        "Persona.\n\n## Borin Ironhand (NPC)\n\nRace: Dwarf\n\n## Brinemoor (Location)\n\nA port."
+    )
+
+    assert fake_ollama.reply_for("who? [fake:lore]", system) == "Lore: Borin Ironhand, Brinemoor"
+    assert fake_ollama.reply_for("who? [fake:lore]", "Persona.") == "Lore: none"

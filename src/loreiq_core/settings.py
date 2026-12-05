@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     # Embeds lore for search. Changing it re-embeds every note once. Chosen by
     # measuring retrieval on a real campaign vault against nomic-embed-text.
     embed_model: str = "embeddinggemma"
+    # The chat model's context window, in tokens: persona, campaign lore and the
+    # recent conversation must fit, with room for the reply. gemma3:12b uses about
+    # 8 GB at 8,192; a bigger window costs memory and time to the first token.
+    num_ctx: int = Field(default=8192, ge=2048, le=131072)
     # The one folder for everything LoreIQ saves: the database (loreiq.db) and its backups.
     data_dir: Path = Field(default_factory=default_data_dir)
     # The built web UI that the API serves at / (npm --prefix web run build).

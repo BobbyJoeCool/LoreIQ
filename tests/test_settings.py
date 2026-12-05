@@ -20,6 +20,7 @@ def test_defaults():
     assert settings.ollama_url == "http://localhost:11434"
     assert settings.chat_model == "gemma3:12b"
     assert settings.embed_model == "embeddinggemma"
+    assert settings.num_ctx == 8192
     assert settings.data_dir == default_data_dir()
     assert settings.log_level == "info"
 
@@ -78,3 +79,11 @@ def test_ui_dir_can_be_overridden(monkeypatch, tmp_path):
     monkeypatch.setenv("LOREIQ_UI_DIR", str(tmp_path / "build"))
 
     assert Settings(_env_file=None).ui_dir == tmp_path / "build"
+
+
+@pytest.mark.parametrize("size", ["1024", "200000", "lots"])
+def test_a_context_window_out_of_range_is_rejected(monkeypatch, size):
+    monkeypatch.setenv("LOREIQ_NUM_CTX", size)
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

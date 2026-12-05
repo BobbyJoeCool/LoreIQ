@@ -47,7 +47,10 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     let received = ''
     try {
       for await (const event of streamChat(campaignId, history(state.turns, text), abort.signal)) {
-        if (event.type === 'token') {
+        if (event.type === 'sources') {
+          const sources = { entries: event.entries, searchNote: event.search_note ?? null }
+          dispatch({ type: 'sources', id: replyId, sources })
+        } else if (event.type === 'token') {
           received += event.text
           dispatch({ type: 'token', id: replyId, text: event.text })
         } else if (event.type === 'done') {

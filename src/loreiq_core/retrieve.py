@@ -308,8 +308,22 @@ def follow_links(db: sqlite3.Connection, candidate, sources: list[Candidate]) ->
                 found.entry.reasons.append(reason)
 
 
+def estimate_tokens(text: str) -> int:
+    return math.ceil(len(text) / CHARS_PER_TOKEN)
+
+
 def tokens(heading: str, text: str) -> int:
-    return math.ceil((len(heading) + len(text)) / CHARS_PER_TOKEN)
+    return estimate_tokens(heading + text)
+
+
+# What the budget charges: lore as the prompt shows it (prompt.py), "### Heading"
+# over each chunk's text, and an entry's "## Name (Type, DM only)" heading once.
+def chunk_tokens(heading: str, text: str) -> int:
+    return estimate_tokens(f"### {heading}\n{text}\n\n")
+
+
+def entry_heading_tokens(name: str, kind: str) -> int:
+    return estimate_tokens(f"## {name} ({kind}, DM only)\n\n")
 
 
 def fill(db: sqlite3.Connection, candidates: list[Candidate], budget: int) -> list[RetrievedEntry]:
@@ -341,7 +355,9 @@ def fill(db: sqlite3.Connection, candidates: list[Candidate], budget: int) -> li
         row = db.execute(
             "SELECT position, heading, text FROM lore_chunks WHERE id = ?", (chunk_id,)
         ).fetchone()
-        cost = tokens(row["heading"], row["text"])
+        cost = chunk_tokens(row["heading"], row["text"])
+        if found.entry.id not in kept:
+            cost += entry_heading_tokens(found.entry.name, found.entry.type)
         if cost > left:
             continue
         left -= cost
@@ -372,8 +388,13 @@ async def find_lore(
     query = query_text(messages)
     vector, problem = None, None
     built = vector_model(db)
-    if not WORD.search(query):
-        pass  # nothing to search for
+    has_lore = db.execute(
+        "SELECT 1 FROM lore_chunks c JOIN lore_entries e ON e.id = c.entry_id"
+        " WHERE e.campaign_id = ? LIMIT 1",
+        (campaign_id,),
+    ).fetchone()
+    if not WORD.search(query) or not has_lore:
+        pass  # nothing to search for, or nothing to search
     elif built is None or built[0] != model_name:
         problem = f'No lore has been embedded with "{model_name}" yet.'
     else:

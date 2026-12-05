@@ -262,7 +262,11 @@ def test_the_lore_kept_fits_the_budget(db, vellmark):
     for budget in (50, 300, 3_000):
         found = ask(db, vellmark, "Who runs the forge by the east gate?", budget=budget)
 
-        used = sum(retriever.tokens(c.heading, c.text) for e in found.entries for c in e.chunks)
+        used = sum(
+            retriever.entry_heading_tokens(e.name, e.type)
+            + sum(retriever.chunk_tokens(c.heading, c.text) for c in e.chunks)
+            for e in found.entries
+        )
         assert 0 < used <= budget
 
 
@@ -291,7 +295,9 @@ def test_a_named_entrys_other_chunks_are_kept_best_first(client, db, cid):
         "SELECT heading, text FROM lore_chunks WHERE entry_id = ? ORDER BY position",
         (made["id"],),
     ).fetchall()
-    room = sum(retriever.tokens(row["heading"], row["text"]) for row in (rows[0], rows[2]))
+    room = retriever.entry_heading_tokens("Quill Marsh", "npc") + sum(
+        retriever.chunk_tokens(row["heading"], row["text"]) for row in (rows[0], rows[2])
+    )
     # Keyword search ranks the short "Weak" chunk first (the name is in every
     # chunk); the vector finds "Strong", which so scores higher overall.
     vector = fake_ollama.embedding(strong)
@@ -434,5 +440,14 @@ async def test_find_lore_with_nothing_to_search_asks_nothing(db, vellmark):
     embedder = Embedder()
 
     found = await find_lore(db, vellmark, chat("?"), embedder, fake_ollama.EMBED_MODEL)
+
+    assert (found.entries, found.vector_problem, embedder.sent) == ([], None, [])
+
+
+@pytest.mark.anyio
+async def test_find_lore_in_a_campaign_with_no_lore_asks_nothing(db, cid):
+    embedder = Embedder()
+
+    found = await find_lore(db, cid, chat("Who runs the forge?"), embedder, "other-embed")
 
     assert (found.entries, found.vector_problem, embedder.sent) == ([], None, [])
