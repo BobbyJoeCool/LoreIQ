@@ -26,6 +26,8 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 | v3 | NPC voices: type a line and hear it in that NPC's voice; narrated recaps |
 | v4 | Scene art and NPC portraits; write-back to the Obsidian vault |
 
+Before v2, two smaller releases are planned: an Obsidian plugin (v1.1.0) and optional cloud model providers with a local fallback (v1.2.0). See [Future Versions](docs/Future-Versions.md).
+
 ## Tech stack
 
 - **UI:** React, Vite, TypeScript (installable PWA)
