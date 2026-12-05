@@ -92,6 +92,20 @@ describe('the vault panel', () => {
     expect(api.calls.some((call) => call.method === 'PUT')).toBe(false)
   })
 
+  it('says how many notes are downloading from iCloud while importing', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.vaults.set(1, {
+      ...noVault(),
+      path: ZAONUS,
+      progress: progress({ total: 225, read: 120, downloading: 3 }),
+    })
+    renderRoute('/campaigns/1/lore')
+
+    expect(
+      await screen.findByText('Importing: 120 of 225 notes read · 3 notes downloading from iCloud'),
+    ).toBeInTheDocument()
+  })
+
   it('shows progress while importing, then the lore it imported', async () => {
     const api = fakeApi([campaign(1, 'Zaonus')])
     api.vaults.set(1, { ...noVault(), path: ZAONUS, progress: progress({ total: 225, read: 120 }) })

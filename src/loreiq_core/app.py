@@ -15,6 +15,7 @@ from loreiq_core.search_index import Indexer
 from loreiq_core.settings import Settings
 from loreiq_core.ui import add_ui_routes
 from loreiq_core.vault_import import ImportJobs
+from loreiq_core.vault_watch import VaultWatcher
 
 
 def configure_logging(level: str) -> None:
@@ -27,15 +28,21 @@ def configure_logging(level: str) -> None:
         logger.addHandler(handler)
 
 
-def create_app(settings: Settings | None = None, chat_model: ChatModel | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    chat_model: ChatModel | None = None,
+    watch_vaults: bool = True,
+) -> FastAPI:
     """Build a fresh app. uvicorn calls this with no arguments; tests pass their
-    own Settings, and a ChatModel wired to the fake Ollama."""
+    own Settings, a ChatModel wired to the fake Ollama, and watch_vaults=False
+    unless they test the watcher (its imports would race their own)."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
     db_path = database_path(settings.data_dir)
     chat_model = chat_model or OllamaClient(settings.ollama_url, num_ctx=settings.num_ctx)
     indexer = Indexer(db_path, chat_model, settings.embed_model)
     vault_jobs = ImportJobs(db_path, after_import=indexer.poke)
+    vault_watcher = VaultWatcher(db_path, vault_jobs)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -44,7 +51,10 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
         # A database LoreIQ can't use stops startup here, with its message.
         migrate(db_path)
         indexer.start()  # also embeds whatever an earlier run left
+        if watch_vaults:
+            vault_watcher.start()  # also imports every vault once, to catch up
         yield
+        await vault_watcher.stop()
         vault_jobs.shutdown()
         await indexer.stop()
         await chat_model.aclose()
@@ -55,6 +65,7 @@ def create_app(settings: Settings | None = None, chat_model: ChatModel | None = 
     app.state.chat_model = chat_model
     app.state.vault_jobs = vault_jobs
     app.state.indexer = indexer
+    app.state.vault_watcher = vault_watcher
     app.include_router(build_api_router())
     # Last, so the UI's catch-all route never shadows an API route.
     add_ui_routes(app, settings.ui_dir)

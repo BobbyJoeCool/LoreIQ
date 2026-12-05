@@ -81,6 +81,7 @@ export function progress(extra: Partial<ImportProgress> = {}): ImportProgress {
     warnings: [],
     skipped: [],
     waiting: [],
+    downloading: 0,
     error: null,
     ...extra,
   }

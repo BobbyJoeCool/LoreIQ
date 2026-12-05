@@ -727,3 +727,84 @@ def test_overlapping_vault_changes_leave_the_newest_folders_import(client, cid, 
     assert status["progress"] is not None, "the job left is for a folder the campaign left"
     assert status["progress"]["state"] == "done"
     assert list(by_file(client, cid)) == [f"{Path(status['path']).name}.md"]
+
+
+# --- Renamed notes and iCloud (3.6) -----------------------------------------------------
+
+
+def test_a_renamed_note_keeps_its_entry(client, cid, vellmark):
+    set_vault(client, cid, vellmark)
+    before = by_file(client, cid)["Locations/Southmarch.md"]
+    (vellmark / "Locations" / "Southmarch.md").rename(vellmark / "Locations" / "The Southmarch.md")
+
+    status = rescan(client, cid)
+
+    after = by_file(client, cid)
+    assert "Locations/Southmarch.md" not in after
+    assert after["Locations/The Southmarch.md"]["id"] == before["id"]
+    assert after["Locations/The Southmarch.md"]["name"] == "The Southmarch"
+    assert (status["progress"]["added"], status["progress"]["removed"]) == (0, 0)
+
+
+def test_a_note_moved_to_another_folder_keeps_its_entry(client, cid, vellmark):
+    set_vault(client, cid, vellmark)
+    before = by_file(client, cid)["Locations/Southmarch.md"]
+    (vellmark / "Locations" / "Northreach" / "Southmarch.md").write_bytes(
+        (vellmark / "Locations" / "Southmarch.md").read_bytes()
+    )
+    (vellmark / "Locations" / "Southmarch.md").unlink()
+
+    rescan(client, cid)
+
+    assert by_file(client, cid)["Locations/Northreach/Southmarch.md"]["id"] == before["id"]
+
+
+def test_a_copied_note_gets_an_entry_of_its_own(client, cid, vellmark):
+    set_vault(client, cid, vellmark)
+    before = by_file(client, cid)["Locations/Southmarch.md"]
+    shutil.copy(vellmark / "Locations" / "Southmarch.md", vellmark / "Locations" / "Copy.md")
+
+    rescan(client, cid)
+
+    after = by_file(client, cid)
+    assert after["Locations/Southmarch.md"]["id"] == before["id"]
+    assert after["Locations/Copy.md"]["id"] != before["id"]
+
+
+def test_notes_only_in_icloud_are_counted_and_read(client, cid, vellmark, monkeypatch):
+    from loreiq_core import vault
+
+    cloud = vellmark / "Locations" / "Southmarch.md"
+    monkeypatch.setattr(vault, "cloud_only", lambda full: full == cloud)
+
+    status = set_vault(client, cid, vellmark)
+
+    assert status["progress"]["downloading"] == 1
+    assert "Locations/Southmarch.md" in by_file(client, cid)  # macOS downloads it on read
+
+
+def test_a_note_icloud_cant_download_keeps_its_entry_and_says_why(
+    client, cid, vellmark, monkeypatch
+):
+    from loreiq_core import vault
+
+    set_vault(client, cid, vellmark)
+    cloud = vellmark / "Locations" / "Southmarch.md"
+    monkeypatch.setattr(vault, "cloud_only", lambda full: full == cloud)
+    real_read = vault_import.read_note
+
+    def offline(root, path, rules):
+        if path == "Locations/Southmarch.md":
+            raise OSError(5, "Input/output error")
+        return real_read(root, path, rules)
+
+    monkeypatch.setattr(vault_import, "read_note", offline)
+    (cloud).write_text("Changed while offline.\n")
+
+    status = rescan(client, cid)
+
+    assert {
+        "path": "Locations/Southmarch.md",
+        "message": "is only in iCloud and couldn't be downloaded; its entry was kept",
+    } in status["progress"]["warnings"]
+    assert "Locations/Southmarch.md" in by_file(client, cid)

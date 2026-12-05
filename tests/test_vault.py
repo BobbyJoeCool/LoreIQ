@@ -648,3 +648,27 @@ def test_folder_state_says_not_allowed_when_a_folder_above_is_closed(tmp_path):
         assert vault.folder_state(tmp_path / "Outer" / "Vault") == "not_allowed"
     finally:
         (tmp_path / "Outer").chmod(0o755)
+
+
+def test_a_note_only_in_icloud_is_listed_as_downloading(tmp_path, monkeypatch):
+    (tmp_path / "Here.md").write_text("Local.")
+    (tmp_path / "There.md").write_text("Dataless, in real life.")
+    monkeypatch.setattr(vault, "cloud_only", lambda full: full.name == "There.md")
+
+    found = vault.scan(tmp_path)
+
+    assert found.notes == ["Here.md", "There.md"]
+    assert found.downloading == ["There.md"]
+
+
+def test_cloud_only_reads_the_dataless_flag(tmp_path, monkeypatch):
+    note = tmp_path / "Note.md"
+    note.write_text("x")
+    assert vault.cloud_only(note) is False
+    assert vault.cloud_only(tmp_path / "missing.md") is False
+
+    class Stat:
+        st_flags = vault.SF_DATALESS
+
+    monkeypatch.setattr(type(note), "stat", lambda self, **_: Stat())
+    assert vault.cloud_only(note) is True

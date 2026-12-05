@@ -45,15 +45,17 @@ def make_client(settings) -> Iterator[Callable[..., TestClient]]:
             transport: httpx2.AsyncBaseTransport | None = None,
             model: ChatModel | None = None,
             address: tuple[str, int] = LOCAL_ADDRESS,
+            watch_vaults: bool = False,
             **overrides,
         ) -> TestClient:
             """`model` replaces the Ollama client outright (a test double); `address`
-            is where requests come from (this Mac by default)."""
+            is where requests come from (this Mac by default); `watch_vaults` turns
+            on the vault watcher, off so its imports don't race a test's own."""
             app_settings = settings.model_copy(update=overrides)
             if model is None:
                 transport = transport or fake_ollama_transport()
                 model = OllamaClient(FAKE_OLLAMA_URL, transport=transport)
-            app = create_app(app_settings, chat_model=model)
+            app = create_app(app_settings, chat_model=model, watch_vaults=watch_vaults)
             return stack.enter_context(TestClient(app, client=address))
 
         yield make
