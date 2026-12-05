@@ -4,9 +4,48 @@
   "version": "1.0.0",
   "description": "The Co-DM: fast, lore-grounded ideas for the Dungeon Master, who keeps the rules, the dice and the final say. Works with any game system.",
   "personas": {
-    "prep": "personas/prep.md"
+    "prep": "personas/prep.md",
+    "live": "personas/live.md"
   },
-  "templates": {},
+  "templates": {
+    "npc": "templates/npc.md",
+    "tavern": "templates/tavern.md",
+    "rumor": "templates/rumor.md",
+    "complication": "templates/complication.md",
+    "name": "templates/name.md"
+  },
+  "quick_buttons": [
+    {
+      "id": "npc",
+      "label": "NPC",
+      "icon": "🧑",
+      "template": "npc"
+    },
+    {
+      "id": "tavern",
+      "label": "Tavern",
+      "icon": "🍺",
+      "template": "tavern"
+    },
+    {
+      "id": "rumor",
+      "label": "Rumor",
+      "icon": "👂",
+      "template": "rumor"
+    },
+    {
+      "id": "complication",
+      "label": "Complication",
+      "icon": "⚡",
+      "template": "complication"
+    },
+    {
+      "id": "name",
+      "label": "Name",
+      "icon": "🏷️",
+      "template": "name"
+    }
+  ],
   "lore_types": "lore_types.json",
   "vault": "vault.json"
 }

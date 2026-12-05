@@ -19,7 +19,7 @@ normal 503 instead of an error buried in a 200 stream.
 """
 
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
@@ -186,11 +186,17 @@ def build_messages(
     return [system] + [Message(m.role, m.content) for m in recent]
 
 
-def lore_budget(campaign: Campaign, history: Sequence[ChatMessage], num_ctx: int) -> int:
+def lore_budget(
+    campaign: Campaign,
+    history: Sequence[ChatMessage],
+    num_ctx: int,
+    persona_text: str | None = None,
+) -> int:
     """Tokens of lore that fit: LORE_BUDGET, or less when the context window can't
-    hold it beside the persona, the campaign, the latest message and the reply."""
+    hold it beside the persona (Prep's unless given), the campaign, the latest
+    message and the reply."""
     room = num_ctx - REPLY_ROOM
-    room -= estimate_tokens(build_system_prompt(persona(), campaign))
+    room -= estimate_tokens(build_system_prompt(persona_text or persona(), campaign))
     room -= estimate_tokens(f"\n\n{LORE_INTRO}\n\n")
     room -= estimate_tokens(history[-1].content)
     return max(0, min(LORE_BUDGET, room))
@@ -216,23 +222,40 @@ async def chat_lore(
     embedder: EmbedModel,
     settings: Settings,
 ) -> Retrieval:
-    """The lore for the conversation's latest message. On a connection of its own,
-    closed before the reply streams (see chat_campaign). The eval set calls this
+    """The lore for the conversation's latest message. The eval set calls this
     directly, so it measures exactly what the chat sends."""
+    return await reply_lore(
+        db_path,
+        campaign,
+        [Message(m.role, m.content) for m in history],
+        embedder,
+        settings,
+        lore_budget(campaign, history, settings.num_ctx),
+        "chat",
+    )
+
+
+async def reply_lore(
+    db_path: Path,
+    campaign: Campaign,
+    query: Sequence[Message],
+    embedder: EmbedModel,
+    settings: Settings,
+    budget: int,
+    what: str,
+) -> Retrieval:
+    """The lore for a reply, found from `query`. On a connection of its own, closed
+    before the reply streams (see chat_campaign)."""
     connection = connect(db_path)
     try:
         found = await find_lore(
-            connection,
-            campaign.id,
-            [Message(m.role, m.content) for m in history],
-            embedder,
-            settings.embed_model,
-            budget=lore_budget(campaign, history, settings.num_ctx),
+            connection, campaign.id, query, embedder, settings.embed_model, budget=budget
         )
     finally:
         connection.close()
     logger.info(
-        "chat lore: %d entries%s",
+        "%s lore: %d entries%s",
+        what,
         len(found.entries),
         f" (keyword only: {found.vector_problem})" if found.vector_problem else "",
     )
@@ -283,6 +306,25 @@ async def open_reply(
     """Find the lore, start the reply and wait for its first piece, before any
     response is sent."""
     settings = request.app.state.settings
+    return await start_reply(
+        request,
+        chat_model,
+        settings.chat_model,
+        lambda: lore_for(campaign, body.messages, request, chat_model),
+        lambda retrieval: build_messages(body.messages, campaign, retrieval, settings.num_ctx),
+    )
+
+
+async def start_reply(
+    request: Request,
+    chat_model: ChatModel,
+    model_name: str,
+    find: Callable[[], Awaitable[Retrieval]],
+    build: Callable[[Retrieval], list[Message]],
+) -> OpenReply:
+    """Find the lore, start the reply and wait for its first piece, so Ollama's
+    common failures become a 503 before any response is sent. Shared by the chat
+    and the quick buttons."""
     retrieval: Retrieval | None = None
     stream: AsyncIterator[str] | None = None
     started = False
@@ -300,11 +342,8 @@ async def open_reply(
         group.start_soon(cancel_on_disconnect, group.cancel_scope)
         try:
             # Inside the scope, so Stop also cancels the question's embedding.
-            retrieval = await lore_for(campaign, body.messages, request, chat_model)
-            stream = chat_model.chat_stream(
-                settings.chat_model,
-                build_messages(body.messages, campaign, retrieval, settings.num_ctx),
-            )
+            retrieval = await find()
+            stream = chat_model.chat_stream(model_name, build(retrieval))
             first = await anext(stream)
             started = True
         except StopAsyncIteration:
@@ -323,7 +362,7 @@ async def open_reply(
         detail = ErrorDetail(code=error_code(failure), message=str(failure))
         raise HTTPException(status_code=503, detail=detail.model_dump()) from failure
     # The browser left before the reply began, so nobody reads this response.
-    logger.info("chat client left before the first token")
+    logger.info("client left before the first token")
     raise HTTPException(status_code=499, detail="Client closed the request")
 
 

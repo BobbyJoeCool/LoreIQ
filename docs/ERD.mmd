@@ -1,6 +1,7 @@
 erDiagram
     campaigns ||--o{ lore_entries : "holds"
     campaigns ||--o{ tags : "defines"
+    campaigns ||--o{ live_cards : "keeps the Live feed of"
     lore_entries ||--o{ lore_aliases : "is also called"
     lore_entries ||--o{ lore_entry_tags : "is tagged with"
     tags ||--o{ lore_entry_tags : "is applied by"
@@ -97,4 +98,15 @@ erDiagram
     search_rules {
         INTEGER id PK "always 1"
         TEXT rules "fingerprint of the pack rules chunks were built under"
+    }
+
+    live_cards {
+        INTEGER id PK "never reused"
+        INTEGER campaign_id FK
+        TEXT button "the pack's button id"
+        TEXT input "the DM's one-line context, or empty"
+        TEXT reply "the options, as the model wrote them"
+        TEXT state "done or stopped"
+        TEXT sources "JSON snapshot of the lore it was given"
+        TEXT created_at "UTC, ISO 8601"
     }

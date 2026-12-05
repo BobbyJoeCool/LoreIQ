@@ -6,6 +6,7 @@ import { CampaignList } from './campaigns/CampaignList'
 import { Home } from './campaigns/Home'
 import { ChatScreen } from './chat/ChatScreen'
 import { AppLayout } from './layout/AppLayout'
+import { LiveScreen } from './live/LiveScreen'
 import { EditLoreEntry, NewLoreEntry } from './lore/LoreEditor'
 import { LoreEntryView } from './lore/LoreEntryView'
 import { LoreList } from './lore/LoreList'
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="chat" replace /> },
           { path: 'chat', element: <ChatScreen /> },
+          { path: 'live', element: <LiveScreen /> },
           { path: 'lore', element: <LoreList /> },
           { path: 'lore/new', element: <NewLoreEntry /> },
           { path: 'lore/:entryId', element: <LoreEntryView /> },

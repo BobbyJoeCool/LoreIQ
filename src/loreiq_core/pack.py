@@ -30,8 +30,8 @@ MANIFEST = "pack.json"
 
 Mode = Literal["prep", "live"]
 MODES: tuple[str, ...] = get_args(Mode)
-# Prep is the chat screen, so every pack needs its persona. Live arrives with 4.3.
-REQUIRED_PERSONAS: tuple[str, ...] = ("prep",)
+# Prep is the chat screen and Live the quick buttons: every pack speaks in both.
+REQUIRED_PERSONAS: tuple[str, ...] = ("prep", "live")
 
 # The placeholders a template may use: filled by the core, never by the pack.
 SLOTS = frozenset({"campaign", "lore", "input"})
@@ -52,6 +52,18 @@ class LoreType(BaseModel):
     type: LoreTypeName
     label: str
     suggested_fields: list[str] = Field(description="Field names the editor offers for this type")
+
+
+class QuickButton(BaseModel):
+    """A Live-mode button: one tap sends its template, with the DM's optional
+    one-line context, and returns short options."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", description="Used in the URL")
+    label: str = Field(min_length=1, max_length=24)
+    icon: str = Field(default="", max_length=8, description="An emoji, or empty")
+    template: str = Field(description="The template it sends")
 
 
 class VaultMapping(BaseModel):
@@ -122,6 +134,7 @@ class Pack:
     templates: Mapping[str, Template]
     lore_types: tuple[LoreType, ...]
     vault: Mapping[str, Any] = field(repr=False)
+    quick_buttons: tuple[QuickButton, ...] = ()
     # Changes whenever the vault mapping does: an import re-reads every note then,
     # since an unchanged file may now get another type, DM-only flag or fields.
     vault_fingerprint: str = ""
@@ -131,6 +144,9 @@ class Pack:
 
     def persona(self, mode: Mode) -> str:
         return self.personas[mode]
+
+    def quick_button(self, button_id: str) -> QuickButton | None:
+        return next((b for b in self.quick_buttons if b.id == button_id), None)
 
     def template(self, name: str) -> Template:
         try:
@@ -185,6 +201,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
             raise
         raise PackError(f"{where}: {error}") from None
 
+    quick_buttons = check_quick_buttons(manifest.get("quick_buttons", []), templates, where)
     lore_types = check_lore_types(read_json(folder, text("lore_types"), where), where)
     vault = read_json(folder, text("vault"), where)
     check_vault(vault, where)
@@ -198,6 +215,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
         templates=templates,
         lore_types=lore_types,
         vault=vault,
+        quick_buttons=quick_buttons,
         vault_fingerprint=fingerprint(vault),
         index_fingerprint=fingerprint({"labels": lore_type_labels(lore_types), "vault": vault}),
     )
@@ -245,6 +263,32 @@ def read_json(folder: Traversable, path: str, where: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise PackError(f"{where}: {path} must hold a JSON object")
     return data
+
+
+def check_quick_buttons(
+    items: Any, templates: Mapping[str, Template], where: str
+) -> tuple[QuickButton, ...]:
+    if not isinstance(items, list):
+        raise PackError(f"{where}: {MANIFEST}'s 'quick_buttons' must be a list")
+    buttons: list[QuickButton] = []
+    for number, item in enumerate(items, start=1):
+        name = item.get("id") if isinstance(item, dict) else None
+        try:
+            button = QuickButton.model_validate(item)
+        except ValidationError as error:
+            first = error.errors()[0]
+            place = ".".join(str(part) for part in first["loc"]) or "the button"
+            message = "missing" if first["type"] == "missing" else first["msg"]
+            raise PackError(f"{where}: quick button {name or number}: {place}: {message}") from None
+        if button.template not in templates:
+            raise PackError(
+                f"{where}: quick button {button.id} uses template {button.template!r},"
+                " which the pack doesn't have"
+            )
+        if any(b.id == button.id for b in buttons):
+            raise PackError(f"{where}: quick button {button.id} is listed twice")
+        buttons.append(button)
+    return tuple(buttons)
 
 
 def check_lore_types(data: Mapping[str, Any], where: str) -> tuple[LoreType, ...]:

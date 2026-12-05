@@ -4,11 +4,13 @@ import { useEffect, useRef } from 'react'
 import {
   keepPreviousData,
   QueryClient,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 import {
+  clearLiveCards,
   clearVault,
   createCampaign,
   createLore,
@@ -18,6 +20,7 @@ import {
   getLore,
   getVault,
   listCampaigns,
+  listLiveCards,
   listLore,
   getPack,
   listTags,
@@ -126,6 +129,38 @@ export function useLoreTypes() {
     queryFn: getPack,
     staleTime: Infinity,
     select: (pack) => pack.lore_types,
+  })
+}
+
+/** Live mode's quick buttons, in the pack's order. */
+export function useQuickButtons() {
+  return useQuery({
+    queryKey: packKey,
+    queryFn: getPack,
+    staleTime: Infinity,
+    select: (pack) => pack.quick_buttons,
+  })
+}
+
+export const liveKeys = {
+  cards: (campaignId: number) => ['campaigns', campaignId, 'live-cards'] as const,
+}
+
+/** The campaign's Live feed, newest first, a page at a time ("Show older"). */
+export function useLiveCards(campaignId: number) {
+  return useInfiniteQuery({
+    queryKey: liveKeys.cards(campaignId),
+    queryFn: ({ pageParam }) => listLiveCards(campaignId, pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => (last.more ? last.cards.at(-1)?.id : undefined),
+  })
+}
+
+export function useClearLiveCards(campaignId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => clearLiveCards(campaignId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: liveKeys.cards(campaignId) }),
   })
 }
 

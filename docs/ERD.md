@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 6** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, then `0006_search_rules.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
+**Schema version 7** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, then `0007_live_cards.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -22,6 +22,7 @@ How LoreIQ stores what it knows: the tables, how they relate, and why they're sh
 erDiagram
     campaigns ||--o{ lore_entries : "holds"
     campaigns ||--o{ tags : "defines"
+    campaigns ||--o{ live_cards : "keeps the Live feed of"
     lore_entries ||--o{ lore_aliases : "is also called"
     lore_entries ||--o{ lore_entry_tags : "is tagged with"
     tags ||--o{ lore_entry_tags : "is applied by"
@@ -119,6 +120,17 @@ erDiagram
         INTEGER id PK "always 1"
         TEXT rules "fingerprint of the pack rules chunks were built under"
     }
+
+    live_cards {
+        INTEGER id PK "never reused"
+        INTEGER campaign_id FK
+        TEXT button "the pack's button id"
+        TEXT input "the DM's one-line context, or empty"
+        TEXT reply "the options, as the model wrote them"
+        TEXT state "done or stopped"
+        TEXT sources "JSON snapshot of the lore it was given"
+        TEXT created_at "UTC, ISO 8601"
+    }
 ```
 
 How to read it: `||--o{` means "one to zero or more", and `|o--o{` "zero or one to zero or more" (a link may point at no entry yet). One campaign holds any number of lore entries; each lore entry belongs to exactly one campaign. `PK` is a primary key, `FK` a foreign key, `UK` a unique key.
@@ -215,12 +227,17 @@ An FTS5 full-text table for keyword search, one row per chunk (its `rowid` is th
 
 Embedding happens in the background, after every import and save, a batch at a time, so search by keyword works at once and by meaning a little later. A chunk without a vector is simply waiting: when Ollama isn't running or the model isn't installed, the vault panel says so and the next import or save tries again. Vectors of deleted chunks are removed at the end of each pass.
 
+### `live_cards`
+
+The Live feed: one card per quick-button reply, shown newest first on the Live screen. The server saves a card when its reply stream ends, `done` when the reply finished and `stopped` when the DM pressed Stop partway (the text so far is kept); a reply that fails with a model error isn't saved. `button` is the edition pack's button id, and the screen shows the active pack's label for it. `sources` is a JSON snapshot of the lore the reply was given, so a card keeps its sources after a reload even if an entry is later renamed or deleted. Cards stay until the DM clears the feed or deletes the campaign.
+
 ## Relationships and Deleting
 
 | From | To | Kind | On delete |
 | --- | --- | --- | --- |
 | `lore_entries.campaign_id` | `campaigns.id` | many to one | Deleting a campaign deletes its entries |
 | `tags.campaign_id` | `campaigns.id` | many to one | ...and its tags |
+| `live_cards.campaign_id` | `campaigns.id` | many to one | ...and its Live feed |
 | `lore_aliases.entry_id` | `lore_entries.id` | many to one | Deleting an entry deletes its aliases |
 | `lore_entry_tags.entry_id` | `lore_entries.id` | many to many (with `tag_id`) | ...and its tag links |
 | `lore_entry_tags.tag_id` | `tags.id` | many to many (with `entry_id`) | Deleting a tag removes it from every entry |

@@ -68,6 +68,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/quick/{button}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quick
+         * @description Stream a quick button's reply and save it as a card when it ends. If the
+         *     client disconnects (the DM pressed Stop), the reply so far is saved as stopped.
+         */
+        post: operations["quick_api_campaigns__campaign_id__quick__button__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/live-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Cards
+         * @description The campaign's Live feed, newest first, a page at a time.
+         */
+        get: operations["list_cards_api_campaigns__campaign_id__live_cards_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Clear Cards
+         * @description Clear the campaign's Live feed.
+         */
+        delete: operations["clear_cards_api_campaigns__campaign_id__live_cards_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns": {
         parameters: {
             query?: never;
@@ -480,6 +525,43 @@ export interface components {
              */
             entry_id: number | null;
         };
+        /** LiveCard */
+        LiveCard: {
+            /** Id */
+            id: number;
+            /**
+             * Button
+             * @description The pack's button id; its label comes from GET /api/pack
+             */
+            button: string;
+            /** Input */
+            input: string;
+            /** Reply */
+            reply: string;
+            /**
+             * State
+             * @description "stopped": the DM pressed Stop partway
+             * @enum {string}
+             */
+            state: "done" | "stopped";
+            /** @description The lore the reply was given */
+            sources: components["schemas"]["SourcesEvent"];
+            /** Created At */
+            created_at: string;
+        };
+        /** LiveCardPage */
+        LiveCardPage: {
+            /**
+             * Cards
+             * @description Newest first
+             */
+            cards: components["schemas"]["LiveCard"][];
+            /**
+             * More
+             * @description Whether older cards remain (ask with before=)
+             */
+            more: boolean;
+        };
         /** LoreEntry */
         LoreEntry: {
             /** Id */
@@ -738,6 +820,46 @@ export interface components {
              * @description The lore types in display order
              */
             lore_types: components["schemas"]["LoreType"][];
+            /**
+             * Quick Buttons
+             * @description Live mode's buttons, in order
+             */
+            quick_buttons: components["schemas"]["QuickButtonInfo"][];
+        };
+        /** QuickButtonInfo */
+        QuickButtonInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Icon
+             * @description An emoji, or empty
+             */
+            icon: string;
+        };
+        /** QuickErrorDetail */
+        QuickErrorDetail: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "quick_button_not_found";
+            /** Message */
+            message: string;
+        };
+        /** QuickErrorResponse */
+        QuickErrorResponse: {
+            detail: components["schemas"]["QuickErrorDetail"];
+        };
+        /** QuickRequest */
+        QuickRequest: {
+            /**
+             * Input
+             * @description The DM's optional one-line context, such as "in Brinemoor"
+             * @default
+             */
+            input?: string;
         };
         /** SearchStatus */
         SearchStatus: {
@@ -1018,6 +1140,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    quick_api_campaigns__campaign_id__quick__button__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                button: string;
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["QuickRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/jsonl": unknown;
+                };
+            };
+            /** @description No such campaign or button */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Ollama failed before the reply began */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_cards_api_campaigns__campaign_id__live_cards_get: {
+        parameters: {
+            query?: {
+                /** @description Only cards older than this id */
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveCardPage"];
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_cards_api_campaigns__campaign_id__live_cards_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -11,5 +11,12 @@
     "rumor": "templates/rumor.md"
   },
   "lore_types": "lore_types.json",
-  "vault": "vault.json"
+  "vault": "vault.json",
+  "quick_buttons": [
+    {
+      "id": "rumor",
+      "label": "Rumor",
+      "template": "rumor"
+    }
+  ]
 }

@@ -22,6 +22,8 @@ export type State = {
   draft: string
   streaming: boolean
   problem: ChatProblem | null
+  /** Send the draft as soon as the chat screen shows it (Expand on a Live card). */
+  sendWhenShown: boolean
 }
 
 export type Action =
@@ -33,8 +35,16 @@ export type Action =
   | { type: 'remove'; ids: number[] }
   | { type: 'problem'; problem: ChatProblem | null }
   | { type: 'idle' }
+  | { type: 'seed'; turns: Turn[]; draft: string }
+  | { type: 'sending' }
 
-export const initialState: State = { turns: [], draft: '', streaming: false, problem: null }
+export const initialState: State = {
+  turns: [],
+  draft: '',
+  streaming: false,
+  problem: null,
+  sendWhenShown: false,
+}
 
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -79,5 +89,10 @@ export function reducer(state: State, action: Action): State {
       return { ...state, problem: action.problem }
     case 'idle':
       return { ...state, streaming: false }
+    case 'seed':
+      // A new conversation: these turns, then the draft, sent when the chat opens.
+      return { ...initialState, turns: action.turns, draft: action.draft, sendWhenShown: true }
+    case 'sending':
+      return { ...state, sendWhenShown: false }
   }
 }

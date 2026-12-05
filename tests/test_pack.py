@@ -72,6 +72,21 @@ def test_the_codm_pack_is_installed_and_the_default(settings):
 
     assert (codm.id, codm.name) == ("codm", "CoDM")
     assert codm.persona("prep").startswith("You are the Co-DM")
+    assert codm.persona("live").startswith("You are the Co-DM")
+
+
+def test_the_codm_pack_has_the_five_quick_buttons_each_taking_the_dms_context():
+    codm = pack.load_installed("codm")
+    assert [(b.id, b.label) for b in codm.quick_buttons] == [
+        ("npc", "NPC"),
+        ("tavern", "Tavern"),
+        ("rumor", "Rumor"),
+        ("complication", "Complication"),
+        ("name", "Name"),
+    ]
+    for button in codm.quick_buttons:
+        assert button.icon
+        assert codm.template(button.template).slots == {"input"}
 
 
 def test_the_codm_pack_labels_every_core_type_in_order():
@@ -140,8 +155,40 @@ def test_a_persona_for_an_unknown_mode_is_refused(broken):
     assert "unknown persona mode combat" in error_of(folder)
 
 
-def test_templates_are_optional(broken):
-    assert load(broken(templates=None)).templates == {}
+def test_templates_and_quick_buttons_are_optional(broken):
+    bare = load(broken(templates=None, quick_buttons=None))
+    assert bare.templates == {} and bare.quick_buttons == ()
+
+
+def test_every_pack_needs_a_live_persona(broken):
+    assert "needs a persona for live" in error_of(broken(personas={"prep": "personas/prep.md"}))
+
+
+def test_a_quick_button_names_its_label_icon_and_template():
+    (rumor,) = load(MINIMAL).quick_buttons
+    assert (rumor.id, rumor.label, rumor.icon, rumor.template) == ("rumor", "Rumor", "", "rumor")
+    assert load(MINIMAL).quick_button("rumor") == rumor
+    assert load(MINIMAL).quick_button("npc") is None
+
+
+RUMOR = {"id": "rumor", "label": "Rumor", "template": "rumor"}
+
+
+@pytest.mark.parametrize(
+    ("buttons", "expected"),
+    [
+        ({"id": "rumor"}, "'quick_buttons' must be a list"),
+        ([{**RUMOR, "template": "tavern"}], "quick button rumor uses template 'tavern'"),
+        ([RUMOR, RUMOR], "quick button rumor is listed twice"),
+        ([{**RUMOR, "id": "Rumor Mill"}], "quick button Rumor Mill: id: String should match"),
+        ([{"id": "rumor", "template": "rumor"}], "quick button rumor: label: missing"),
+        ([{**RUMOR, "label": ""}], "quick button rumor: label: String should have at least"),
+        ([{**RUMOR, "colour": "red"}], "quick button rumor: colour: Extra inputs"),
+        (["rumor"], "quick button 1: the button: Input should be a valid dictionary"),
+    ],
+)
+def test_a_bad_quick_button_is_refused(broken, buttons, expected):
+    assert expected in error_of(broken(quick_buttons=buttons))
 
 
 @pytest.mark.parametrize(
