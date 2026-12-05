@@ -110,6 +110,22 @@ describe('the Live screen', () => {
     })
   })
 
+  it('sends the follow-up once even when StrictMode replays the chat’s effects', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.cards.set(1, [liveCard(1)])
+    const app = renderRoute('/campaigns/1/live', { strict: true })
+
+    await waitFor(() => expect(cards()).toHaveLength(1))
+    await userEvent.click(
+      within(cards()[0]).getByRole('button', { name: 'Expand option 3 in the chat' }),
+    )
+
+    await waitFor(() => expect(app.path()).toBe('/campaigns/1/chat'))
+    expect(await screen.findByText('Alpha heard: Tell me more about option 3.')).toBeInTheDocument()
+    expect(screen.getAllByText('Tell me more about option 3.')).toHaveLength(1)
+    expect(api.calls.filter((call) => call.path === '/api/campaigns/1/chat')).toHaveLength(1)
+  })
+
   it('asks before replacing a chat that has turns, and cancelling keeps it', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
     api.cards.set(1, [liveCard(1)])
