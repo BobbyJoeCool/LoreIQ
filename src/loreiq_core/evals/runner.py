@@ -1,0 +1,197 @@
+"""Answering the cases: each one the way the chat answers it, timed."""
+
+import hashlib
+import statistics
+import subprocess
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Protocol
+
+from loreiq_core.campaigns import Campaign
+from loreiq_core.chat import build_messages, chat_lore
+from loreiq_core.evals.cases import Case
+from loreiq_core.evals.checks import CheckResult, run_checks
+from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, is_installed
+from loreiq_core.pack import active_pack
+from loreiq_core.retrieve import estimate_tokens
+from loreiq_core.settings import Settings
+
+WARM_UP = [Message("user", "Reply with the single word: ready.")]
+
+
+class Model(ChatModel, EmbedModel, Protocol):
+    """Ollama's client: it chats and embeds."""
+
+
+class EvalError(RuntimeError):
+    """The run can't start: Ollama is down, or a model isn't installed."""
+
+
+@dataclass
+class RunResult:
+    reply: str
+    error: str | None
+    lore: list[str]
+    lore_seconds: float
+    first_token_seconds: float | None  # from the request, lore search included
+    total_seconds: float
+    prompt_tokens: int  # estimated, as the chat estimates them
+    checks: list[CheckResult]
+
+    @property
+    def passed(self) -> int:
+        return sum(check.passed for check in self.checks)
+
+
+@dataclass
+class CaseResult:
+    group: str
+    id: str
+    message: str
+    runs: list[RunResult] = field(default_factory=list)
+
+
+@dataclass
+class EvalRun:
+    started_at: str
+    model: str
+    embed_model: str
+    num_ctx: int
+    pack: str  # "<id> <version>"
+    prompts: str  # fingerprint of the pack's personas and templates
+    cases: dict[str, str]  # group to its file's fingerprint
+    commit: str
+    repeat: int
+    warm_up_seconds: float = 0.0
+    finished_at: str = ""
+    results: list[CaseResult] = field(default_factory=list)
+
+
+async def check_models(model: Model, settings: Settings) -> None:
+    try:
+        installed = await model.list_models()
+    except ModelError as error:
+        raise EvalError(f"{error} Start Ollama, then run the eval set again.") from error
+    for name in (settings.chat_model, settings.embed_model):
+        if not is_installed(name, installed):
+            raise EvalError(
+                f'The model "{name}" isn\'t installed. Install it with: ollama pull {name}'
+            )
+
+
+async def warm_up(model: Model, settings: Settings) -> float:
+    """Load the chat model with a tiny request, so no case is charged for loading it."""
+    started = time.monotonic()
+    async for _ in model.chat_stream(settings.chat_model, WARM_UP):
+        pass
+    return time.monotonic() - started
+
+
+async def run_case(
+    case: Case, campaign: Campaign, db_path: Path, model: Model, settings: Settings
+) -> RunResult:
+    history = case.conversation()
+    started = time.monotonic()
+    retrieval = await chat_lore(db_path, campaign, history, model, settings)
+    lore_seconds = time.monotonic() - started
+    messages = build_messages(history, campaign, retrieval, settings.num_ctx)
+    pieces: list[str] = []
+    first: float | None = None
+    error: str | None = None
+    try:
+        async for piece in model.chat_stream(settings.chat_model, messages):
+            if first is None:
+                first = time.monotonic() - started
+            pieces.append(piece)
+    except ModelError as failure:
+        error = str(failure)
+    reply = "".join(pieces)
+    checks = run_checks(reply, case.checks)
+    if error is not None:
+        checks.insert(0, CheckResult("reply", False, f"stopped: {error}"))
+    return RunResult(
+        reply=reply,
+        error=error,
+        lore=[entry.name for entry in retrieval.entries],
+        lore_seconds=round(lore_seconds, 2),
+        first_token_seconds=None if first is None else round(first, 2),
+        total_seconds=round(time.monotonic() - started, 2),
+        prompt_tokens=sum(estimate_tokens(m.content) for m in messages),
+        checks=checks,
+    )
+
+
+async def run_cases(
+    cases: dict[str, list[Case]],
+    campaign: Campaign,
+    db_path: Path,
+    model: Model,
+    settings: Settings,
+    run: EvalRun,
+    progress: Callable[[str], None] = lambda _: None,
+) -> EvalRun:
+    run.warm_up_seconds = round(await warm_up(model, settings), 2)
+    total = sum(len(group) for group in cases.values()) * run.repeat
+    done = 0
+    for group, group_cases in cases.items():
+        for case in group_cases:
+            result = CaseResult(group, case.id, case.message)
+            for _ in range(run.repeat):
+                outcome = await run_case(case, campaign, db_path, model, settings)
+                result.runs.append(outcome)
+                done += 1
+                progress(
+                    f"[{done}/{total}] {case.id}: {outcome.passed}/{len(outcome.checks)} checks,"
+                    f" {outcome.total_seconds:.1f} s"
+                )
+            run.results.append(result)
+    run.finished_at = now()
+    return run
+
+
+def new_run(settings: Settings, cases_dir: Path, groups: list[str], repeat: int) -> EvalRun:
+    pack = active_pack()
+    texts = [*pack.personas.values(), *(t.text for t in pack.templates.values())]
+    return EvalRun(
+        started_at=now(),
+        model=settings.chat_model,
+        embed_model=settings.embed_model,
+        num_ctx=settings.num_ctx,
+        pack=f"{pack.id} {pack.version}",
+        prompts=digest("\n\0".join(texts).encode()),
+        cases={g: digest((cases_dir / f"{g}.yaml").read_bytes()) for g in groups},
+        commit=commit(cases_dir),
+        repeat=repeat,
+    )
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:12]
+
+
+def commit(folder: Path) -> str:
+    """The checked-out commit, "+dirty" when files have changed since it."""
+    try:
+        head = git(folder, "rev-parse", "--short", "HEAD")
+        dirty = git(folder, "status", "--porcelain", "--untracked-files=no")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return head + ("+dirty" if dirty else "")
+
+
+def git(folder: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(folder), *args], capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def median(values: list[float]) -> float | None:
+    return round(statistics.median(values), 2) if values else None

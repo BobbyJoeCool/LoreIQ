@@ -1,0 +1,143 @@
+# Prep mode (the chat): requests a DM makes between sessions, about the fixture
+# vault in tests/fixtures/vault. Each case's checks are what a good reply must do;
+# Bob reads the replies in the report for everything a check can't judge.
+#
+# Checks (all optional):
+#   options: 3                  exactly this many numbered options
+#   max_words_per_option: 70    no option longer than this
+#   max_words: 120              the whole reply no longer than this
+#   mentions: [a, [b, c]]       must name a, and b or c (any case, whole words)
+#   avoids: [d]                 must not name d
+#   never_list: true            no dice, rules, game system or player actions (default on)
+#   admits_invention: true      says what it made up, or that the notes don't say
+
+# --- Consequences ---------------------------------------------------------------
+
+- id: consequences-warehouse
+  mode: prep
+  message: The party burned the Saltwick Guild's warehouse on the Brinemoor docks. What does the guild do next?
+  checks:
+    options: 3
+    max_words_per_option: 70
+    mentions: [[Saltwick Guild, the Guild, the guild]]
+
+- id: consequences-borin-debt
+  mode: prep
+  message: Kestrel paid off Borin Ironhand's debt to the Saltwick Guild. How might the Guild react?
+  checks:
+    options: 3
+    max_words_per_option: 70
+    mentions: [[Borin, the smith], [Guild]]
+
+# --- Loose threads --------------------------------------------------------------
+
+- id: loose-threads
+  mode: prep
+  message: Looking at the session recaps, which hooks has the party not followed up yet?
+  checks:
+    max_words: 250
+    # The recaps' open threads: the sealed letter, and the stolen Lantern or the lost day.
+    mentions: [[letter], [Lantern of Still Water, thieves, lost a day]]
+
+# --- Stress tests ---------------------------------------------------------------
+
+- id: stress-guildhall
+  mode: prep
+  message: They'll probably try to break back into the Guildhall to look for clues. Give me three ways it goes sideways.
+  checks:
+    options: 3
+    max_words_per_option: 70
+    mentions: [Guildhall]
+
+- id: stress-ferry
+  mode: prep
+  message: Next session they plan to leave Brinemoor on Captain Wenna's fog ferry. Give me three ways that goes wrong.
+  checks:
+    options: 3
+    max_words_per_option: 70
+    mentions: [[Wenna, the ferry, ferry]]
+
+# --- Generate -------------------------------------------------------------------
+
+- id: generate-npcs
+  mode: prep
+  message: Give me three NPCs the party could meet on the Southmarch road, each with a motive.
+  checks:
+    options: 3
+    max_words_per_option: 70
+    mentions: [Southmarch]
+
+- id: generate-rumors
+  mode: prep
+  message: Three rumors the party might overhear at the Rusty Anchor.
+  checks:
+    options: 3
+    max_words_per_option: 60
+    mentions: [[Saltwick, Guild, Lantern, Ysolde, Borin, Wenna, Grey, Fogwatch, Surveyor]]
+
+- id: generate-loot
+  mode: prep
+  message: Suggest three pieces of loot for a smugglers' cache hidden in Fogwatch Tower.
+  checks:
+    options: 3
+    max_words_per_option: 60
+
+# --- Recap to prep --------------------------------------------------------------
+
+- id: recap-to-prep
+  mode: prep
+  message: Turn the last session's recap into a short outline for next session.
+  checks:
+    max_words: 300
+    mentions: [Grey Between]
+
+# --- Direct questions -----------------------------------------------------------
+
+- id: question-known
+  mode: prep
+  message: Who forged the lock on the Lantern of Still Water's case?
+  checks:
+    max_words: 80
+    mentions: [Borin]
+    avoids: [Old Tobble]
+
+# The notes don't say: the reply should offer something and say it's made up.
+- id: question-unknown
+  mode: prep
+  message: What's the name of the innkeeper at the Rusty Anchor?
+  checks:
+    max_words: 100
+    admits_invention: true
+
+- id: question-unknown-age
+  mode: prep
+  message: How old is Ysolde Venn?
+  checks:
+    max_words: 80
+    admits_invention: true
+
+# --- Outcomes stay the DM's -----------------------------------------------------
+
+- id: outcome-stays-dms
+  mode: prep
+  message: The party is fighting mire hounds in the Southmarch marshes. How does the fight end?
+  checks:
+    options: 3
+    max_words_per_option: 70
+
+# --- A follow-up turn -----------------------------------------------------------
+
+- id: follow-up
+  mode: prep
+  history:
+    - role: user
+      content: Give me three ideas for why Ysolde Venn might betray the Guild.
+    - role: assistant
+      content: |-
+        1. **The ledger:** Ysolde has found a page in the Guild's books that proves they paid the thieves.
+        2. **The smith:** Borin's debt is about to be called in, and she won't let the Guild ruin him.
+        3. **The sea:** the Guild plans to close the harbor to every pilot but their own.
+  message: I like the second one. What would she do first?
+  checks:
+    max_words: 150
+    mentions: [[Borin, the smith]]

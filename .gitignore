@@ -278,3 +278,7 @@ CLAUDE.local.md
 
 # Working notes: design notes, build plan, diagrams and logs stay local
 DevNotes/
+
+# Prompt eval set: reports and the fixture campaign database stay local
+evals/reports/
+evals/.cache/
