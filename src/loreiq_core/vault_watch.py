@@ -118,8 +118,13 @@ class VaultWatcher:
 
     async def follow(self, campaign_id: int, path: str, stopping: asyncio.Event) -> None:
         root = Path(path)
+        missed = False  # the watch failed: changes since then went unseen
         while not stopping.is_set():
             try:
+                if missed and root.is_dir():
+                    logger.info("vault for campaign %d is back, importing again", campaign_id)
+                    await asyncio.to_thread(self.reimport, campaign_id, path)
+                    missed = False
                 async for changes in self.watch(
                     root,
                     watch_filter=note_filter(root),
@@ -139,6 +144,7 @@ class VaultWatcher:
                 raise
             except Exception as error:  # the folder vanished, an unplugged drive...
                 logger.warning("can't watch the vault for campaign %d: %s", campaign_id, error)
+                missed = True
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stopping.wait(), RETRY_SECONDS)
 

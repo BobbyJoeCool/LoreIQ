@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { VAULT_POLL_MS } from '../api/queries'
+import { VAULT_IDLE_POLL_MS, VAULT_POLL_MS } from '../api/queries'
 import { campaign, entry, fakeApi, MISSING_FOLDER, noVault, progress } from '../test/fakeApi'
 import { renderRoute } from '../test/renderRoute'
 
@@ -130,6 +130,22 @@ describe('the vault panel', () => {
     ).toBeInTheDocument()
     expect(screen.getByText(/^1 note · imported/)).toBeInTheDocument()
   })
+
+  it('picks up an import LoreIQ ran on its own after a note was saved', async () => {
+    const api = connected()
+    renderRoute('/campaigns/1/lore')
+    expect(await screen.findByRole('link', { name: 'Note 1' })).toBeInTheDocument()
+
+    // The watcher imports a new note; it starts and finishes between two polls.
+    api.lore.push(vaultEntry(9, 'Borin Ironhand'))
+    const status = api.vaults.get(1)!
+    status.entry_count = 3
+    status.progress = progress({ state: 'done', finished_at: '2026-12-04T10:05:00.000Z', total: 3, read: 3, added: 1 })
+
+    expect(
+      await screen.findByRole('link', { name: 'Borin Ironhand' }, { timeout: VAULT_IDLE_POLL_MS * 2 }),
+    ).toBeInTheDocument()
+  }, VAULT_IDLE_POLL_MS * 3)
 
   it('shows the last import and its details', async () => {
     connected()

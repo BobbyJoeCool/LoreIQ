@@ -207,11 +207,13 @@ async def test_a_failed_watch_is_tried_again(make_client, vellmark, monkeypatch)
     connect(client, vellmark)
     monkeypatch.setattr(vault_watch, "RETRY_SECONDS", 0.05)
     calls = []
+    watching_again = asyncio.Event()
 
     async def flaky(root, stop_event, **options):
         calls.append(root)
         if len(calls) == 1:
             raise FileNotFoundError("the drive was unplugged")
+        watching_again.set()
         yield {(Change.modified, str(root / SOUTHMARCH))}
         await stop_event.wait()
 
@@ -224,6 +226,64 @@ async def test_a_failed_watch_is_tried_again(make_client, vellmark, monkeypatch)
     watcher.sync()
 
     await asyncio.wait_for(reimported.wait(), 5)
+    await asyncio.wait_for(watching_again.wait(), 5)
     await watcher.stop()
 
     assert calls == [vellmark, vellmark]
+
+
+@pytest.mark.anyio
+async def test_a_recovered_watch_imports_what_it_missed(make_client, vellmark, monkeypatch):
+    """Notes changed while the watch was down send no events later: import on recovery."""
+    client = make_client()
+    connect(client, vellmark)
+    monkeypatch.setattr(vault_watch, "RETRY_SECONDS", 0.05)
+    calls = []
+    watching_again = asyncio.Event()
+
+    async def unplugged_once(root, stop_event, **options):
+        calls.append(root)
+        if len(calls) == 1:
+            raise FileNotFoundError("the drive was unplugged")
+        watching_again.set()
+        await stop_event.wait()  # back, but quiet: no events
+        yield set()
+
+    watcher = VaultWatcher(
+        client.app.state.db_path, client.app.state.vault_jobs, watch=unplugged_once
+    )
+    reimported = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    watcher.reimport = lambda campaign_id, path: loop.call_soon_threadsafe(reimported.set)
+    watcher.loop = loop
+    watcher.sync()
+
+    await asyncio.wait_for(reimported.wait(), 5)
+    await asyncio.wait_for(watching_again.wait(), 5)
+    await watcher.stop()
+
+    assert calls == [vellmark, vellmark]
+
+
+@pytest.mark.anyio
+async def test_a_watch_that_never_failed_doesnt_import_without_changes(make_client, vellmark):
+    client = make_client()
+    connect(client, vellmark)
+    started = asyncio.Event()
+
+    async def quiet(root, stop_event, **options):
+        started.set()
+        await stop_event.wait()
+        yield set()
+
+    watcher = VaultWatcher(client.app.state.db_path, client.app.state.vault_jobs, watch=quiet)
+    reimports = []
+    watcher.reimport = lambda campaign_id, path: reimports.append(campaign_id)
+    watcher.loop = asyncio.get_running_loop()
+    watcher.sync()
+
+    await asyncio.wait_for(started.wait(), 5)
+    await asyncio.sleep(0.1)
+    await watcher.stop()
+
+    assert reimports == []
