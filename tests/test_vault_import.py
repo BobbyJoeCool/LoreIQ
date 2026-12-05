@@ -436,6 +436,44 @@ def test_a_path_that_isnt_a_vault_is_refused(client, cid, vellmark, tmp_path, ma
     assert client.get(vault_url(cid)).json()["path"] is None
 
 
+def shell_escaped(path: Path) -> str:
+    """A path as Finder's Copy as Pathname can give it: spaces and tildes escaped."""
+    return str(path).replace(" ", "\\ ").replace("~", "\\~")
+
+
+@pytest.fixture
+def icloud_vellmark(tmp_path) -> Path:
+    """The fixture vault where Obsidian keeps iCloud vaults: spaces and tildes."""
+    folder = tmp_path / "Mobile Documents" / "iCloud~md~obsidian" / "Vellmark"
+    return Path(shutil.copytree(vault_expected.VAULT, folder))
+
+
+def test_a_shell_escaped_path_connects_the_vault(client, cid, icloud_vellmark):
+    status = set_vault(client, cid, shell_escaped(icloud_vellmark))
+
+    assert status["path"] == str(icloud_vellmark.resolve())
+
+
+def test_a_folder_whose_name_holds_a_backslash_is_used_as_typed(client, cid, tmp_path):
+    """Both a folder `A\\ B` and `A B` exist: the path as pasted wins."""
+    typed = tmp_path / "A\\ B"
+    shutil.copytree(vault_expected.VAULT, typed)
+    shutil.copytree(vault_expected.VAULT, tmp_path / "A B")
+
+    status = set_vault(client, cid, str(typed))
+
+    assert status["path"] == str(typed.resolve())
+
+
+def test_a_shell_escaped_path_to_no_folder_is_still_not_found(client, cid, tmp_path):
+    response = client.put(
+        vault_url(cid), json={"path": shell_escaped(tmp_path / "Mobile Documents" / "Gone")}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "vault_folder_not_found"
+
+
 @pytest.fixture
 def no_entry(tmp_path):
     """Lock a folder the way macOS privacy settings or permissions do; unlock it after."""
