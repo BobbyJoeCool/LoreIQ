@@ -26,9 +26,11 @@ def test_the_wheel_ships_the_package_data(tmp_path):
         check=True,
     )
     (wheel,) = tmp_path.glob("*.whl")
-    names = set(zipfile.ZipFile(wheel).namelist())
+    archive = zipfile.ZipFile(wheel)
+    names = set(archive.namelist())
 
-    assert "loreiq_core/packs/codm/persona.md" in names
+    assert "loreiq_core/packs/codm/pack.json" in names
+    assert "loreiq_core/packs/codm/personas/prep.md" in names
     assert "loreiq_core/packs/codm/lore_types.json" in names
     assert "loreiq_core/packs/codm/vault.json" in names
     assert "loreiq_core/migrations/0001_campaigns_and_lore.sql" in names
@@ -36,3 +38,7 @@ def test_the_wheel_ships_the_package_data(tmp_path):
     assert "loreiq_core/migrations/0003_obsidian_vault.sql" in names
     assert "loreiq_core/migrations/0004_lore_links.sql" in names
     assert "loreiq_core/migrations/0005_search_index.sql" in names
+    # The CoDM pack is found through its entry point, so the wheel must declare it.
+    (entry_points,) = [name for name in names if name.endswith(".dist-info/entry_points.txt")]
+    declared = archive.read(entry_points).decode()
+    assert "[loreiq.packs]\ncodm = loreiq_core.packs.codm" in declared

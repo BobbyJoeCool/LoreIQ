@@ -1,0 +1,12 @@
+{
+  "id": "codm",
+  "name": "CoDM",
+  "version": "1.0.0",
+  "description": "The Co-DM: fast, lore-grounded ideas for the Dungeon Master, who keeps the rules, the dice and the final say. Works with any game system.",
+  "personas": {
+    "prep": "personas/prep.md"
+  },
+  "templates": {},
+  "lore_types": "lore_types.json",
+  "vault": "vault.json"
+}

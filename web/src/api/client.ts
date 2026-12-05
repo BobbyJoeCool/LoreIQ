@@ -18,6 +18,7 @@ export type Campaign = Schemas['Campaign']
 export type CampaignCreate = Schemas['CampaignCreate']
 export type CampaignUpdate = Schemas['CampaignUpdate']
 export type CampaignErrorCode = Schemas['CampaignErrorDetail']['code']
+export type PackInfo = Schemas['PackInfo']
 export type LoreType = Schemas['LoreType']
 export type LoreTypeName = LoreType['type']
 export type LoreEntry = Schemas['LoreEntry']
@@ -142,7 +143,8 @@ export const openCampaign = (id: number) =>
 export const deleteCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}`, { method: 'DELETE' })
 
-export const listLoreTypes = () => request<LoreType[]>('/api/lore-types')
+/** The active edition pack: its name and lore types. */
+export const getPack = () => request<PackInfo>('/api/pack')
 
 const lorePath = (campaignId: number, entryId?: number) =>
   `/api/campaigns/${campaignId}/lore${entryId === undefined ? '' : `/${entryId}`}`

@@ -37,6 +37,7 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 ## Design docs
 
 - [Database design](docs/ERD.md): the entity-relationship diagram, every table and relationship, and why the schema is shaped the way it is.
+- [Edition packs](docs/Edition-Packs.md): how LoreIQ's persona, prompts and lore types are supplied by a pack, and the format of one.
 
 ## Requirements
 
@@ -88,6 +89,7 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 | --- | --- | --- |
 | `LOREIQ_HOST` | `127.0.0.1` | Address the server listens on |
 | `LOREIQ_PORT` | `8000` | Port the server listens on |
+| `LOREIQ_PACK` | `codm` | The [edition pack](docs/Edition-Packs.md) LoreIQ's persona, prompts and lore types come from |
 | `LOREIQ_OLLAMA_URL` | `http://localhost:11434` | Where Ollama is running |
 | `LOREIQ_CHAT_MODEL` | `gemma3:12b` | The Ollama model to chat with |
 | `LOREIQ_EMBED_MODEL` | `embeddinggemma` | The Ollama model that embeds lore for search; changing it re-embeds every note once |

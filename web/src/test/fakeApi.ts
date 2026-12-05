@@ -150,7 +150,9 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const fold = (text: string) => text.toLowerCase()
 
   const handleLore = (method: string, path: string, body: Partial<LoreEntry>): Response | null => {
-    if (path === '/api/lore-types') return Response.json(loreTypes)
+    if (path === '/api/pack') {
+      return Response.json({ id: 'codm', name: 'CoDM', version: '1.0.0', description: '', lore_types: loreTypes })
+    }
     const url = new URL(path, 'http://test')
     const match = url.pathname.match(/^\/api\/campaigns\/(\d+)\/(lore|tags)(?:\/(\d+))?$/)
     if (!match) return null

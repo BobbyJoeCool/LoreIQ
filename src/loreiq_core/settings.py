@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
     ollama_url: str = "http://localhost:11434"
+    # The edition pack LoreIQ's personas, prompts and lore types come from: the id
+    # of an installed pack (the loreiq.packs entry points).
+    pack: str = "codm"
     chat_model: str = "gemma3:12b"
     # Embeds lore for search. Changing it re-embeds every note once. Chosen by
     # measuring retrieval on a real campaign vault against nomic-embed-text.

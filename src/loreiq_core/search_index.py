@@ -25,7 +25,6 @@ import sqlite3
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 from typing import Literal
 
@@ -64,11 +63,11 @@ def query_prefix(model: str) -> str:
     return QUERY_PREFIXES.get(model.split(":", 1)[0], "")
 
 
-@cache
 def type_labels() -> dict[str, str]:
-    from loreiq_core.lore import lore_types  # lore.py imports this module
+    """The active pack's label for each lore type."""
+    from loreiq_core.pack import active_pack, lore_type_labels
 
-    return {item.type: item.label for item in lore_types()}
+    return lore_type_labels(active_pack().lore_types)
 
 
 # --- Chunks and keyword rows -------------------------------------------------------

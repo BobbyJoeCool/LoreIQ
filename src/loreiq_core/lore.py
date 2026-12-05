@@ -17,8 +17,6 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterator
-from functools import cache
-from importlib.resources import files
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -28,6 +26,7 @@ from loreiq_core.campaigns import NOT_FOUND as CAMPAIGN_NOT_FOUND
 from loreiq_core.campaigns import fetch as fetch_campaign
 from loreiq_core.db import get_db, utc_now
 from loreiq_core.errors import api_error
+from loreiq_core.pack import LoreType, LoreTypeName, active_pack
 from loreiq_core.search_index import index_entry, keyword_search
 
 router = APIRouter(tags=["lore"])
@@ -45,9 +44,6 @@ MAX_FIELD_KEY = 50
 MAX_FIELD_VALUE = 500
 EXCERPT_LENGTH = 200
 
-LoreTypeName = Literal[
-    "npc", "pc", "location", "faction", "item", "deity", "quest", "recap", "lore", "other"
-]
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NAME)]
 Body = Annotated[str, StringConstraints(max_length=MAX_BODY)]
@@ -58,27 +54,12 @@ FieldKey = Annotated[
 FieldValue = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_FIELD_VALUE)]
 
 
-# --- Lore types, from the CoDM pack ------------------------------------------------
+# --- Lore types, from the active pack -----------------------------------------------
 
 
-class LoreType(BaseModel):
-    type: LoreTypeName
-    label: str
-    suggested_fields: list[str] = Field(description="Field names the editor offers for this type")
-
-
-@cache
 def lore_types() -> list[LoreType]:
-    """The pack's lore types: labels and suggested fields, in display order."""
-    data = json.loads(
-        files("loreiq_core.packs.codm").joinpath("lore_types.json").read_text(encoding="utf-8")
-    )
-    return [LoreType(**item) for item in data["types"]]
-
-
-@router.get("/lore-types")
-def list_lore_types() -> list[LoreType]:
-    return lore_types()
+    """The active pack's lore types: labels and suggested fields, in display order."""
+    return list(active_pack().lore_types)
 
 
 # --- Models --------------------------------------------------------------------------

@@ -11,17 +11,16 @@ into their text. Infobox lines (`**Race:** Dwarf` inside a callout) become field
 
 import fnmatch
 import hashlib
-import json
 import os
 import re
 import stat
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cache
-from importlib.resources import files
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 
@@ -39,17 +38,26 @@ class VaultRules:
     extra_excludes: tuple[str, ...] = ()  # a campaign's own globs, on vault paths
 
 
-@cache
-def default_rules() -> VaultRules:
-    data = json.loads(
-        files("loreiq_core.packs.codm").joinpath("vault.json").read_text(encoding="utf-8")
-    )
+def vault_rules_from(data: Mapping[str, Any]) -> VaultRules:
+    """The reader's rules from a pack's vault mapping."""
     return VaultRules(
         skip_folders=tuple(data["skip_folders"]),
         max_note_bytes=data["max_note_bytes"],
         plugin_blocks=tuple(data["plugin_blocks"]),
         infobox_callouts=tuple(data["infobox_callouts"]),
     )
+
+
+def default_rules() -> VaultRules:
+    """The active pack's rules."""
+    from loreiq_core.pack import active_pack  # the pack checks its mapping with this module
+
+    return rules_of(active_pack())
+
+
+@cache
+def rules_of(pack: Any) -> VaultRules:
+    return vault_rules_from(pack.vault)
 
 
 def matches(name: str, patterns: tuple[str, ...]) -> bool:

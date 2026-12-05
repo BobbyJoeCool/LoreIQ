@@ -21,8 +21,6 @@ normal 503 instead of an error buried in a 200 stream.
 import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
-from functools import cache
-from importlib.resources import files
 from typing import Annotated, Literal
 
 import anyio
@@ -39,6 +37,7 @@ from loreiq_core.models import (
     ModelUnavailable,
     get_chat_model,
 )
+from loreiq_core.pack import active_pack
 from loreiq_core.prompt import LORE_INTRO, build_system_prompt
 from loreiq_core.retrieve import LORE_BUDGET, ReasonKind, Retrieval, estimate_tokens, find_lore
 
@@ -56,10 +55,9 @@ DISCONNECT_POLL_SECONDS = 0.2
 logger = logging.getLogger(__name__)
 
 
-@cache
 def persona() -> str:
-    """The CoDM pack's persona, shipped inside the package."""
-    return files("loreiq_core.packs.codm").joinpath("persona.md").read_text(encoding="utf-8")
+    """The active pack's persona for the chat, which is Prep mode."""
+    return active_pack().persona("prep")
 
 
 # --- Request ----------------------------------------------------------------------

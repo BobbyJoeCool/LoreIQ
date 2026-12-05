@@ -9,14 +9,13 @@ The mapping is data in the CoDM pack's vault.json, so another world's folder
 names are a config change, not a code change.
 """
 
-import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
-from importlib.resources import files
 from pathlib import PurePosixPath
-from typing import get_args
+from typing import Any, get_args
 
-from loreiq_core.lore import LoreTypeName
+from loreiq_core.pack import LoreTypeName, Pack, active_pack
 from loreiq_core.vault import nfc
 
 LORE_TYPES = frozenset(get_args(LoreTypeName))
@@ -40,17 +39,24 @@ class ClassifyRules:
                 raise ValueError(f"Unknown lore type in the vault mapping: {lore_type}")
 
 
-@cache
-def default_classify_rules() -> ClassifyRules:
-    data = json.loads(
-        files("loreiq_core.packs.codm").joinpath("vault.json").read_text(encoding="utf-8")
-    )
+def classify_rules_from(data: Mapping[str, Any]) -> ClassifyRules:
+    """The classifier's rules from a pack's vault mapping."""
     return ClassifyRules(
         folder_types=data["folder_types"],
         dm_only_folders=tuple(data["dm_only_folders"]),
         tag_types=data["tag_types"],
         dm_only_tags=tuple(data["dm_only_tags"]),
     )
+
+
+def default_classify_rules() -> ClassifyRules:
+    """The active pack's rules."""
+    return rules_of(active_pack())
+
+
+@cache
+def rules_of(pack: Pack) -> ClassifyRules:
+    return classify_rules_from(pack.vault)
 
 
 @dataclass(frozen=True)

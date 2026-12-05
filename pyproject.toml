@@ -18,6 +18,10 @@ dependencies = [
 [project.scripts]
 loreiq = "loreiq_core.__main__:main"
 
+# Edition packs: id = the package holding the pack folder (its pack.json).
+[project.entry-points."loreiq.packs"]
+codm = "loreiq_core.packs.codm"
+
 [dependency-groups]
 dev = [
     "pytest",
