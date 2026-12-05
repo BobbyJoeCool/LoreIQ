@@ -125,6 +125,9 @@ class Pack:
     # Changes whenever the vault mapping does: an import re-reads every note then,
     # since an unchanged file may now get another type, DM-only flag or fields.
     vault_fingerprint: str = ""
+    # Changes when anything a search chunk is built from does: the type labels (in
+    # each chunk's embedded text) and the vault rules (which blocks are left out).
+    index_fingerprint: str = ""
 
     def persona(self, mode: Mode) -> str:
         return self.personas[mode]
@@ -196,6 +199,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
         lore_types=lore_types,
         vault=vault,
         vault_fingerprint=fingerprint(vault),
+        index_fingerprint=fingerprint({"labels": lore_type_labels(lore_types), "vault": vault}),
     )
 
 

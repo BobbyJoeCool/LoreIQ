@@ -123,6 +123,8 @@ A pack shipped as its own Python package declares the same table in its own `pyp
 
 The `LOREIQ_PACK` setting (in `.env` or the environment) picks the active pack by id. It defaults to `codm`. The web app reads the active pack from `GET /api/pack`.
 
+Switching packs on an existing campaign is safe. The next vault import applies the new pack's vault rules to every note, including notes whose files haven't changed. When LoreIQ starts, it also rebuilds the search chunks of every entry, hand-written ones included, if the new pack's labels or rules change how they're built. Chunks whose text stays the same keep their embeddings.
+
 ## Checks at startup
 
 LoreIQ loads and checks the whole pack when it starts. Any problem stops it with a message naming the pack and the file, rather than failing in the middle of a session. Problems it catches:

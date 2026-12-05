@@ -93,3 +93,8 @@ erDiagram
         TEXT model "the model that built lore_vectors"
         INTEGER dimensions "its vectors' length"
     }
+
+    search_rules {
+        INTEGER id PK "always 1"
+        TEXT rules "fingerprint of the pack rules chunks were built under"
+    }

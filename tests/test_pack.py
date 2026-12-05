@@ -14,6 +14,7 @@ from fixtures import vault_expected
 from loreiq_core import pack
 from loreiq_core.chat import persona
 from loreiq_core.classify import classify, default_classify_rules
+from loreiq_core.db import connect
 from loreiq_core.lore import LoreTypeName
 from loreiq_core.pack import PackError, Template, load
 from loreiq_core.vault import default_rules
@@ -364,3 +365,45 @@ def test_switching_packs_reapplies_the_new_rules_to_unchanged_notes(
     lore = second.get(f"/api/campaigns/{cid}/lore").json()
     southmarch = next(e for e in lore if e["vault_file"] == "Locations/Southmarch.md")
     assert southmarch["type"] == "other"
+
+
+DATAVIEW_BODY = 'The quarry master.\n\n```dataview\nLIST FROM "Granite Ledger"\n```\n'
+
+
+def chunk_texts(client) -> str:
+    connection = connect(client.app.state.db_path)
+    try:
+        return " ".join(text for (text,) in connection.execute("SELECT text FROM lore_chunks"))
+    finally:
+        connection.close()
+
+
+def test_switching_packs_rechunks_hand_written_entries(make_client, with_minimal, caplog):
+    """CoDM leaves dataview blocks out of search; the minimal pack keeps them. A
+    hand-written entry's chunks follow the pack once LoreIQ starts with it."""
+    first = make_client()
+    cid = first.post("/api/campaigns", json={"name": "Vellmark"}).json()["id"]
+    created = first.post(
+        f"/api/campaigns/{cid}/lore", json={"type": "npc", "name": "Orla", "body": DATAVIEW_BODY}
+    )
+    assert created.status_code == 201
+    assert first.app.state.indexer.settled.wait(30)
+    assert "Granite Ledger" not in chunk_texts(first)
+
+    second = make_client(pack="minimal")
+    assert second.app.state.indexer.settled.wait(30)
+
+    assert "Granite Ledger" in chunk_texts(second)
+    assert "the pack changed, 1 entries chunked again" in caplog.text
+
+
+def test_the_same_pack_doesnt_rechunk_at_startup(make_client, caplog):
+    first = make_client()
+    cid = first.post("/api/campaigns", json={"name": "Vellmark"}).json()["id"]
+    first.post(f"/api/campaigns/{cid}/lore", json={"type": "npc", "name": "Orla", "body": "Hi."})
+    assert first.app.state.indexer.settled.wait(30)
+
+    second = make_client()
+    assert second.app.state.indexer.settled.wait(30)
+
+    assert "chunked again" not in caplog.text

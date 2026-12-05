@@ -368,8 +368,30 @@ class Indexer:
 
 
 def index_unindexed(db: sqlite3.Connection) -> None:
+    rechunk_if_rules_changed(db)
     for entry_id in unindexed_entries(db):
         index_entry(db, entry_id)
+
+
+def rechunk_if_rules_changed(db: sqlite3.Connection) -> None:
+    """Chunk every entry again if the active pack builds chunks differently from the
+    pack the index was built under. Unchanged chunks keep their embeddings."""
+    from loreiq_core.pack import active_pack
+
+    rules = active_pack().index_fingerprint
+    row = db.execute("SELECT rules FROM search_rules WHERE id = 1").fetchone()
+    if row is not None and row[0] == rules:
+        return
+    entries = [entry_id for (entry_id,) in db.execute("SELECT id FROM lore_entries")]
+    for entry_id in entries:
+        index_entry(db, entry_id)
+    db.execute(
+        "INSERT INTO search_rules (id, rules) VALUES (1, ?)"
+        " ON CONFLICT (id) DO UPDATE SET rules = excluded.rules",
+        (rules,),
+    )
+    if row is not None:
+        logger.info("search index: the pack changed, %d entries chunked again", len(entries))
 
 
 def describe(error: ModelError, model: str) -> str:

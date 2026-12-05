@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 5** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, then `0005_search_index.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
+**Schema version 6** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, then `0006_search_rules.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -114,6 +114,11 @@ erDiagram
         TEXT model "the model that built lore_vectors"
         INTEGER dimensions "its vectors' length"
     }
+
+    search_rules {
+        INTEGER id PK "always 1"
+        TEXT rules "fingerprint of the pack rules chunks were built under"
+    }
 ```
 
 How to read it: `||--o{` means "one to zero or more", and `|o--o{` "zero or one to zero or more" (a link may point at no entry yet). One campaign holds any number of lore entries; each lore entry belongs to exactly one campaign. `PK` is a primary key, `FK` a foreign key, `UK` a unique key.
@@ -202,9 +207,11 @@ Chunks are written in the same transaction as their entry: by the vault import f
 
 An FTS5 full-text table for keyword search, one row per chunk (its `rowid` is the chunk's id), with the entry's name and aliases in every row so a name finds all of its entry's chunks. SQLite ranks matches with BM25. Accents fold (`Elfric` finds `Élfric`). A trigger deletes a chunk's row with the chunk, including when a cascade deletes the chunk with its entry.
 
-### `lore_vectors` and `search_index`
+### `lore_vectors`, `search_index` and `search_rules`
 
 `lore_vectors` is a [sqlite-vec](https://github.com/asg017/sqlite-vec) table: one embedding per chunk, from the Ollama model named by `LOREIQ_EMBED_MODEL`, compared by cosine distance. A vector table's length is fixed when it's created and depends on the model (768 for `embeddinggemma`, the default), so LoreIQ creates it rather than a migration. `search_index` holds one row: the model that built `lore_vectors` and its length. When the setting names a different model, LoreIQ drops `lore_vectors`, creates it again for the new model, and embeds every chunk.
+
+`search_rules` holds one row: a fingerprint of the edition pack rules the chunks were built under, its lore-type labels (part of each chunk's embedded text) and its vault rules (which blocks a body's chunks leave out). When the active pack's fingerprint differs, LoreIQ chunks every entry again on its next index pass; a chunk whose text is unchanged keeps its id and its embedding. It's a table of its own because `search_index` has a row only once something has been embedded, while keyword chunks exist before that.
 
 Embedding happens in the background, after every import and save, a batch at a time, so search by keyword works at once and by meaning a little later. A chunk without a vector is simply waiting: when Ollama isn't running or the model isn't installed, the vault panel says so and the next import or save tries again. Vectors of deleted chunks are removed at the end of each pass.
 
