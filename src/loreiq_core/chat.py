@@ -21,6 +21,7 @@ normal 503 instead of an error buried in a 200 stream.
 import logging
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Literal
 
 import anyio
@@ -31,6 +32,7 @@ from loreiq_core.campaigns import NOT_FOUND, Campaign, fetch
 from loreiq_core.db import connect
 from loreiq_core.models import (
     ChatModel,
+    EmbedModel,
     Message,
     ModelError,
     ModelNotFound,
@@ -40,6 +42,7 @@ from loreiq_core.models import (
 from loreiq_core.pack import active_pack
 from loreiq_core.prompt import LORE_INTRO, build_system_prompt
 from loreiq_core.retrieve import LORE_BUDGET, ReasonKind, Retrieval, estimate_tokens, find_lore
+from loreiq_core.settings import Settings
 
 router = APIRouter(tags=["chat"])
 
@@ -196,16 +199,33 @@ def lore_budget(campaign: Campaign, history: Sequence[ChatMessage], num_ctx: int
 async def lore_for(
     campaign: Campaign, history: Sequence[ChatMessage], request: Request, chat_model: ChatModel
 ) -> Retrieval:
+    """The lore for the conversation's latest message, as the request's app finds it."""
+    return await chat_lore(
+        request.app.state.db_path,
+        campaign,
+        history,
+        chat_model,  # Ollama's client embeds too
+        request.app.state.settings,
+    )
+
+
+async def chat_lore(
+    db_path: Path,
+    campaign: Campaign,
+    history: Sequence[ChatMessage],
+    embedder: EmbedModel,
+    settings: Settings,
+) -> Retrieval:
     """The lore for the conversation's latest message. On a connection of its own,
-    closed before the reply streams (see chat_campaign)."""
-    settings = request.app.state.settings
-    connection = connect(request.app.state.db_path)
+    closed before the reply streams (see chat_campaign). The eval set calls this
+    directly, so it measures exactly what the chat sends."""
+    connection = connect(db_path)
     try:
         found = await find_lore(
             connection,
             campaign.id,
             [Message(m.role, m.content) for m in history],
-            chat_model,  # Ollama's client embeds too
+            embedder,
             settings.embed_model,
             budget=lore_budget(campaign, history, settings.num_ctx),
         )

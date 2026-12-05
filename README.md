@@ -109,3 +109,15 @@ npm run test:e2e   # end-to-end tests (Playwright, against a fake Ollama)
 ```
 
 Open <http://127.0.0.1:5173> while `npm run dev` runs. Ctrl+C stops both servers. The first E2E run needs the Playwright browser: `npm --prefix web exec -- playwright install chromium`.
+
+#### Prompt eval set
+
+The eval set measures prompt and model changes on the real model, so "is this better?" has an answer. It asks a fixed set of questions about the test vault, answers each one exactly as the chat does, and checks every reply: the number of options and their length, the campaign names it should use, and the things the Co-DM never does (dice, rules, deciding what the players do). It needs Ollama and the models, so it runs locally, never in CI.
+
+```bash
+uv run python -m loreiq_core.evals --model gemma3:12b         # every case, once
+uv run python -m loreiq_core.evals --cases prep --repeat 3    # one case file, three runs each
+uv run python -m loreiq_core.evals --compare evals/reports/A.json evals/reports/B.json
+```
+
+Each run writes a Markdown report and a JSON file to `evals/reports/`. The report holds a summary table, the time to the first word and the total time for every case, and every reply in full. `--compare` lines two runs up case by case and marks what changed between them: the model, the prompts, the cases or the commit. The cases live in [`evals/cases/`](evals/cases/), and the top of each file explains the checks.
