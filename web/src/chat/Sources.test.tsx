@@ -62,5 +62,13 @@ describe('Sources', () => {
 
     expect(screen.getByText('No campaign notes used')).toBeInTheDocument()
     expect(screen.queryByText(/^Used:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Searched by names and keywords only/)).not.toBeInTheDocument()
+  })
+
+  it('says why search was limited when no notes were found', () => {
+    show([], "Can't reach Ollama.")
+
+    expect(screen.getByText('No campaign notes used')).toBeInTheDocument()
+    expect(screen.getByText("Searched by names and keywords only: Can't reach Ollama.")).toBeVisible()
   })
 })

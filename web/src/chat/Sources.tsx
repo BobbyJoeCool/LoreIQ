@@ -11,6 +11,8 @@ import styles from './Sources.module.css'
 
 const SHOWN = 5
 
+const searchedWithout = (note: string) => `Searched by names and keywords only: ${note}`
+
 function reasonText(reason: SourceReason): string {
   switch (reason.kind) {
     case 'named':
@@ -27,7 +29,14 @@ function reasonText(reason: SourceReason): string {
 export function Sources({ campaignId, sources }: { campaignId: number; sources: TurnSources }) {
   const { entries, searchNote } = sources
   if (entries.length === 0) {
-    return <p className={styles.sources}>No campaign notes used</p>
+    // With the reason when meaning search was down: "none relevant" and "couldn't
+    // search properly" look the same otherwise.
+    return (
+      <div className={styles.sources}>
+        <p className={styles.used}>No campaign notes used</p>
+        {searchNote && <p className={styles.used}>{searchedWithout(searchNote)}</p>}
+      </div>
+    )
   }
   const more = entries.length - SHOWN
   const link = (entry: Source) => (
@@ -55,7 +64,7 @@ export function Sources({ campaignId, sources }: { campaignId: number; sources: 
             </li>
           ))}
         </ul>
-        {searchNote && <p>Searched by names and keywords only: {searchNote}</p>}
+        {searchNote && <p>{searchedWithout(searchNote)}</p>}
       </details>
     </div>
   )
