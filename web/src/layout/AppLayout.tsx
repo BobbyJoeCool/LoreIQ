@@ -1,5 +1,5 @@
 // Every screen's frame: the header (logo, campaign switcher, section tabs, Settings)
-// and main.
+// and main. On a phone, the Live screen's header shrinks to one row (D107).
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { parseCampaignId } from '../campaigns/campaign'
 import styles from './AppLayout.module.css'
@@ -8,10 +8,11 @@ import { CampaignSwitcher } from './CampaignSwitcher'
 export function AppLayout() {
   const match = useMatch('/campaigns/:campaignId/*')
   const campaignId = parseCampaignId(match?.params.campaignId)
+  const live = useMatch('/campaigns/:campaignId/live') !== null
 
   return (
     <div className={styles.shell}>
-      <header className={styles.header}>
+      <header className={styles.header} data-compact={live || undefined}>
         <h1 className={styles.title}>
           <Link to="/">LoreIQ</Link>
         </h1>
@@ -32,7 +33,10 @@ export function AppLayout() {
           </>
         )}
         <NavLink to="/settings" className={`${styles.tab} ${styles.settings}`}>
-          Settings
+          <span aria-hidden="true" className={styles.gear}>
+            ⚙&#xFE0E;
+          </span>
+          <span className={styles.settingsLabel}>Settings</span>
         </NavLink>
       </header>
       <main className={styles.main}>

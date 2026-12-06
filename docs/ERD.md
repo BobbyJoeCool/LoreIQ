@@ -235,7 +235,7 @@ Embedding happens in the background, after every import and save, a batch at a t
 
 ### `live_cards`
 
-The Live feed: one card per quick-button reply, shown newest first on the Live screen. The server saves a card when its reply stream ends, `done` when the reply finished and `stopped` when the DM pressed Stop partway (the text so far is kept); a reply that fails with a model error isn't saved. `button` is the edition pack's button id, and the screen shows the active pack's label for it. `sources` is a JSON snapshot of the lore the reply was given, so a card keeps its sources after a reload even if an entry is later renamed or deleted. Cards stay until the DM clears the feed or deletes the campaign.
+The Live feed: one card per quick-button reply. The API pages them newest first; the Live screen shows them like a chat, newest at the bottom. The server saves a card when its reply stream ends, `done` when the reply finished and `stopped` when the DM pressed Stop partway (the text so far is kept); a reply that fails with a model error isn't saved. `button` is the edition pack's button id, and the screen shows the active pack's label for it. `sources` is a JSON snapshot of the lore the reply was given, so a card keeps its sources after a reload even if an entry is later renamed or deleted. Cards stay until the DM clears the feed or deletes the campaign.
 
 ### `app_settings`
 

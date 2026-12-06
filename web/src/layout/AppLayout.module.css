@@ -57,6 +57,11 @@
   margin-left: 0;
 }
 
+/* The gear stands in for the word only in the Live screen's phone header. */
+.gear {
+  display: none;
+}
+
 .main {
   flex: 1;
   display: flex;
@@ -85,5 +90,52 @@
   .tabs + .settings {
     flex: 0;
     margin-left: auto;
+  }
+}
+
+/* The Live screen on a phone: one row, no logo, a gear for Settings, so the feed
+   and buttons get the screen (D107). */
+@media (max-width: 40rem) {
+  .header[data-compact] {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    padding: 0.4rem 0.5rem;
+    padding-top: max(0.4rem, env(safe-area-inset-top));
+  }
+
+  /* Gone, not just hidden: its link would otherwise take keyboard focus unseen. */
+  .header[data-compact] .title {
+    display: none;
+  }
+
+  .header[data-compact] .tabs {
+    flex-basis: auto;
+    order: 0;
+    margin-left: auto;
+  }
+
+  .header[data-compact] .tab {
+    flex: none;
+    padding: 0.35rem 0.55rem;
+  }
+
+  .header[data-compact] .settings {
+    flex: none;
+    margin-left: 0;
+  }
+
+  .header[data-compact] .gear {
+    display: inline;
+    font-size: 1.25rem;
+    line-height: 1;
+  }
+
+  .header[data-compact] .settingsLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

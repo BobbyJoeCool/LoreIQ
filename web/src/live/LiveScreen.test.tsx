@@ -49,7 +49,7 @@ describe('the Live screen', () => {
     expect(tap?.body).toEqual({ input: 'in Brinemoor', mode: 'live' })
   })
 
-  it('shows the saved feed newest first, with stopped cards marked', async () => {
+  it('shows the saved feed oldest first, newest at the bottom, with stopped cards marked (D105)', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
     api.cards.set(1, [
       liveCard(1, { button: 'tavern' }),
@@ -58,10 +58,10 @@ describe('the Live screen', () => {
     renderRoute('/campaigns/1/live')
 
     await waitFor(() => expect(cards()).toHaveLength(2))
-    expect(within(cards()[0]).getByRole('heading')).toHaveTextContent('NPC')
-    expect(within(cards()[0]).getByText('Stopped')).toBeInTheDocument()
-    expect(within(cards()[1]).getByRole('heading')).toHaveTextContent('Tavern')
-    expect(within(cards()[1]).queryByText('Stopped')).not.toBeInTheDocument()
+    expect(within(cards()[0]).getByRole('heading')).toHaveTextContent('Tavern')
+    expect(within(cards()[0]).queryByText('Stopped')).not.toBeInTheDocument()
+    expect(within(cards()[1]).getByRole('heading')).toHaveTextContent('NPC')
+    expect(within(cards()[1]).getByText('Stopped')).toBeInTheDocument()
   })
 
   it('shows a card whose button the pack no longer has by its id, without Again', async () => {
@@ -74,7 +74,7 @@ describe('the Live screen', () => {
     expect(within(cards()[0]).queryByRole('button', { name: 'Again' })).not.toBeInTheDocument()
   })
 
-  it('runs Again with the same button and context, as a new card on top (D96)', async () => {
+  it('runs Again with the same button and context, as a new card at the bottom (D96)', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
     api.cards.set(1, [liveCard(1, { button: 'name', input: 'a ship' })])
     renderRoute('/campaigns/1/live')
@@ -83,7 +83,7 @@ describe('the Live screen', () => {
     await userEvent.click(within(cards()[0]).getByRole('button', { name: 'Again' }))
 
     await waitFor(() => expect(cards()).toHaveLength(2))
-    expect(within(cards()[0]).getByText('A name a ship')).toBeInTheDocument()
+    expect(within(cards()[1]).getByText('A name a ship')).toBeInTheDocument()
     const tap = api.calls.find((call) => call.path === '/api/campaigns/1/quick/name')
     expect(tap?.body).toEqual({ input: 'a ship', mode: 'live' })
   })
@@ -163,15 +163,47 @@ describe('the Live screen', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('loads older cards with Show older', async () => {
+  it('loads older cards above the rest with Show older', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
-    api.cards.set(1, Array.from({ length: 52 }, (_, index) => liveCard(index + 1)))
+    api.cards.set(
+      1,
+      Array.from({ length: 52 }, (_, index) => liveCard(index + 1, { input: `card ${index + 1}` })),
+    )
     renderRoute('/campaigns/1/live')
 
     await waitFor(() => expect(cards()).toHaveLength(50))
+    expect(cards()[0]).toHaveTextContent('“card 3”')
+    expect(cards()[49]).toHaveTextContent('“card 52”')
     await userEvent.click(screen.getByRole('button', { name: 'Show older' }))
     await waitFor(() => expect(cards()).toHaveLength(52))
+    expect(cards()[0]).toHaveTextContent('“card 1”')
+    expect(cards()[51]).toHaveTextContent('“card 52”')
     expect(screen.queryByRole('button', { name: 'Show older' })).not.toBeInTheDocument()
+  })
+
+  it('puts the context line and buttons after the feed, an odd last button on a row of its own', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/live')
+
+    const name = await button('🏷️ Name')
+    const feed = screen.getByRole('region', { name: 'Live feed' })
+    const controls = screen.getByRole('form', { name: 'Quick buttons' })
+    expect(feed.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(name).toHaveAttribute('data-wide')
+    expect(await button('🧑 NPC')).not.toHaveAttribute('data-wide')
+  })
+
+  it('says when the screen can’t be kept on', async () => {
+    vi.stubGlobal('isSecureContext', false)
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/live')
+
+    const note = await screen.findByText(
+      'The screen may go dark: browsers only keep it on over HTTPS.',
+    )
+    // Beside the buttons, not in the feed, where it would scroll out of sight.
+    expect(screen.getByRole('form', { name: 'Quick buttons' })).toContainElement(note)
+    expect(screen.getByRole('region', { name: 'Live feed' })).not.toContainElement(note)
   })
 
   it('disables the buttons and offers Stop while a reply streams', async () => {

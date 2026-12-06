@@ -3,6 +3,8 @@
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
+  /* Read at arm's length in dim light (D108). */
+  font-size: 1.0625rem;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   background: var(--surface);
@@ -18,7 +20,7 @@
 .title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.05rem;
+  font-size: 1.2rem;
 }
 
 .input {
