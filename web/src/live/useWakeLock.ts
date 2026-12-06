@@ -30,6 +30,12 @@ export function useWakeLock(): WakeLockState {
           return
         }
         lock = granted
+        // The browser can also take the lock back while the page is in view
+        // (low battery, say): then the screen can go dark, so say so. A release
+        // while hidden is the usual one, and coming back asks again.
+        granted.addEventListener('release', () => {
+          if (active && document.visibilityState === 'visible') setState('refused')
+        })
         setState('on')
       } catch {
         // Refused: battery saver, say, or the page lost focus first.

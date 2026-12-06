@@ -13,7 +13,16 @@ function fakeWakeLock(request: () => Promise<WakeLockSentinel>) {
   return wakeLock
 }
 
-const sentinel = () => ({ release: vi.fn(async () => {}) }) as unknown as WakeLockSentinel
+// A sentinel that, like the browser's, fires "release" when it lets go.
+function sentinel() {
+  const lock = new EventTarget() as WakeLockSentinel
+  Object.assign(lock, {
+    release: vi.fn(async () => {
+      lock.dispatchEvent(new Event('release'))
+    }),
+  })
+  return lock
+}
 
 function setVisibility(state: DocumentVisibilityState) {
   Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
@@ -49,6 +58,38 @@ describe('useWakeLock', () => {
     act(() => setVisibility('visible'))
 
     await waitFor(() => expect(wakeLock.request).toHaveBeenCalledTimes(2))
+  })
+
+  it('reports a lock the browser takes back while the screen is open (low battery, say)', async () => {
+    vi.stubGlobal('isSecureContext', true)
+    const lock = sentinel()
+    fakeWakeLock(async () => lock)
+    const { result } = renderHook(() => useWakeLock())
+    await waitFor(() => expect(result.current).toBe('on'))
+
+    act(() => {
+      lock.dispatchEvent(new Event('release'))
+    })
+
+    expect(result.current).toBe('refused')
+  })
+
+  it('stays quiet about a release while the page is hidden, and asks again on return', async () => {
+    vi.stubGlobal('isSecureContext', true)
+    const lock = sentinel()
+    const wakeLock = fakeWakeLock(async () => lock)
+    const { result } = renderHook(() => useWakeLock())
+    await waitFor(() => expect(result.current).toBe('on'))
+
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+      lock.dispatchEvent(new Event('release'))
+    })
+    expect(result.current).toBe('on')
+    act(() => setVisibility('visible'))
+
+    await waitFor(() => expect(wakeLock.request).toHaveBeenCalledTimes(2))
+    expect(result.current).toBe('on')
   })
 
   it('reports plain HTTP, where browsers don’t offer it, without asking', () => {
