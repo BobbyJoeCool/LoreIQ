@@ -174,10 +174,13 @@ export function useModelSettings() {
   return useQuery({ queryKey: modelSettingsKey, queryFn: getModelSettings })
 }
 
-/** Saves one change; the answer is the whole new state, so the screen shows it as is. */
+/** Saves one change; the answer is the whole new state, so the screen shows it as is.
+ * Saves from every card run one at a time, so each answer already includes the
+ * changes before it and the last one to arrive is the newest. */
 export function useChangeModelSettings() {
   const queryClient = useQueryClient()
   return useMutation({
+    scope: { id: 'model-settings' },
     mutationFn: ({ mode, change }: { mode: Mode; change: ModeChange }) =>
       changeModelSettings(mode, change),
     onSuccess: (settings) => queryClient.setQueryData(modelSettingsKey, settings),

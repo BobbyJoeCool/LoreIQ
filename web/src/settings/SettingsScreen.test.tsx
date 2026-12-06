@@ -60,6 +60,37 @@ describe('the Settings screen', () => {
     expect(within(await mode('Prep')).queryByText('Saved.')).not.toBeInTheDocument()
   })
 
+  it('keeps both modes’ changes when the second starts before the first is answered', async () => {
+    const api = fakeApi()
+    // The first save's answer is held back until the second is underway, so it
+    // describes the state from before the second change.
+    const inner = globalThis.fetch
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let first = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init: RequestInit = {}) => {
+        const response = await inner(input, init)
+        if (init.method === 'PUT' && first) {
+          first = false
+          await held
+        }
+        return response
+      }),
+    )
+    renderRoute('/settings')
+
+    await userEvent.selectOptions(await modelOf('Live'), 'fake-model:latest')
+    await userEvent.selectOptions(await keepAliveOf('Prep'), '1 hour')
+    release()
+
+    expect(await within(await mode('Prep')).findByText('Saved.')).toBeInTheDocument()
+    await waitFor(() => expect(api.calls.filter((call) => call.method === 'PUT')).toHaveLength(2))
+    expect(await modelOf('Live')).toHaveValue('fake-model:latest')
+    expect(await keepAliveOf('Prep')).toHaveDisplayValue('1 hour')
+  })
+
   it('saves a keep-alive, and resets the mode to its defaults', async () => {
     const api = fakeApi()
     renderRoute('/settings')
