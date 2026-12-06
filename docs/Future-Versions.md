@@ -7,6 +7,7 @@ What comes after v1.0.0. These plans are agreed in outline. Details get settled 
 - [v1.1.0 — Obsidian plugin](#v110--obsidian-plugin)
 - [v1.2.0 — Cloud model providers](#v120--cloud-model-providers)
 - [v1.3.0 — Session log and recaps](#v130--session-log-and-recaps)
+- [v1.4.0 — A fuller chat history](#v140--a-fuller-chat-history)
 - [Why this order](#why-this-order)
 
 ## v1.1.0 — Obsidian plugin
@@ -97,6 +98,25 @@ flowchart LR
 - Whether the latest log lines feed into Live prompts, so the Co-DM knows what just happened at the table.
 - How a recap reaches Obsidian from the web app: a copy-as-Markdown button, the plugin, or both.
 
+## v1.4.0 — A fuller chat history
+
+**Goal:** make the saved chats from v1 easy to find and pick up again.
+
+v1 saves every conversation, titles it from the first prompt and lists it on a History screen, where older chats can be read but not continued. v1.4.0 builds on that.
+
+### What v1.4.0 adds
+
+- **Search** across a campaign's saved chats.
+- **Folders** to group chats.
+- **Continuing an older chat** where it left off.
+- **Branching a new chat:** LoreIQ summarizes a long conversation and starts a fresh one from that summary, so a small model's context window doesn't fill up.
+
+### Still to decide for v1.4.0
+
+- Whether search covers titles only or the full text of every message.
+- Whether a branched chat links back to the one it came from.
+- Whether the Obsidian plugin's conversations are saved to the same history.
+
 ## Why this order
 
-The plugin comes first because it needs no new model features: it works on v1's local setup. Cloud providers then plug in behind the server, so the plugin gets them with no change beyond showing the provider badge, and the DM-only rule for cloud prompts covers both clients from one place. Session logs and recaps come last: they build on the Live screen at the table and on the plugin for saving recaps into the vault, so both are in place first.
+The plugin comes first because it needs no new model features: it works on v1's local setup. Cloud providers then plug in behind the server, so the plugin gets them with no change beyond showing the provider badge, and the DM-only rule for cloud prompts covers both clients from one place. Session logs and recaps come last: they build on the Live screen at the table and on the plugin for saving recaps into the vault, so both are in place first. The fuller chat history then builds on the saved chats v1 already keeps.

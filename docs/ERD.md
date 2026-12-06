@@ -318,4 +318,5 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
+- **Chat history (v1.0):** saved conversations and their messages, with a title per conversation, so past chats can be listed and read.
 - **Session log (v1.3):** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).
