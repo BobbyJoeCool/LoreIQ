@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from loreiq_core.access import MAC_ONLY, require_mac
 from loreiq_core.db import get_db, utc_now
 from loreiq_core.errors import api_error
 
@@ -156,9 +157,11 @@ def open_campaign(campaign_id: int, db: Db) -> Response:
     return Response(status_code=204)
 
 
-@router.delete("/{campaign_id}", status_code=204, responses=NOT_FOUND)
+@router.delete("/{campaign_id}", status_code=204, responses={**NOT_FOUND, **MAC_ONLY})
 def delete_campaign(campaign_id: int, request: Request, db: Db) -> Response:
-    """Delete the campaign and everything in it (its lore, aliases and tags)."""
+    """Delete the campaign and everything in it (its lore, aliases and tags).
+    Only the Mac running LoreIQ may (D72): a paired phone can't."""
+    require_mac(request)
     cursor = db.execute("DELETE FROM campaigns WHERE id = ?", (campaign_id,))
     if cursor.rowcount == 0:
         fetch(db, campaign_id)  # raises the 404

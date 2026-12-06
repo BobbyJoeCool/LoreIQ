@@ -396,7 +396,7 @@ def test_disconnect_before_the_first_token_closes_the_model_stream(settings):
         with socket.create_connection(("127.0.0.1", port)) as sock:
             sock.sendall(
                 f"POST {path} HTTP/1.1\r\n".encode()
-                + b"Host: test\r\nContent-Type: application/json\r\n"
+                + b"Host: 127.0.0.1\r\nContent-Type: application/json\r\n"
                 + f"Content-Length: {len(body)}\r\n\r\n".encode()
                 + body
             )
@@ -438,7 +438,7 @@ def test_disconnect_while_the_question_is_embedded_cancels_the_embedding(setting
         with socket.create_connection(("127.0.0.1", port)) as sock:
             sock.sendall(
                 f"POST {path} HTTP/1.1\r\n".encode()
-                + b"Host: test\r\nContent-Type: application/json\r\n"
+                + b"Host: 127.0.0.1\r\nContent-Type: application/json\r\n"
                 + f"Content-Length: {len(body)}\r\n\r\n".encode()
                 + body
             )

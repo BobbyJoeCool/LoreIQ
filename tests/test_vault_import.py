@@ -11,8 +11,6 @@ from loreiq_core import vault_import
 from loreiq_core.db import connect
 from loreiq_core.vault_import import ImportJob, ImportJobs, Stopped
 
-REMOTE = ("192.168.1.20", 50000)
-
 
 @pytest.fixture
 def vellmark(tmp_path) -> Path:
@@ -394,10 +392,10 @@ def test_deleting_the_campaign_deletes_its_vault_entries(client, cid, vellmark):
 # --- Who may set it, and what counts as a vault --------------------------------------------
 
 
-def test_only_this_mac_may_set_or_clear_the_vault(make_client, vellmark):
+def test_only_this_mac_may_set_or_clear_the_vault(make_client, make_device, vellmark):
     local = make_client()
     cid = local.post("/api/campaigns", json={"name": "Vellmark"}).json()["id"]
-    remote = make_client(address=REMOTE)
+    remote = make_device()
 
     for response in (
         remote.put(vault_url(cid), json={"path": str(vellmark)}),
@@ -408,11 +406,11 @@ def test_only_this_mac_may_set_or_clear_the_vault(make_client, vellmark):
     assert remote.get(vault_url(cid)).json()["can_change"] is False
 
 
-def test_another_device_may_rescan_a_vault_already_set(make_client, vellmark):
+def test_another_device_may_rescan_a_vault_already_set(make_client, make_device, vellmark):
     local = make_client()
     cid = local.post("/api/campaigns", json={"name": "Vellmark"}).json()["id"]
     set_vault(local, cid, vellmark)
-    remote = make_client(address=REMOTE)
+    remote = make_device()
 
     assert remote.post(f"{vault_url(cid)}/import").status_code == 202
     remote.app.state.vault_jobs.wait(cid, timeout=30)

@@ -5,6 +5,92 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/access": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Who Is Asking",
+        "description": "Who's asking. A paired device's cookie is renewed for another year (D111).",
+        "operationId": "who_is_asking_api_access_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lan": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Get Lan",
+        "description": "The phone address and the QR code that pairs a phone with it.",
+        "operationId": "get_lan_api_lan_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanInfo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Mac may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lan/unpair": {
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Unpair All",
+        "description": "A new pairing token: every paired device must scan the new QR code.",
+        "operationId": "unpair_all_api_lan_unpair_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanInfo"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Mac may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -585,7 +671,7 @@
           "campaigns"
         ],
         "summary": "Delete Campaign",
-        "description": "Delete the campaign and everything in it (its lore, aliases and tags).",
+        "description": "Delete the campaign and everything in it (its lore, aliases and tags).\nOnly the Mac running LoreIQ may (D72): a paired phone can't.",
         "operationId": "delete_campaign_api_campaigns__campaign_id__delete",
         "parameters": [
           {
@@ -608,6 +694,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Mac may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessErrorResponse"
                 }
               }
             }
@@ -1421,7 +1517,7 @@
           "model settings"
         ],
         "summary": "Change Model Settings",
-        "description": "Save a mode's model or keep-alive, or (sent as null) go back to the default.\nA model must be installed: picking one Ollama doesn't have would only fail later.",
+        "description": "Save a mode's model or keep-alive, or (sent as null) go back to the default.\nA model must be installed: picking one Ollama doesn't have would only fail later.\nOnly the Mac running LoreIQ may change settings (D72).",
         "operationId": "change_model_settings_api_model_settings__mode__put",
         "parameters": [
           {
@@ -1455,6 +1551,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Mac may change settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessErrorResponse"
                 }
               }
             }
@@ -1535,6 +1641,66 @@
   },
   "components": {
     "schemas": {
+      "AccessErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "mac_only",
+              "not_paired",
+              "cross_origin"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "AccessErrorDetail"
+      },
+      "AccessErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/AccessErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "AccessErrorResponse"
+      },
+      "AccessInfo": {
+        "properties": {
+          "device": {
+            "type": "string",
+            "enum": [
+              "mac",
+              "paired",
+              "unpaired"
+            ],
+            "title": "Device",
+            "description": "Who's asking: this Mac, a paired device, or neither"
+          },
+          "lan": {
+            "type": "boolean",
+            "title": "Lan",
+            "description": "Whether LoreIQ listens on the home network"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device",
+          "lan"
+        ],
+        "title": "AccessInfo"
+      },
       "Backlink": {
         "properties": {
           "id": {
@@ -1985,6 +2151,77 @@
           "error"
         ],
         "title": "ImportProgress"
+      },
+      "LanInfo": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether LoreIQ was started with LAN access on"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "address_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Url",
+            "description": "The phone address by IP, e.g. http://192.168.1.20:8000; null if off or the Mac has no network address"
+          },
+          "name_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Url",
+            "description": "The same by the Mac's .local name; null if off"
+          },
+          "address_qr_svg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Qr Svg",
+            "description": "An SVG QR code that pairs a phone at the IP address; null with no address"
+          },
+          "name_qr_svg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Qr Svg",
+            "description": "The same at the .local name. A browser keeps the pairing per address, so a phone paired at one isn't paired at the other"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "port",
+          "address_url",
+          "name_url",
+          "address_qr_svg",
+          "name_qr_svg"
+        ],
+        "title": "LanInfo"
       },
       "LastImport": {
         "properties": {

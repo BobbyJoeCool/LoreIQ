@@ -3,10 +3,12 @@
 import { vi } from 'vitest'
 import type {
   Campaign,
+  Device,
   ImportProgress,
   LiveCard,
   LoreEntry,
   LoreType,
+  LanInfo,
   ModelSettings,
   QuickButton,
   VaultStatus,
@@ -176,6 +178,18 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     /** What a quick-button tap streams back, after its sources. */
     quickReply: (button: string, input: string) =>
       `1. A ${button}${input ? ` ${input}` : ''}\n2. Another\n3. A third`,
+    /** Who's asking, the way the server decides it: this Mac by default. A paired
+     *  device is refused admin; an unpaired one, everything but /api/access. */
+    device: 'mac' as Device,
+    /** What GET /api/lan answers: LAN access off unless a test turns it on. */
+    lan: {
+      enabled: false,
+      port: 8000,
+      address_url: null,
+      name_url: null,
+      address_qr_svg: null,
+      name_qr_svg: null,
+    } as LanInfo,
   }
   let nextCardId = 1000
   const cardsOf = (campaignId: number) => {
@@ -259,6 +273,33 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     }
     return Response.json(vault)
   }
+  let pairings = 0
+  const MAC_ONLY = [
+    (method: string, path: string) => method === 'PUT' && path.startsWith('/api/model-settings/'),
+    (method: string, path: string) => method === 'DELETE' && /^\/api\/campaigns\/\d+$/.test(path),
+    (_method: string, path: string) => path.startsWith('/api/lan'),
+  ]
+  const handleAccess = (method: string, path: string): Response | null => {
+    if (path === '/api/access') return Response.json({ device: state.device, lan: state.lan.enabled })
+    if (state.device === 'unpaired') {
+      return error(401, 'not_paired', "This device isn't paired.")
+    }
+    if (state.device === 'paired' && MAC_ONLY.some((check) => check(method, path))) {
+      return error(403, 'mac_only', 'Only the Mac running LoreIQ can do this.')
+    }
+    if (path === '/api/lan' && method === 'GET') return Response.json(state.lan)
+    if (path === '/api/lan/unpair' && method === 'POST') {
+      pairings += 1
+      state.lan = {
+        ...state.lan,
+        address_qr_svg: state.lan.address_url && `<svg><!-- ip pairing ${pairings} --></svg>`,
+        name_qr_svg: state.lan.name_url && `<svg><!-- name pairing ${pairings} --></svg>`,
+      }
+      return Response.json(state.lan)
+    }
+    return null
+  }
+
   const handleModelSettings = (
     method: string,
     path: string,
@@ -378,6 +419,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (vaultResponse) return vaultResponse
     const liveResponse = handleLive(method, path, (body ?? {}) as Record<string, unknown>)
     if (liveResponse) return liveResponse
+    const accessResponse = handleAccess(method, path)
+    if (accessResponse) return accessResponse
     const settingsResponse = handleModelSettings(method, path, (body ?? {}) as Record<string, unknown>)
     if (settingsResponse) return settingsResponse
     if (path === '/api/status') {

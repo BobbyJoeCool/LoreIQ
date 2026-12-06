@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fake_ollama
-from loreiq_core import pack
+from loreiq_core import access, pack
 from loreiq_core.app import create_app
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
@@ -14,6 +14,13 @@ from loreiq_core.settings import Settings
 
 FAKE_OLLAMA_URL = "http://fake-ollama"
 LOCAL_ADDRESS = ("127.0.0.1", 50000)
+# A Host the access check accepts (access.py); TestClient's default "testserver" isn't.
+BASE_URL = "http://127.0.0.1"
+# Another device on the home network, and this Mac's address there: documentation
+# ranges (RFC 5737), so neither is ever the real machine running the tests.
+REMOTE_ADDRESS = ("203.0.113.20", 50000)
+MAC_LAN_ADDRESS = "192.0.2.10"
+MAC_NAME = "loreiq-test.local"
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +74,7 @@ def make_client(settings) -> Iterator[Callable[..., TestClient]]:
                 transport = transport or fake_ollama_transport()
                 model = OllamaClient(FAKE_OLLAMA_URL, transport=transport)
             app = create_app(app_settings, chat_model=model, watch_vaults=watch_vaults)
-            return stack.enter_context(TestClient(app, client=address))
+            return stack.enter_context(TestClient(app, base_url=BASE_URL, client=address))
 
         yield make
 
@@ -75,6 +82,29 @@ def make_client(settings) -> Iterator[Callable[..., TestClient]]:
 @pytest.fixture
 def client(make_client) -> TestClient:
     return make_client()
+
+
+@pytest.fixture
+def lan_mac(monkeypatch) -> None:
+    """With LAN access on, this Mac's addresses and name are fixed test values,
+    not whatever the machine running the tests has."""
+    monkeypatch.setattr(access, "own_addresses", lambda: {"127.0.0.1", "::1", MAC_LAN_ADDRESS})
+    monkeypatch.setattr(access, "primary_address", lambda: MAC_LAN_ADDRESS)
+    monkeypatch.setattr(access, "local_name", lambda: MAC_NAME)
+
+
+@pytest.fixture
+def make_device(make_client, lan_mac) -> Callable[..., TestClient]:
+    """A client for a phone on the home network, LAN access on: paired (it has the
+    pairing cookie) unless `paired=False`. Requests come from REMOTE_ADDRESS."""
+
+    def make(paired: bool = True, **overrides) -> TestClient:
+        device = make_client(address=REMOTE_ADDRESS, host="0.0.0.0", **overrides)
+        if paired:
+            device.cookies.set(access.COOKIE, device.app.state.access.token())
+        return device
+
+    return make
 
 
 @pytest.fixture

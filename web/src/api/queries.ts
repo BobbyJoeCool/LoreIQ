@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react'
 import {
   keepPreviousData,
+  MutationCache,
+  QueryCache,
   QueryClient,
   useInfiniteQuery,
   useMutation,
@@ -17,20 +19,26 @@ import {
   createLore,
   deleteCampaign,
   deleteLore,
+  getAccess,
   getCampaign,
+  getLan,
   getLore,
   getModelSettings,
+  getPack,
   getVault,
+  hasCode,
   listCampaigns,
   listLiveCards,
   listLore,
-  getPack,
   listTags,
   openCampaign,
   rescanVault,
   setVault,
+  unpairAll,
   updateCampaign,
   updateLore,
+  type AccessInfo,
+  type Device,
   type CampaignUpdate,
   type LoreEntryCreate,
   type LoreEntryUpdate,
@@ -42,13 +50,54 @@ import {
 } from './client'
 
 export function createQueryClient() {
-  return new QueryClient({
+  // Any call refused as "not paired" (the Mac pressed "Unpair all devices", say)
+  // means this device must pair again: the app shows the pairing screen.
+  const onError = (error: unknown) => {
+    if (hasCode(error, 'not_paired')) {
+      client.setQueryData<AccessInfo>(accessKey, { device: 'unpaired', lan: true })
+    }
+  }
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       // A local server either answers or it's down: retrying only delays the
       // banner. The banner's Retry button tries again.
       queries: { retry: false },
       mutations: { retry: false },
     },
+  })
+  return client
+}
+
+export const accessKey = ['access'] as const
+
+export function useAccess() {
+  return useQuery({ queryKey: accessKey, queryFn: getAccess })
+}
+
+/** Who's asking, once the server has said: undefined until then. */
+export function useDevice(): Device | undefined {
+  return useAccess().data?.device
+}
+
+/** Whether this is the Mac running LoreIQ, which alone may use admin (D72).
+ *  False until the server says, so a phone never briefly sees admin controls. */
+export function useIsMac(): boolean {
+  return useDevice() === 'mac'
+}
+
+export const lanKey = ['lan'] as const
+
+export function useLan(enabled: boolean) {
+  return useQuery({ queryKey: lanKey, queryFn: getLan, enabled })
+}
+
+export function useUnpairAll() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: unpairAll,
+    onSuccess: (info) => queryClient.setQueryData(lanKey, info),
   })
 }
 

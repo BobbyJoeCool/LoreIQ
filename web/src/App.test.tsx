@@ -79,4 +79,39 @@ describe('App shell and routes', () => {
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: "Go to LoreIQ's start page" })).toHaveAttribute('href', '/')
   })
+
+  it('shows a device that isn’t paired how to pair, and nothing else (D110)', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.device = 'unpaired'
+    renderRoute('/campaigns/1/chat')
+
+    expect(await screen.findByRole('heading', { name: 'Pair this device' })).toBeInTheDocument()
+    expect(screen.getByText(/open Settings/)).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Message the Co-DM' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says when the pairing link was out of date', async () => {
+    const api = fakeApi()
+    api.device = 'unpaired'
+    renderRoute('/?pairing=expired')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That pairing link is out of date: scan the QR code again.',
+    )
+  })
+
+  it('switches to the pairing screen when the Mac unpairs this device mid-session', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.device = 'paired'
+    const app = renderRoute('/campaigns')
+    await screen.findByRole('link', { name: 'Zaonus' })
+
+    api.device = 'unpaired'
+    await act(() => app.router.navigate('/campaigns/1/lore'))
+
+    expect(await screen.findByRole('heading', { name: 'Pair this device' })).toBeInTheDocument()
+  })
 })

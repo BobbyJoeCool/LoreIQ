@@ -12,6 +12,8 @@ def test_shared_dependencies_run_on_every_api_route(monkeypatch, settings):
         raise HTTPException(status_code=401)
 
     monkeypatch.setattr(api, "SHARED_DEPENDENCIES", [Depends(deny)])
-    client = TestClient(create_app(settings))
+    client = TestClient(
+        create_app(settings), base_url="http://127.0.0.1", client=("127.0.0.1", 50000)
+    )
 
     assert client.get("/api/health").status_code == 401

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from loreiq_core import __version__
+from loreiq_core.access import Access, AccessMiddleware
 from loreiq_core.api import build_api_router
 from loreiq_core.db import database_path, migrate
 from loreiq_core.models import ChatModel
@@ -70,6 +71,9 @@ def create_app(
     app.state.vault_jobs = vault_jobs
     app.state.indexer = indexer
     app.state.vault_watcher = vault_watcher
+    app.state.access = access = Access(settings, db_path)
+    # Before routing: the Host check and pairing cover the UI's pages too.
+    app.add_middleware(AccessMiddleware, access=access)
     app.include_router(build_api_router())
     # Last, so the UI's catch-all route never shadows an API route.
     add_ui_routes(app, settings.ui_dir)

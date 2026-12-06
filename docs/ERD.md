@@ -133,7 +133,7 @@ erDiagram
     }
 
     app_settings {
-        TEXT key PK "a mode and a setting, e.g. live.model"
+        TEXT key PK "e.g. live.model, lan.pairing_token"
         TEXT value
         TEXT updated_at "UTC, ISO 8601"
     }
@@ -239,7 +239,7 @@ The Live feed: one card per quick-button reply. The API pages them newest first;
 
 ### `app_settings`
 
-Settings the DM changes on the Settings screen: today each mode's model and keep-alive (`prep.model`, `live.keep_alive`...). Only a changed setting has a row; one without uses its default from the environment (`.env`) or LoreIQ's built-in default, and "Reset to default" deletes the row, so a later change to `.env` takes effect again. It's a key/value table rather than one column per setting so that a new setting needs no migration; LoreIQ checks each key and value before saving, and ignores a stored value it doesn't recognize (one another version saved) in favor of the default. It belongs to no campaign: the models are the same whichever campaign is open.
+Settings the DM changes on the Settings screen: today each mode's model and keep-alive (`prep.model`, `live.keep_alive`...), plus `lan.pairing_token`, the secret a phone's QR code carries to pair it for LAN access. The token's row is made the first time a phone could pair, and "Unpair all devices" replaces its value, which cuts off every paired phone at once. Only a changed setting has a row; one without uses its default from the environment (`.env`) or LoreIQ's built-in default, and "Reset to default" deletes the row, so a later change to `.env` takes effect again. It's a key/value table rather than one column per setting so that a new setting needs no migration; LoreIQ checks each key and value before saving, and ignores a stored value it doesn't recognize (one another version saved) in favor of the default. It belongs to no campaign: the models are the same whichever campaign is open.
 
 ## Relationships and Deleting
 

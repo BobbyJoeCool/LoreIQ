@@ -21,6 +21,7 @@ import anyio
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from loreiq_core.access import AccessErrorResponse, require_mac
 from loreiq_core.db import connect, utc_now
 from loreiq_core.errors import api_error
 from loreiq_core.models import (
@@ -278,6 +279,7 @@ async def get_model_settings(
 @router.put(
     "/model-settings/{mode}",
     responses={
+        403: {"model": AccessErrorResponse, "description": "Only the Mac may change settings"},
         422: {"model": SettingsErrorResponse, "description": "The model isn't installed"},
         503: {"model": SettingsErrorResponse, "description": "Ollama couldn't list the models"},
     },
@@ -289,7 +291,9 @@ async def change_model_settings(
     chat_model: Annotated[ChatModel, Depends(get_chat_model)],
 ) -> ModelSettings:
     """Save a mode's model or keep-alive, or (sent as null) go back to the default.
-    A model must be installed: picking one Ollama doesn't have would only fail later."""
+    A model must be installed: picking one Ollama doesn't have would only fail later.
+    Only the Mac running LoreIQ may change settings (D72)."""
+    require_mac(request)
     sent = change.model_fields_set
     if "model" in sent and change.model is not None:
         try:

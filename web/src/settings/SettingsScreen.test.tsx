@@ -168,4 +168,94 @@ describe('the Settings screen', () => {
     renderRoute('/settings')
     expect(await screen.findByText(/Can't reach the LoreIQ server/)).toBeInTheDocument()
   })
+
+  it('shows a paired phone each mode’s models read-only, without phone access (D113)', async () => {
+    const api = fakeApi()
+    api.device = 'paired'
+    api.models = modelSettings({ live: { ...modelSettings().live, keep_alive: '1h' } })
+    renderRoute('/settings')
+
+    expect(await screen.findByText('Change these on the Mac running LoreIQ.')).toBeInTheDocument()
+    expect(await modelOf('Live')).toBeDisabled()
+    expect(await keepAliveOf('Live')).toBeDisabled()
+    expect(await keepAliveOf('Live')).toHaveDisplayValue('1 hour')
+    expect(screen.queryByRole('button', { name: 'Reset to default' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Phone access' })).not.toBeInTheDocument()
+  })
+
+  it('tells the Mac how to turn LAN access on while it’s off', async () => {
+    fakeApi()
+    renderRoute('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Phone access' })
+    expect(await within(section).findByText(/LAN access is off/)).toHaveTextContent('loreiq --lan')
+    expect(screen.queryByText('Change these on the Mac running LoreIQ.')).not.toBeInTheDocument()
+  })
+
+  it('shows the Mac a pairing QR code for each phone address (D114)', async () => {
+    const api = fakeApi()
+    api.lan = {
+      enabled: true,
+      port: 8000,
+      address_url: 'http://192.168.1.20:8000',
+      name_url: 'http://Bobs-Mac.local:8000',
+      address_qr_svg: '<svg><!-- ip pairing 0 --></svg>',
+      name_qr_svg: '<svg><!-- name pairing 0 --></svg>',
+    }
+    renderRoute('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Phone access' })
+    const byIp = await within(section).findByRole('img', {
+      name: 'QR code that pairs a phone and opens http://192.168.1.20:8000',
+    })
+    expect(byIp.getAttribute('src')).toBe(
+      `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg><!-- ip pairing 0 --></svg>')}`,
+    )
+    const byName = within(section).getByRole('img', {
+      name: 'QR code that pairs a phone and opens http://Bobs-Mac.local:8000',
+    })
+    expect(byName.getAttribute('src')).toContain(encodeURIComponent('name pairing 0'))
+    expect(within(section).getByText('http://192.168.1.20:8000')).toBeInTheDocument()
+    expect(within(section).getByText('http://Bobs-Mac.local:8000')).toBeInTheDocument()
+    expect(within(section).getByText(/scan the other code too to use both/)).toBeInTheDocument()
+  })
+
+  it('says when the Mac has no network address for a phone to reach', async () => {
+    const api = fakeApi()
+    api.lan = {
+      enabled: true,
+      port: 8000,
+      address_url: null,
+      name_url: 'http://Bobs-Mac.local:8000',
+      address_qr_svg: null,
+      name_qr_svg: '<svg><!-- name pairing 0 --></svg>',
+    }
+    renderRoute('/settings')
+
+    const section = await screen.findByRole('region', { name: 'Phone access' })
+    expect(await within(section).findByRole('alert')).toHaveTextContent(/no network address right now/)
+    expect(within(section).getAllByRole('img')).toHaveLength(1)
+  })
+
+  it('unpairs every device after confirming, with a new QR code', async () => {
+    const api = fakeApi()
+    api.lan = {
+      enabled: true,
+      port: 8000,
+      address_url: 'http://192.168.1.20:8000',
+      name_url: null,
+      address_qr_svg: '<svg><!-- ip pairing 0 --></svg>',
+      name_qr_svg: null,
+    }
+    renderRoute('/settings')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Unpair all devices' }))
+    const dialog = screen.getByRole('dialog', { name: 'Unpair all devices' })
+    expect(dialog).toHaveTextContent(/has to scan the new QR code/)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Unpair all devices' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.calls.some((call) => call.method === 'POST' && call.path === '/api/lan/unpair')).toBe(true)
+    expect(screen.getByRole('img').getAttribute('src')).toContain(encodeURIComponent('ip pairing 1'))
+  })
 })
