@@ -183,7 +183,6 @@ export function LiveScreen() {
         aria-live="polite"
         onScroll={onScroll}
       >
-        {note && <p className={styles.note}>{note}</p>}
         {(feed.hasNextPage || cards.length > 0) && (
           <div className={styles.feedActions}>
             {feed.hasNextPage && (
@@ -300,6 +299,8 @@ export function LiveScreen() {
             onRetry={() => void buttons.refetch()}
           />
         )}
+        {/* With the buttons, so it never scrolls out of sight with the feed. */}
+        {note && <p className={styles.note}>{note}</p>}
       </form>
 
       {clearing && (

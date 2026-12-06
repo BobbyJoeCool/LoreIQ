@@ -198,9 +198,12 @@ describe('the Live screen', () => {
     fakeApi([campaign(1, 'Alpha')])
     renderRoute('/campaigns/1/live')
 
-    expect(
-      await screen.findByText('The screen may go dark: browsers only keep it on over HTTPS.'),
-    ).toBeInTheDocument()
+    const note = await screen.findByText(
+      'The screen may go dark: browsers only keep it on over HTTPS.',
+    )
+    // Beside the buttons, not in the feed, where it would scroll out of sight.
+    expect(screen.getByRole('form', { name: 'Quick buttons' })).toContainElement(note)
+    expect(screen.getByRole('region', { name: 'Live feed' })).not.toContainElement(note)
   })
 
   it('disables the buttons and offers Stop while a reply streams', async () => {
