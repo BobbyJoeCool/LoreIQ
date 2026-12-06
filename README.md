@@ -92,9 +92,9 @@ Before v2, two smaller releases are planned: an Obsidian plugin (v1.1.0) and opt
     uv run loreiq --lan
     ```
 
-    On the Mac, open **Settings**: under **Phone access** is the phone address and a QR code. Scan it with the phone's camera, on the same Wi-Fi as the Mac; it opens LoreIQ and pairs the phone, which stays paired from then on. **Unpair all devices** cuts off every paired phone (they scan a new code to pair again). macOS may ask whether Python may accept incoming connections the first time: allow it, or the phone can't connect.
+    On the Mac, open **Settings**: under **Phone access** are two QR codes, one for the Mac's IP address (works on every phone) and one for its `.local` name (keeps working when the router gives the Mac a new address, though some Android phones can't open it). Scan one with the phone's camera, on the same Wi-Fi as the Mac; it opens LoreIQ and pairs the phone at that address, which stays paired from then on. **Unpair all devices** cuts off every paired phone (they scan a new code to pair again). macOS may ask whether Python may accept incoming connections the first time: allow it, or the phone can't connect.
 
-    A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; nothing leaves your Wi-Fi.
+    A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair, and LoreIQ refuses changes started by any other website. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; nothing leaves your Wi-Fi.
 
 If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it.
 

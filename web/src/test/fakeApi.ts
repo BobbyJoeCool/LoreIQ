@@ -187,7 +187,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       port: 8000,
       address_url: null,
       name_url: null,
-      qr_svg: null,
+      address_qr_svg: null,
+      name_qr_svg: null,
     } as LanInfo,
   }
   let nextCardId = 1000
@@ -289,7 +290,11 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (path === '/api/lan' && method === 'GET') return Response.json(state.lan)
     if (path === '/api/lan/unpair' && method === 'POST') {
       pairings += 1
-      state.lan = { ...state.lan, qr_svg: `<svg><!-- pairing ${pairings} --></svg>` }
+      state.lan = {
+        ...state.lan,
+        address_qr_svg: state.lan.address_url && `<svg><!-- ip pairing ${pairings} --></svg>`,
+        name_qr_svg: state.lan.name_url && `<svg><!-- name pairing ${pairings} --></svg>`,
+      }
       return Response.json(state.lan)
     }
     return null

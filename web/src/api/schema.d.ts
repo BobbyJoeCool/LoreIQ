@@ -439,7 +439,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "mac_only" | "not_paired";
+            code: "mac_only" | "not_paired" | "cross_origin";
             /** Message */
             message: string;
         };
@@ -672,10 +672,15 @@ export interface components {
              */
             name_url: string | null;
             /**
-             * Qr Svg
-             * @description An SVG QR code that pairs a phone and opens the IP address; null if off
+             * Address Qr Svg
+             * @description An SVG QR code that pairs a phone at the IP address; null with no address
              */
-            qr_svg: string | null;
+            address_qr_svg: string | null;
+            /**
+             * Name Qr Svg
+             * @description The same at the .local name. A browser keeps the pairing per address, so a phone paired at one isn't paired at the other
+             */
+            name_qr_svg: string | null;
         };
         /** LastImport */
         LastImport: {

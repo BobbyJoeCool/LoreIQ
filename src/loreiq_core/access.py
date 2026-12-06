@@ -10,6 +10,9 @@ Every request passes one check (AccessMiddleware):
 
 - The Host header must name this Mac (localhost, its addresses, its .local
   name), so a web page can't reach LoreIQ through DNS rebinding.
+- A change (anything but GET, HEAD, OPTIONS) whose Origin names another site is
+  refused, 403 `cross_origin`: a page elsewhere can still make the Mac's browser
+  submit a form to 127.0.0.1, which would otherwise pass as the Mac itself.
 - A request from one of the Mac's own addresses is the Mac (D112). Anything else
   needs the pairing cookie for the API; without it the API answers 401
   `not_paired`, and the UI shows how to pair (D110).
@@ -31,7 +34,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Literal
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 import segno
 from fastapi import APIRouter, Request, Response
@@ -60,6 +63,8 @@ ADDRESS_TTL = 30.0
 # API paths an unpaired device may call: health, and "who am I", which tells the
 # UI to show the pairing screen.
 OPEN_PATHS = {"/api/health", "/api/access"}
+# Requests that change nothing; any other method is checked for its Origin.
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 Device = Literal["mac", "paired", "unpaired"]
 
@@ -196,6 +201,15 @@ class Access:
             )
         return token
 
+    def allowed_origin(self, origin: str | None) -> bool:
+        """Whether a change may come from a page at `origin`: no Origin (not a
+        browser page), or one of this Mac's own names. "null" (a sandboxed page,
+        a file) is another site."""
+        if origin is None:
+            return True
+        parts = urlsplit(origin)
+        return parts.scheme in ("http", "https") and self.allowed_host(parts.netloc)
+
     def paired(self, cookie: str | None) -> bool:
         return cookie is not None and secrets.compare_digest(cookie, self.token())
 
@@ -222,6 +236,20 @@ class AccessMiddleware:
         headers = Headers(scope=scope)
         if not self.access.allowed_host(headers.get("host")):
             await PlainTextResponse("Invalid host header", status_code=400)(scope, receive, send)
+            return
+        if scope.get("method", "GET") not in SAFE_METHODS and not self.access.allowed_origin(
+            headers.get("origin")
+        ):
+            response = JSONResponse(
+                {
+                    "detail": {
+                        "code": "cross_origin",
+                        "message": "LoreIQ only accepts changes from its own pages.",
+                    }
+                },
+                status_code=403,
+            )
+            await response(scope, receive, send)
             return
 
         client = scope.get("client")
@@ -303,13 +331,17 @@ class LanInfo(BaseModel):
         " or the Mac has no network address"
     )
     name_url: str | None = Field(description="The same by the Mac's .local name; null if off")
-    qr_svg: str | None = Field(
-        description="An SVG QR code that pairs a phone and opens the IP address; null if off"
+    address_qr_svg: str | None = Field(
+        description="An SVG QR code that pairs a phone at the IP address; null with no address"
+    )
+    name_qr_svg: str | None = Field(
+        description="The same at the .local name. A browser keeps the pairing per address,"
+        " so a phone paired at one isn't paired at the other"
     )
 
 
 class AccessErrorDetail(BaseModel):
-    code: Literal["mac_only", "not_paired"]
+    code: Literal["mac_only", "not_paired", "cross_origin"]
     message: str
 
 
@@ -333,16 +365,31 @@ def qr_svg(text: str) -> str:
 def lan_info(access: Access) -> LanInfo:
     port = access.settings.port
     if not access.lan:
-        return LanInfo(enabled=False, port=port, address_url=None, name_url=None, qr_svg=None)
+        return LanInfo(
+            enabled=False,
+            port=port,
+            address_url=None,
+            name_url=None,
+            address_qr_svg=None,
+            name_qr_svg=None,
+        )
     address = primary_address()
     name = access.name()
     address_url = f"http://{address}:{port}" if address else None
+    name_url = f"http://{name}:{port}" if name else None
+
+    def pairing_qr(url: str | None) -> str | None:
+        return qr_svg(f"{url}/pair?token={access.token()}") if url else None
+
+    # One code per address (D114): the pairing cookie belongs to the address that
+    # set it, so the IP code pairs the IP address and the .local code the name.
     return LanInfo(
         enabled=True,
         port=port,
         address_url=address_url,
-        name_url=f"http://{name}:{port}" if name else None,
-        qr_svg=qr_svg(f"{address_url}/pair?token={access.token()}") if address_url else None,
+        name_url=name_url,
+        address_qr_svg=pairing_qr(address_url),
+        name_qr_svg=pairing_qr(name_url),
     )
 
 

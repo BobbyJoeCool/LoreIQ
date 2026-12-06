@@ -84,11 +84,22 @@
   margin-top: 2rem;
 }
 
-.pairing {
+.codes {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
-  align-items: flex-start;
+}
+
+.code {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
 }
 
 /* The SVG carries its own white quiet zone, which cameras need. */
@@ -99,14 +110,12 @@
   image-rendering: pixelated;
 }
 
-.pairingText {
+.codeText {
   display: flex;
-  flex: 1 1 16rem;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.3rem;
 }
 
-.pairingText p {
-  margin: 0;
+.url {
   overflow-wrap: anywhere;
 }
