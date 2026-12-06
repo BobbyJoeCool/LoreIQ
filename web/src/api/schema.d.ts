@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/api/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who Is Asking
+         * @description Who's asking. A paired device's cookie is renewed for another year (D111).
+         */
+        get: operations["who_is_asking_api_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Lan
+         * @description The phone address and the QR code that pairs a phone with it.
+         */
+        get: operations["get_lan_api_lan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lan/unpair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpair All
+         * @description A new pairing token: every paired device must scan the new QR code.
+         */
+        post: operations["unpair_all_api_lan_unpair_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -148,6 +208,7 @@ export interface paths {
         /**
          * Delete Campaign
          * @description Delete the campaign and everything in it (its lore, aliases and tags).
+         *     Only the Mac running LoreIQ may (D72): a paired phone can't.
          */
         delete: operations["delete_campaign_api_campaigns__campaign_id__delete"];
         options?: never;
@@ -337,6 +398,7 @@ export interface paths {
          * Change Model Settings
          * @description Save a mode's model or keep-alive, or (sent as null) go back to the default.
          *     A model must be installed: picking one Ollama doesn't have would only fail later.
+         *     Only the Mac running LoreIQ may change settings (D72).
          */
         put: operations["change_model_settings_api_model_settings__mode__put"];
         post?: never;
@@ -371,6 +433,34 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccessErrorDetail */
+        AccessErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "mac_only" | "not_paired";
+            /** Message */
+            message: string;
+        };
+        /** AccessErrorResponse */
+        AccessErrorResponse: {
+            detail: components["schemas"]["AccessErrorDetail"];
+        };
+        /** AccessInfo */
+        AccessInfo: {
+            /**
+             * Device
+             * @description Who's asking: this Mac, a paired device, or neither
+             * @enum {string}
+             */
+            device: "mac" | "paired" | "unpaired";
+            /**
+             * Lan
+             * @description Whether LoreIQ listens on the home network
+             */
+            lan: boolean;
+        };
         /** Backlink */
         Backlink: {
             /** Id */
@@ -561,6 +651,31 @@ export interface components {
             downloading: number;
             /** Error */
             error: string | null;
+        };
+        /** LanInfo */
+        LanInfo: {
+            /**
+             * Enabled
+             * @description Whether LoreIQ was started with LAN access on
+             */
+            enabled: boolean;
+            /** Port */
+            port: number;
+            /**
+             * Address Url
+             * @description The phone address by IP, e.g. http://192.168.1.20:8000; null if off or the Mac has no network address
+             */
+            address_url: string | null;
+            /**
+             * Name Url
+             * @description The same by the Mac's .local name; null if off
+             */
+            name_url: string | null;
+            /**
+             * Qr Svg
+             * @description An SVG QR code that pairs a phone and opens the IP address; null if off
+             */
+            qr_svg: string | null;
         };
         /** LastImport */
         LastImport: {
@@ -1258,6 +1373,84 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    who_is_asking_api_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessInfo"];
+                };
+            };
+        };
+    };
+    get_lan_api_lan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanInfo"];
+                };
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+        };
+    };
+    unpair_all_api_lan_unpair_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanInfo"];
+                };
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+        };
+    };
     health_api_health_get: {
         parameters: {
             query?: never;
@@ -1606,6 +1799,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
             };
             /** @description No such campaign */
             404: {
@@ -2254,6 +2456,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            /** @description Only the Mac may change settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
                 };
             };
             /** @description The model isn't installed */

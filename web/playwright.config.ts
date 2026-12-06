@@ -17,7 +17,9 @@ import { defineConfig, devices } from '@playwright/test'
  * database of its own too, so its tests can see LoreIQ with no campaigns while
  * the others run in parallel. The fourth has its own database and a Live model
  * that isn't installed, so its tests can change the app-wide model settings (and
- * see the missing-model errors) without touching the other stacks' tests.
+ * see the missing-model errors) without touching the other stacks' tests. It
+ * also listens on the network (LAN access on), for the Phone access section;
+ * the browser still reaches it at 127.0.0.1, as this Mac.
  * Ports differ from the dev servers (8000, 5173), so the suite can run while
  * those are up.
  */
@@ -37,11 +39,13 @@ const api = (
   command = 'uv run loreiq',
   data = dataDir,
   liveModel = 'fake-model',
+  host = '127.0.0.1',
 ) => ({
   command,
   url: `http://127.0.0.1:${port}/api/health`,
   reuseExistingServer: !isCI,
   env: {
+    LOREIQ_HOST: host,
     LOREIQ_PORT: String(port),
     LOREIQ_OLLAMA_URL: ollamaUrl,
     LOREIQ_PREP_MODEL: 'fake-model',
@@ -89,6 +93,6 @@ export default defineConfig({
     api(8001, 'http://127.0.0.1:11435', buildThenServe),
     api(8002, 'http://127.0.0.1:9', 'uv run loreiq', downDataDir),
     api(8003, 'http://127.0.0.1:11435', 'uv run loreiq', firstRunDataDir),
-    api(8004, 'http://127.0.0.1:11435', 'uv run loreiq', settingsDataDir, 'fake-missing'),
+    api(8004, 'http://127.0.0.1:11435', 'uv run loreiq', settingsDataDir, 'fake-missing', '0.0.0.0'),
   ],
 })

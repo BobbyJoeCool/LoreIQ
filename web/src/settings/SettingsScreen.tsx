@@ -1,13 +1,23 @@
-// /settings: each mode's model and how long it stays loaded (D89). A change saves
-// at once; the server answers with the whole new state, memory check included.
+// /settings: each mode's model and how long it stays loaded (D89), and phone access
+// (D55). A change saves at once; the server answers with the whole new state,
+// memory check included. Only the Mac running LoreIQ may change them: a paired
+// phone sees them read-only (D72, D113).
 import { useId } from 'react'
-import type { Mode, ModeChange, ModelInfo, ModelSettings, ModeSettings } from '../api/client'
-import { useChangeModelSettings, useModelSettings } from '../api/queries'
+import type {
+  Device,
+  Mode,
+  ModeChange,
+  ModelInfo,
+  ModelSettings,
+  ModeSettings,
+} from '../api/client'
+import { useChangeModelSettings, useDevice, useModelSettings } from '../api/queries'
 import formStyles from '../campaigns/CampaignForm.module.css'
 import { Loading, Page } from '../ui/Page'
 import pageStyles from '../ui/Page.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
 import { gigabytes, keepAliveLabel, memoryText, modelLabel } from './format'
+import { PhoneAccess } from './PhoneAccess'
 import styles from './SettingsScreen.module.css'
 
 const MODES: { mode: Mode; title: string; blurb: string }[] = [
@@ -31,6 +41,7 @@ function sameModel(a: string, b: string): boolean {
 
 export function SettingsScreen() {
   const settings = useModelSettings()
+  const device = useDevice()
 
   if (settings.isPending) return <Loading what="settings" />
 
@@ -46,17 +57,25 @@ export function SettingsScreen() {
       ) : (
         <Models
           settings={settings.data}
+          device={device}
           retrying={settings.isFetching}
           onRetry={() => void settings.refetch()}
         />
       )}
+      {device === 'mac' && <PhoneAccess />}
     </Page>
   )
 }
 
-type ModelsProps = { settings: ModelSettings; retrying: boolean; onRetry: () => void }
+type ModelsProps = {
+  settings: ModelSettings
+  device: Device | undefined
+  retrying: boolean
+  onRetry: () => void
+}
 
-function Models({ settings, retrying, onRetry }: ModelsProps) {
+function Models({ settings, device, retrying, onRetry }: ModelsProps) {
+  const canChange = device === 'mac'
   const headingId = useId()
   const ollamaOk = settings.ollama === 'ok'
 
@@ -68,6 +87,9 @@ function Models({ settings, retrying, onRetry }: ModelsProps) {
       <p className={formStyles.hint}>
         Each mode runs its own Ollama model. A change applies to the next request.
       </p>
+      {device === 'paired' && (
+        <p className={styles.readOnly}>Change these on the Mac running LoreIQ.</p>
+      )}
 
       {!ollamaOk && (
         <div className={styles.warning} role="alert">
@@ -95,6 +117,7 @@ function Models({ settings, retrying, onRetry }: ModelsProps) {
           models={settings.models}
           keepAlives={settings.keep_alives}
           ollamaOk={ollamaOk}
+          canChange={canChange}
         />
       ))}
 
@@ -118,9 +141,19 @@ type ModeCardProps = {
   models: ModelInfo[]
   keepAlives: ModelSettings['keep_alives']
   ollamaOk: boolean
+  canChange: boolean
 }
 
-function ModeCard({ mode, title, blurb, current, models, keepAlives, ollamaOk }: ModeCardProps) {
+function ModeCard({
+  mode,
+  title,
+  blurb,
+  current,
+  models,
+  keepAlives,
+  ollamaOk,
+  canChange,
+}: ModeCardProps) {
   // One per card, so "Saved" and any error show beside the mode they're about.
   const change = useChangeModelSettings()
   const modelId = useId()
@@ -142,7 +175,7 @@ function ModeCard({ mode, title, blurb, current, models, keepAlives, ollamaOk }:
         <select
           id={modelId}
           value={listed?.name ?? current.model}
-          disabled={!ollamaOk || change.isPending}
+          disabled={!canChange || !ollamaOk || change.isPending}
           onChange={(event) => save({ model: event.target.value })}
         >
           {!listed && (
@@ -170,7 +203,7 @@ function ModeCard({ mode, title, blurb, current, models, keepAlives, ollamaOk }:
         <select
           id={keepAliveId}
           value={current.keep_alive}
-          disabled={change.isPending}
+          disabled={!canChange || change.isPending}
           onChange={(event) =>
             save({ keep_alive: event.target.value as ModeSettings['keep_alive'] })
           }
@@ -197,7 +230,7 @@ function ModeCard({ mode, title, blurb, current, models, keepAlives, ollamaOk }:
         <span role="status" className={styles.saved}>
           {change.isPending ? 'Saving…' : change.isSuccess ? 'Saved.' : ''}
         </span>
-        {!isDefault && (
+        {canChange && !isDefault && (
           <button
             type="button"
             className={formStyles.secondary}

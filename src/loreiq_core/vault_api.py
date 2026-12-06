@@ -3,10 +3,10 @@
 Setting the vault starts an import (vault_import.py), and the UI polls GET for
 its progress. Saving the settings and starting or stopping the job happen under
 one lock, so two overlapping requests can't leave the newest folder's import
-replaced by a stale one. Only a request from this Mac itself may set, change or clear the
-vault path (decision D70): it names a folder on this machine's disk, and LAN
-access is decided later. Changing or clearing the vault deletes the entries the
-old one imported (D66); the UI confirms that first, with the count from GET.
+replaced by a stale one. Only a request from this Mac itself may set, change or
+clear the vault path (D70, kept by D72): it names a folder on this machine's
+disk. Changing or clearing the vault deletes the entries the old one imported
+(D66); the UI confirms that first, with the count from GET.
 """
 
 import json
@@ -20,6 +20,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from loreiq_core.access import device_of
 from loreiq_core.campaigns import fetch as fetch_campaign
 from loreiq_core.db import get_db
 from loreiq_core.errors import api_error
@@ -35,9 +36,6 @@ Db = Annotated[sqlite3.Connection, Depends(get_db)]
 MAX_PATH = 1000
 MAX_EXCLUDES = 50
 MAX_EXCLUDE = 200
-# The socket's address, not a header: uvicorn only takes X-Forwarded-For from a
-# proxy on this machine, so another device can't claim to be this one.
-LOCAL_HOSTS = {"127.0.0.1", "::1"}
 # How many files and folders the "does it hold notes?" check looks at before
 # giving up, so pasting a huge folder (a home folder) can't hang the request.
 NOTE_SEARCH_LIMIT = 20_000
@@ -162,7 +160,10 @@ def jobs_of(request: Request) -> ImportJobs:
 
 
 def is_local(request: Request) -> bool:
-    return request.client is not None and request.client.host in LOCAL_HOSTS
+    """This Mac, by the socket's address (access.py): uvicorn only takes
+    X-Forwarded-For from a proxy on this machine, so another device can't claim
+    to be this one."""
+    return device_of(request) == "mac"
 
 
 def require_local(request: Request) -> None:

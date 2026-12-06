@@ -86,6 +86,16 @@ Before v2, two smaller releases are planned: an Obsidian plugin (v1.1.0) and opt
 
 9. **Settings** (in the header) picks each mode's model from the ones Ollama has installed, and how long each stays loaded after use. Live runs a small model so answers come in seconds, kept loaded for 30 minutes by default, and opening the Live screen loads it ahead of the first tap. The screen warns when the two models may not fit in memory together.
 
+10. To use Live from a phone at the table, start LoreIQ with LAN access on, then pair the phone:
+
+    ```bash
+    uv run loreiq --lan
+    ```
+
+    On the Mac, open **Settings**: under **Phone access** is the phone address and a QR code. Scan it with the phone's camera, on the same Wi-Fi as the Mac; it opens LoreIQ and pairs the phone, which stays paired from then on. **Unpair all devices** cuts off every paired phone (they scan a new code to pair again). macOS may ask whether Python may accept incoming connections the first time: allow it, or the phone can't connect.
+
+    A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; nothing leaves your Wi-Fi.
+
 If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it.
 
 ### Settings
@@ -94,7 +104,7 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
-| `LOREIQ_HOST` | `127.0.0.1` | Address the server listens on |
+| `LOREIQ_HOST` | `127.0.0.1` | Address the server listens on. `0.0.0.0` (or `loreiq --lan`) turns on LAN access for a paired phone |
 | `LOREIQ_PORT` | `8000` | Port the server listens on |
 | `LOREIQ_PACK` | `codm` | The [edition pack](docs/Edition-Packs.md) LoreIQ's persona, prompts and lore types come from |
 | `LOREIQ_OLLAMA_URL` | `http://localhost:11434` | Where Ollama is running |

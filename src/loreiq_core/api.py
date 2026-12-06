@@ -1,13 +1,16 @@
 """The single /api router.
 
 Every API route is registered on a router built here, so anything that must run
-on every API call (for example authentication, if LAN access ever needs it) is
-one entry in SHARED_DEPENDENCIES instead of a change to every route.
+on every API call is one entry in SHARED_DEPENDENCIES instead of a change to
+every route. Who may call the API (this Mac or a paired device) is decided before
+routing, by access.AccessMiddleware, since it also covers the UI's pages and the
+pairing link.
 """
 
 from fastapi import APIRouter, params
 
 from loreiq_core import (
+    access,
     campaigns,
     chat,
     lore,
@@ -23,6 +26,7 @@ SHARED_DEPENDENCIES: list[params.Depends] = []
 
 def build_api_router() -> APIRouter:
     router = APIRouter(prefix="/api", dependencies=SHARED_DEPENDENCIES)
+    router.include_router(access.router)
     router.include_router(status.router)
     router.include_router(chat.router)
     router.include_router(quick.router)

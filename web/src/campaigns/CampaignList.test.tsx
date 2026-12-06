@@ -184,4 +184,15 @@ describe('the campaign list', () => {
     )
     expect(within(dialog).getByRole('button', { name: 'Delete campaign' })).toBeEnabled()
   })
+
+  it('offers delete only on the Mac (D72)', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.device = 'paired'
+    renderRoute('/campaigns')
+
+    await screen.findByRole('link', { name: 'Zaonus' })
+    expect(screen.getByRole('button', { name: 'Rename Zaonus' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Zaonus' })).not.toBeInTheDocument()
+    expect(screen.getByText('Campaigns can be deleted only on the Mac running LoreIQ.')).toBeInTheDocument()
+  })
 })

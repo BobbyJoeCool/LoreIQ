@@ -39,6 +39,9 @@ export type ModeSettings = Schemas['ModeSettings']
 export type ModeChange = Schemas['ModeChange']
 export type ModelInfo = Schemas['ModelInfo']
 export type MemoryCheck = Schemas['MemoryCheck']
+export type AccessInfo = Schemas['AccessInfo']
+export type Device = AccessInfo['device']
+export type LanInfo = Schemas['LanInfo']
 export type KeepAlive = ModeSettings['keep_alive']
 export type Mode = 'prep' | 'live'
 export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
@@ -195,6 +198,13 @@ export const changeModelSettings = (mode: Mode, change: ModeChange) =>
 /** Load a mode's model now, so its first request doesn't wait for it. */
 export const warmModel = (mode: Mode) =>
   request<void>(`/api/model-settings/${mode}/warm`, { method: 'POST' })
+
+/** Who's asking: this Mac, a paired device, or an unpaired one (D72). */
+export const getAccess = () => request<AccessInfo>('/api/access')
+/** The phone address and its pairing QR code (Mac only). */
+export const getLan = () => request<LanInfo>('/api/lan')
+/** A new pairing token: every paired device has to scan the QR code again (Mac only). */
+export const unpairAll = () => request<LanInfo>('/api/lan/unpair', { method: 'POST' })
 
 const livePath = (campaignId: number) => `/api/campaigns/${campaignId}/live-cards`
 /** A page of the Live feed, newest first; `before` asks for older cards. */

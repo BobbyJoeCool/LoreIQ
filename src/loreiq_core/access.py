@@ -1,0 +1,373 @@
+"""Who's asking: the Mac running LoreIQ, a paired device, or neither (D55, D72).
+
+LoreIQ listens only on this Mac unless it was started with `loreiq --lan` (or
+LOREIQ_HOST=0.0.0.0). With LAN access on, a phone on the home Wi-Fi pairs by
+scanning the QR code on the Mac's Settings screen: the code opens
+`/pair?token=...`, which leaves the pairing token in a cookie. One token, saved
+in `app_settings`, pairs every device; "Unpair all devices" replaces it (D109).
+
+Every request passes one check (AccessMiddleware):
+
+- The Host header must name this Mac (localhost, its addresses, its .local
+  name), so a web page can't reach LoreIQ through DNS rebinding.
+- A request from one of the Mac's own addresses is the Mac (D112). Anything else
+  needs the pairing cookie for the API; without it the API answers 401
+  `not_paired`, and the UI shows how to pair (D110).
+- Admin stays with the Mac (D72): `require_mac` guards settings, pairing and
+  deleting a campaign; the vault path has its own check (vault_api.py).
+
+GET  /api/access        who's asking (renews a paired device's cookie)
+GET  /api/lan           the phone address and its QR code (Mac only)
+POST /api/lan/unpair    a new token, so every paired device must scan again (Mac only)
+GET  /pair?token=...    where the QR code leads: pairs the device and opens the app
+"""
+
+import io
+import logging
+import secrets
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Literal
+from urllib.parse import parse_qs
+
+import segno
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, Field
+from starlette.datastructures import Headers
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from loreiq_core.db import connect, utc_now
+from loreiq_core.errors import api_error
+from loreiq_core.settings import Settings
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["access"])
+
+LOOPBACK = {"127.0.0.1", "::1"}
+LOOPBACK_NAMES = LOOPBACK | {"localhost"}
+TOKEN_KEY = "lan.pairing_token"
+COOKIE = "loreiq_pairing"
+# A year, renewed whenever the app opens, so a phone used at games stays paired (D111).
+COOKIE_MAX_AGE = 365 * 24 * 60 * 60
+# How long the Mac's addresses are trusted before they're looked up again: Wi-Fi
+# can hand the Mac a new one while LoreIQ runs.
+ADDRESS_TTL = 30.0
+# API paths an unpaired device may call: health, and "who am I", which tells the
+# UI to show the pairing screen.
+OPEN_PATHS = {"/api/health", "/api/access"}
+
+Device = Literal["mac", "paired", "unpaired"]
+
+
+def lan_enabled(settings: Settings) -> bool:
+    """LAN access is on when LoreIQ listens beyond this Mac."""
+    return settings.host not in LOOPBACK_NAMES
+
+
+def primary_address() -> str | None:
+    """The Mac's address on the home network: the one it would send from. A UDP
+    connect only picks the route; nothing is sent."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 80))  # TEST-NET-1: never a real host
+            address = probe.getsockname()[0]
+    except OSError:
+        return None
+    if address.startswith("127.") or address == "0.0.0.0":
+        return None
+    return address
+
+
+def own_addresses() -> set[str]:
+    """Every address requests from this Mac can come from."""
+    addresses = set(LOOPBACK)
+    try:
+        infos = socket.getaddrinfo(socket.gethostname(), None)
+    except OSError:
+        infos = []
+    for info in infos:
+        addresses.add(str(info[4][0]).split("%")[0])  # IPv6 scope ids aside
+    if primary := primary_address():
+        addresses.add(primary)
+    return addresses
+
+
+def local_name() -> str | None:
+    """The Mac's Bonjour name, e.g. "Bobs-Mac.local"."""
+    name = ""
+    if sys.platform == "darwin":
+        try:
+            name = subprocess.run(
+                ["scutil", "--get", "LocalHostName"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=True,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            name = ""
+    if not name:
+        name = socket.gethostname().split(".")[0]
+    return f"{name}.local" if name else None
+
+
+def host_of(header: str) -> str:
+    """The host part of a Host header: "[::1]:8000" -> "::1", "a.local:8000" -> "a.local"."""
+    if header.startswith("["):
+        return header[1:].split("]")[0]
+    return header.rsplit(":", 1)[0] if header.count(":") == 1 else header
+
+
+class Access:
+    """The Mac's addresses and name, and the pairing token. One per app."""
+
+    def __init__(self, settings: Settings, db_path: Path) -> None:
+        self.settings = settings
+        self.db_path = db_path
+        self.lan = lan_enabled(settings)
+        self._addresses: set[str] = set(LOOPBACK)
+        self._looked_up = float("-inf")
+        self._name: str | None = None
+        self._named = False
+        self._token: str | None = None
+
+    def addresses(self) -> set[str]:
+        if not self.lan:
+            return set(LOOPBACK)
+        now = time.monotonic()
+        if now - self._looked_up > ADDRESS_TTL:
+            self._addresses = own_addresses()
+            self._looked_up = now
+        return self._addresses
+
+    def name(self) -> str | None:
+        if not self._named:
+            self._name = local_name() if self.lan else None
+            self._named = True
+        return self._name
+
+    def is_mac(self, client_host: str | None) -> bool:
+        return client_host is not None and client_host in self.addresses()
+
+    def allowed_host(self, header: str | None) -> bool:
+        if not header:
+            return False
+        host = host_of(header).lower()
+        if host in LOOPBACK_NAMES:
+            return True
+        if not self.lan:
+            return False
+        name = self.name()
+        return host in self.addresses() or (name is not None and host == name.lower())
+
+    def token(self) -> str:
+        """The pairing token, made the first time it's needed."""
+        if self._token is None:
+            connection = connect(self.db_path)
+            try:
+                row = connection.execute(
+                    "SELECT value FROM app_settings WHERE key = ?", (TOKEN_KEY,)
+                ).fetchone()
+                self._token = row[0] if row else self._save(connection, secrets.token_urlsafe(32))
+            finally:
+                connection.close()
+        return self._token
+
+    def new_token(self) -> str:
+        connection = connect(self.db_path)
+        try:
+            self._token = self._save(connection, secrets.token_urlsafe(32))
+        finally:
+            connection.close()
+        return self._token
+
+    def _save(self, connection, token: str) -> str:
+        with connection:
+            connection.execute(
+                "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)"
+                " ON CONFLICT (key) DO UPDATE SET value = excluded.value,"
+                " updated_at = excluded.updated_at",
+                (TOKEN_KEY, token, utc_now()),
+            )
+        return token
+
+    def paired(self, cookie: str | None) -> bool:
+        return cookie is not None and secrets.compare_digest(cookie, self.token())
+
+
+def set_pairing_cookie(response: Response, token: str) -> None:
+    # HttpOnly: page scripts never see it. SameSite=Strict: another site can't
+    # make the phone send it. Not Secure: LAN access is plain HTTP (D54).
+    response.set_cookie(
+        COOKIE, token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="strict", path="/"
+    )
+
+
+class AccessMiddleware:
+    """The one check every request passes (see the module docstring)."""
+
+    def __init__(self, app: ASGIApp, access: Access) -> None:
+        self.app = app
+        self.access = access
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+        headers = Headers(scope=scope)
+        if not self.access.allowed_host(headers.get("host")):
+            await PlainTextResponse("Invalid host header", status_code=400)(scope, receive, send)
+            return
+
+        client = scope.get("client")
+        path: str = scope["path"]
+        device: Device
+        if self.access.is_mac(client[0] if client else None):
+            device = "mac"
+        else:
+            if path == "/pair":
+                await self.pair(scope, receive, send)
+                return
+            cookie = _cookie(headers.get("cookie"), COOKIE)
+            device = "paired" if self.access.paired(cookie) else "unpaired"
+            if device == "unpaired" and path.startswith("/api/") and path not in OPEN_PATHS:
+                response = JSONResponse(
+                    {
+                        "detail": {
+                            "code": "not_paired",
+                            "message": "This device isn't paired. On the Mac running LoreIQ,"
+                            " open Settings and scan the QR code.",
+                        }
+                    },
+                    status_code=401,
+                )
+                await response(scope, receive, send)
+                return
+        scope.setdefault("state", {})["device"] = device
+        await self.app(scope, receive, send)
+
+    async def pair(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Where the QR code leads: the right token pairs the device and opens the
+        app; a stale one opens the pairing screen, which says so."""
+        query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+        token = (query.get("token") or [""])[0]
+        if token and secrets.compare_digest(token, self.access.token()):
+            response = RedirectResponse("/", status_code=303)
+            set_pairing_cookie(response, token)
+            logger.info("paired a device from %s", (scope.get("client") or ("?",))[0])
+        else:
+            response = RedirectResponse("/?pairing=expired", status_code=303)
+        await response(scope, receive, send)
+
+
+def _cookie(header: str | None, name: str) -> str | None:
+    for part in (header or "").split(";"):
+        key, _, value = part.strip().partition("=")
+        if key == name:
+            return value
+    return None
+
+
+def get_access(request: Request) -> Access:
+    return request.app.state.access
+
+
+def device_of(request: Request) -> Device:
+    return getattr(request.state, "device", "unpaired")
+
+
+def require_mac(request: Request) -> None:
+    """For admin routes (D72): only the Mac running LoreIQ may use them."""
+    if device_of(request) != "mac":
+        raise api_error(403, "mac_only", "Only the Mac running LoreIQ can do this.")
+
+
+# --- The API -------------------------------------------------------------------------
+
+
+class AccessInfo(BaseModel):
+    device: Device = Field(description="Who's asking: this Mac, a paired device, or neither")
+    lan: bool = Field(description="Whether LoreIQ listens on the home network")
+
+
+class LanInfo(BaseModel):
+    enabled: bool = Field(description="Whether LoreIQ was started with LAN access on")
+    port: int
+    address_url: str | None = Field(
+        description="The phone address by IP, e.g. http://192.168.1.20:8000; null if off"
+        " or the Mac has no network address"
+    )
+    name_url: str | None = Field(description="The same by the Mac's .local name; null if off")
+    qr_svg: str | None = Field(
+        description="An SVG QR code that pairs a phone and opens the IP address; null if off"
+    )
+
+
+class AccessErrorDetail(BaseModel):
+    code: Literal["mac_only", "not_paired"]
+    message: str
+
+
+class AccessErrorResponse(BaseModel):
+    detail: AccessErrorDetail
+
+
+MAC_ONLY = {403: {"model": AccessErrorResponse, "description": "Only the Mac may do this"}}
+
+
+def qr_svg(text: str) -> str:
+    """A QR code for `text` as an SVG document (no XML declaration), black on
+    white with the standard quiet zone, so any phone camera reads it."""
+    buffer = io.BytesIO()
+    segno.make(text, error="m").save(
+        buffer, kind="svg", scale=6, dark="#000", light="#fff", xmldecl=False
+    )
+    return buffer.getvalue().decode("utf-8")
+
+
+def lan_info(access: Access) -> LanInfo:
+    port = access.settings.port
+    if not access.lan:
+        return LanInfo(enabled=False, port=port, address_url=None, name_url=None, qr_svg=None)
+    address = primary_address()
+    name = access.name()
+    address_url = f"http://{address}:{port}" if address else None
+    return LanInfo(
+        enabled=True,
+        port=port,
+        address_url=address_url,
+        name_url=f"http://{name}:{port}" if name else None,
+        qr_svg=qr_svg(f"{address_url}/pair?token={access.token()}") if address_url else None,
+    )
+
+
+@router.get("/access")
+def who_is_asking(request: Request, response: Response) -> AccessInfo:
+    """Who's asking. A paired device's cookie is renewed for another year (D111)."""
+    access = get_access(request)
+    device = device_of(request)
+    if device == "paired":
+        set_pairing_cookie(response, access.token())
+    return AccessInfo(device=device, lan=access.lan)
+
+
+@router.get("/lan", responses=MAC_ONLY)
+def get_lan(request: Request) -> LanInfo:
+    """The phone address and the QR code that pairs a phone with it."""
+    require_mac(request)
+    return lan_info(get_access(request))
+
+
+@router.post("/lan/unpair", responses=MAC_ONLY)
+def unpair_all(request: Request) -> LanInfo:
+    """A new pairing token: every paired device must scan the new QR code."""
+    require_mac(request)
+    access = get_access(request)
+    access.new_token()
+    logger.info("unpaired every device")
+    return lan_info(access)
