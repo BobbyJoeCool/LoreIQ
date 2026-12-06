@@ -19,7 +19,8 @@ test.describe('live', () => {
     for (const [index, name] of BUTTONS.entries()) {
       await page.getByRole('button', { name, exact: true }).click()
       await expect(cards(page)).toHaveCount(index + 1)
-      const card = cards(page).first()
+      // Newest at the bottom (D105).
+      const card = cards(page).last()
       await expect(card.getByRole('heading')).toHaveText(name)
       await expect(card.getByRole('listitem')).toHaveCount(3)
       await expect(card).toContainText('The wildcard.')
@@ -104,5 +105,43 @@ test.describe('live', () => {
     await expect(cards(page)).toHaveCount(0)
     await page.reload()
     await expect(cards(page)).toHaveCount(0)
+  })
+
+  test('on a phone held upright, the buttons stay in reach under the newest card', async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) > 640, 'phone portrait only')
+    for (const name of ['🧑 NPC', '🍺 Tavern', '👂 Rumor']) {
+      await page.getByRole('button', { name, exact: true }).click()
+      await expect(page.getByRole('button', { name, exact: true })).toBeEnabled()
+    }
+    await expect(cards(page)).toHaveCount(3)
+
+    // The feed scrolls; the buttons, context line and newest card don't need to.
+    for (const name of BUTTONS) {
+      await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+    }
+    await expect(context(page)).toBeInViewport({ ratio: 1 })
+    await expect(cards(page).last().getByRole('button', { name: 'Again' })).toBeInViewport()
+    const feedBox = await feed(page).boundingBox()
+    const npcBox = await page.getByRole('button', { name: '🧑 NPC' }).boundingBox()
+    expect(npcBox!.y).toBeGreaterThan(feedBox!.y + feedBox!.height - 1)
+
+    // One-row header: switcher, tabs and a gear for Settings (D107).
+    const header = page.getByRole('banner')
+    expect((await header.boundingBox())!.height).toBeLessThan(64)
+    await expect(header.getByRole('link', { name: 'Settings' })).toBeInViewport()
+    await expect(header.getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('with room for two columns, the buttons sit left of the feed', async ({ page }) => {
+    await page.setViewportSize({ width: 915, height: 412 }) // a phone on its side
+    await page.getByRole('button', { name: '🍺 Tavern' }).click()
+    await expect(cards(page)).toHaveCount(1)
+
+    const controls = (await page.getByRole('form', { name: 'Quick buttons' }).boundingBox())!
+    const feedBox = (await feed(page).boundingBox())!
+    expect(controls.x + controls.width).toBeLessThanOrEqual(feedBox.x + 1)
+    for (const name of BUTTONS) {
+      await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+    }
   })
 })

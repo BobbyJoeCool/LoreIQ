@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { campaign, entry, fakeApi } from './test/fakeApi'
 import { renderRoute } from './test/renderRoute'
@@ -40,6 +40,19 @@ describe('App shell and routes', () => {
     const tabs = screen.getByRole('navigation', { name: 'Campaign sections' })
     expect(within(tabs).getByRole('link', { name: 'Lore' })).toHaveAttribute('aria-current', 'page')
     expect(within(tabs).getByRole('link', { name: 'Chat' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('compacts the header on the Live screen only, keeping Settings by name (D107)', async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    const app = renderRoute('/campaigns/1/live')
+
+    const header = screen.getByRole('banner')
+    expect(header).toHaveAttribute('data-compact')
+    expect(within(header).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+
+    await act(() => app.router.navigate('/campaigns/1/chat'))
+    await screen.findByRole('textbox', { name: 'Message the Co-DM' })
+    expect(screen.getByRole('banner')).not.toHaveAttribute('data-compact')
   })
 
   it('opens a campaign at its chat', async () => {

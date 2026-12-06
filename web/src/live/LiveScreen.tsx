@@ -1,7 +1,19 @@
 // Live mode: the quick buttons, an optional one-line context for the next tap,
-// and the campaign's feed of results, newest first (D52, D91).
+// and the campaign's feed of results (D52, D91). Laid out for a phone behind the
+// DM screen (D105-D108): the feed reads like a chat, newest at the bottom, with
+// the buttons under it in thumb reach, or in a column on the left when there's
+// room for two.
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useId, useState, useSyncExternalStore, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router'
 import { ApiError, warmModel, type Campaign, type LiveCard as SavedCard } from '../api/client'
 import { campaignKeys, useClearLiveCards, useLiveCards, useQuickButtons } from '../api/queries'
@@ -15,6 +27,7 @@ import { LiveCard, type CardView } from './LiveCard'
 import { buttonTitle, requestText } from './options'
 import styles from './LiveScreen.module.css'
 import { useQuickReply } from './useQuickReply'
+import { useWakeLock, wakeLockNote } from './useWakeLock'
 
 export const MAX_CONTEXT_LENGTH = 200
 
@@ -22,6 +35,10 @@ const sourcesOf = (card: SavedCard): TurnSources => ({
   entries: card.sources.entries,
   searchNote: card.sources.search_note ?? null,
 })
+
+// How close to the bottom (px) still counts as reading the newest card, so the
+// feed follows a reply as it streams in.
+const PINNED_SLACK = 48
 
 const viewOf = (card: SavedCard): CardView => ({
   button: card.button,
@@ -45,6 +62,13 @@ export function LiveScreen() {
   const [expanding, setExpanding] = useState<{ card: CardView; option: number } | null>(null)
   const [warmProblem, setWarmProblem] = useState<string | null>(null)
   const contextId = useId()
+  const wakeLock = useWakeLock()
+  const feedRef = useRef<HTMLElement>(null)
+  // Following the newest card at the bottom, unless the DM has scrolled up to
+  // read an older one.
+  const pinned = useRef(true)
+  // The distance from the bottom to keep while older cards load in above.
+  const keepFromBottom = useRef<number | null>(null)
   const chatKey = conversationKey(campaign)
   const chatHasTurns = useSyncExternalStore(
     chats.subscribe,
@@ -75,6 +99,7 @@ export function LiveScreen() {
   const find = (id: string) => buttons.data?.find((button) => button.id === id)
 
   function tap(button: string, input: string) {
+    pinned.current = true
     void quick.tap(button, input.trim())
     setContext('')
   }
@@ -104,80 +129,74 @@ export function LiveScreen() {
     else expand(card, option)
   }
 
-  const cards = feed.data?.pages.flatMap((page) => page.cards) ?? []
+  // The API pages newest first; the feed shows oldest first, newest at the bottom.
+  const cards = (feed.data?.pages.flatMap((page) => page.cards) ?? []).toReversed()
+  const pages = feed.data?.pages.length ?? 0
+
+  useLayoutEffect(() => {
+    const element = feedRef.current
+    if (!element) return
+    if (keepFromBottom.current !== null) {
+      element.scrollTop = element.scrollHeight - keepFromBottom.current
+      if (!feed.isFetchingNextPage) keepFromBottom.current = null
+    } else if (pinned.current) {
+      element.scrollTop = element.scrollHeight
+    }
+  }, [cards.length, pages, quick.card?.reply, feed.isFetchingNextPage, feed.isPending])
+
+  // Turning the phone, or the keyboard opening, resizes the feed: stay on the
+  // newest card if the DM was reading it.
+  useEffect(() => {
+    const element = feedRef.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (pinned.current && keepFromBottom.current === null) {
+        element.scrollTop = element.scrollHeight
+      }
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  function showOlder() {
+    const element = feedRef.current
+    if (element) keepFromBottom.current = element.scrollHeight - element.scrollTop
+    void feed.fetchNextPage()
+  }
+
+  function onScroll() {
+    const element = feedRef.current
+    if (!element || keepFromBottom.current !== null) return
+    pinned.current =
+      element.scrollHeight - element.scrollTop - element.clientHeight <= PINNED_SLACK
+  }
+
+  const note = wakeLockNote(wakeLock)
+  const quickButtons = buttons.data ?? []
 
   return (
     <div className={styles.screen}>
-      <form
-        className={styles.controls}
-        onSubmit={(event: FormEvent) => event.preventDefault()}
-        aria-label="Quick buttons"
+      <section
+        ref={feedRef}
+        className={styles.feed}
+        aria-label="Live feed"
+        aria-live="polite"
+        onScroll={onScroll}
       >
-        <div className={styles.context}>
-          <label htmlFor={contextId}>
-            Context <span className={styles.optional}>(optional, for the next tap)</span>
-          </label>
-          <input
-            id={contextId}
-            value={context}
-            maxLength={MAX_CONTEXT_LENGTH}
-            placeholder={'e.g. "in Brinemoor" or "a dwarf"'}
-            onChange={(event) => setContext(event.target.value)}
-          />
-        </div>
-        <div className={styles.buttons}>
-          {buttons.data?.map((button) => (
-            <button
-              key={button.id}
-              type="button"
-              className={styles.quick}
-              disabled={quick.busy}
-              onClick={() => tap(button.id, context)}
-            >
-              {buttonTitle(button.id, button)}
-            </button>
-          ))}
-          {quick.streaming && (
-            <button type="button" className={styles.stop} onClick={quick.stop}>
-              Stop
-            </button>
-          )}
-        </div>
-        {buttons.error && (
-          <QueryProblem
-            error={buttons.error}
-            retrying={buttons.isFetching}
-            onRetry={() => void buttons.refetch()}
-          />
-        )}
-      </form>
-
-      {(quick.problem || warmProblem) && (
-        <div className={styles.problem} role="alert">
-          <p>{quick.problem?.message ?? warmProblem}</p>
-          {(quick.problem?.code === 'model_not_found' || (!quick.problem && warmProblem)) && (
-            <Link to="/settings">Open Settings</Link>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              quick.clearProblem()
-              setWarmProblem(null)
-            }}
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      <section className={styles.feed} aria-label="Live feed" aria-live="polite">
-        {quick.card && (
-          <LiveCard
-            campaignId={campaign.id}
-            card={{ ...quick.card }}
-            quickButton={find(quick.card.button)}
-            streaming={quick.streaming}
-          />
+        {note && <p className={styles.note}>{note}</p>}
+        {(feed.hasNextPage || cards.length > 0) && (
+          <div className={styles.feedActions}>
+            {feed.hasNextPage && (
+              <button type="button" disabled={feed.isFetchingNextPage} onClick={showOlder}>
+                {feed.isFetchingNextPage ? 'Loading…' : 'Show older'}
+              </button>
+            )}
+            {cards.length > 0 && (
+              <button type="button" data-danger onClick={() => setClearing(true)}>
+                Clear feed
+              </button>
+            )}
+          </div>
         )}
         {feed.error ? (
           <QueryProblem
@@ -207,23 +226,81 @@ export function LiveScreen() {
             )
           })
         )}
-        <div className={styles.feedActions}>
-          {feed.hasNextPage && (
-            <button
-              type="button"
-              disabled={feed.isFetchingNextPage}
-              onClick={() => void feed.fetchNextPage()}
-            >
-              {feed.isFetchingNextPage ? 'Loading…' : 'Show older'}
-            </button>
+        {quick.card && (
+          <LiveCard
+            campaignId={campaign.id}
+            card={{ ...quick.card }}
+            quickButton={find(quick.card.button)}
+            streaming={quick.streaming}
+          />
+        )}
+      </section>
+
+      {(quick.problem || warmProblem) && (
+        <div className={styles.problem} role="alert">
+          <p>{quick.problem?.message ?? warmProblem}</p>
+          {(quick.problem?.code === 'model_not_found' || (!quick.problem && warmProblem)) && (
+            <Link to="/settings">Open Settings</Link>
           )}
-          {cards.length > 0 && (
-            <button type="button" data-danger onClick={() => setClearing(true)}>
-              Clear feed
+          <button
+            type="button"
+            onClick={() => {
+              quick.clearProblem()
+              setWarmProblem(null)
+            }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <form
+        className={styles.controls}
+        onSubmit={(event: FormEvent) => event.preventDefault()}
+        aria-label="Quick buttons"
+      >
+        <div className={styles.context}>
+          <label htmlFor={contextId}>
+            Context <span className={styles.optional}>(optional, for the next tap)</span>
+          </label>
+          <input
+            id={contextId}
+            value={context}
+            maxLength={MAX_CONTEXT_LENGTH}
+            placeholder={'e.g. "in Brinemoor" or "a dwarf"'}
+            onChange={(event) => setContext(event.target.value)}
+          />
+        </div>
+        <div className={styles.buttons}>
+          {quickButtons.map((button, index) => (
+            <button
+              key={button.id}
+              type="button"
+              className={styles.quick}
+              // An odd last button takes the whole row, so the grid has no gap.
+              data-wide={
+                index === quickButtons.length - 1 && quickButtons.length % 2 === 1 || undefined
+              }
+              disabled={quick.busy}
+              onClick={() => tap(button.id, context)}
+            >
+              {buttonTitle(button.id, button)}
+            </button>
+          ))}
+          {quick.streaming && (
+            <button type="button" className={styles.stop} onClick={quick.stop}>
+              Stop
             </button>
           )}
         </div>
-      </section>
+        {buttons.error && (
+          <QueryProblem
+            error={buttons.error}
+            retrying={buttons.isFetching}
+            onRetry={() => void buttons.refetch()}
+          />
+        )}
+      </form>
 
       {clearing && (
         <Dialog title="Clear the Live feed" onClose={() => setClearing(false)}>
