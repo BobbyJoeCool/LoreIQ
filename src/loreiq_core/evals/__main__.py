@@ -8,7 +8,7 @@ from pathlib import Path
 from loreiq_core.evals.campaign import SetupError, prepare
 from loreiq_core.evals.cases import CaseError, load_cases
 from loreiq_core.evals.report import compare, load, save
-from loreiq_core.evals.runner import EvalError, check_models, new_run, run_cases
+from loreiq_core.evals.runner import EvalError, case_modes, check_models, new_run, run_cases
 from loreiq_core.ollama import OllamaClient
 from loreiq_core.pack import PackError, activate
 from loreiq_core.settings import Settings
@@ -19,12 +19,15 @@ VAULT = REPO / "tests" / "fixtures" / "vault"
 
 
 def parser() -> argparse.ArgumentParser:
-    defaults = Settings()
     p = argparse.ArgumentParser(
         prog="python -m loreiq_core.evals",
         description="Run the prompt eval set against a real Ollama model, or compare two runs.",
     )
-    p.add_argument("--model", default=defaults.chat_model, help="chat model (default: %(default)s)")
+    p.add_argument(
+        "--model",
+        help="the model for every case (default: each mode's, as the app uses: LOREIQ_PREP_MODEL"
+        " for prep cases, LOREIQ_LIVE_MODEL for live ones)",
+    )
     p.add_argument(
         "--cases", nargs="+", metavar="GROUP", help="case files to run, e.g. prep (default: all)"
     )
@@ -32,8 +35,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--num-ctx",
         type=int,
-        default=defaults.num_ctx,
-        help="context window, in tokens (default: %(default)s)",
+        help="context window for every case, in tokens (default: each mode's)",
     )
     p.add_argument(
         "--compare", nargs=2, type=Path, metavar=("A", "B"), help="compare two saved runs instead"
@@ -63,18 +65,23 @@ def main(argv: list[str] | None = None) -> int:
 async def run(args: argparse.Namespace) -> int:
     evals: Path = args.evals_dir
     cases = load_cases(evals / "cases", args.cases)
-    settings = Settings(chat_model=args.model, num_ctx=args.num_ctx, data_dir=evals / ".cache")
+    overrides: dict[str, object] = {"data_dir": evals / ".cache"}
+    if args.model:
+        overrides |= {"prep_model": args.model, "live_model": args.model}
+    if args.num_ctx:
+        overrides |= {"prep_num_ctx": args.num_ctx, "live_num_ctx": args.num_ctx}
+    settings = Settings(**overrides)
     activate(settings.pack)
-    model = OllamaClient(settings.ollama_url, num_ctx=settings.num_ctx)
+    model = OllamaClient(settings.ollama_url)
     try:
-        await check_models(model, settings)
+        await check_models(model, settings, case_modes(cases))
         print(f"Preparing the fixture campaign ({settings.embed_model})...", file=sys.stderr)
         db_path, campaign = await prepare(
             settings.data_dir, args.vault, model, settings.embed_model
         )
-        eval_run = new_run(settings, evals / "cases", list(cases), args.repeat)
+        eval_run = new_run(settings, evals / "cases", cases, args.repeat)
         count = sum(map(len, cases.values()))
-        print(f"Running {count} cases on {settings.chat_model}...", file=sys.stderr)
+        print(f"Running {count} cases on {eval_run.model}...", file=sys.stderr)
         await run_cases(
             cases,
             campaign,

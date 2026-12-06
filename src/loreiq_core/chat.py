@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from loreiq_core.campaigns import NOT_FOUND, Campaign, fetch
 from loreiq_core.db import connect
+from loreiq_core.model_settings import ModeConfig, missing_message, request_config
 from loreiq_core.models import (
     ChatModel,
     EmbedModel,
@@ -39,7 +40,7 @@ from loreiq_core.models import (
     ModelUnavailable,
     get_chat_model,
 )
-from loreiq_core.pack import active_pack
+from loreiq_core.pack import Mode, active_pack
 from loreiq_core.prompt import LORE_INTRO, build_system_prompt
 from loreiq_core.retrieve import LORE_BUDGET, ReasonKind, Retrieval, estimate_tokens, find_lore
 from loreiq_core.settings import Settings
@@ -74,6 +75,11 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
+    mode: Mode = Field(
+        default="prep",
+        description="Whose model and options answer: Prep's (the chat's own) or Live's."
+        " The persona is the chat's either way",
+    )
 
     @field_validator("messages")
     @classmethod
@@ -203,7 +209,11 @@ def lore_budget(
 
 
 async def lore_for(
-    campaign: Campaign, history: Sequence[ChatMessage], request: Request, chat_model: ChatModel
+    campaign: Campaign,
+    history: Sequence[ChatMessage],
+    request: Request,
+    chat_model: ChatModel,
+    num_ctx: int,
 ) -> Retrieval:
     """The lore for the conversation's latest message, as the request's app finds it."""
     return await chat_lore(
@@ -212,6 +222,7 @@ async def lore_for(
         history,
         chat_model,  # Ollama's client embeds too
         request.app.state.settings,
+        num_ctx,
     )
 
 
@@ -221,16 +232,18 @@ async def chat_lore(
     history: Sequence[ChatMessage],
     embedder: EmbedModel,
     settings: Settings,
+    num_ctx: int,
 ) -> Retrieval:
-    """The lore for the conversation's latest message. The eval set calls this
-    directly, so it measures exactly what the chat sends."""
+    """The lore for the conversation's latest message, to fit Prep's context window
+    (`num_ctx`). The eval set calls this directly, so it measures exactly what the
+    chat sends."""
     return await reply_lore(
         db_path,
         campaign,
         [Message(m.role, m.content) for m in history],
         embedder,
         settings,
-        lore_budget(campaign, history, settings.num_ctx),
+        lore_budget(campaign, history, num_ctx),
         "chat",
     )
 
@@ -305,26 +318,26 @@ async def open_reply(
 ) -> OpenReply:
     """Find the lore, start the reply and wait for its first piece, before any
     response is sent."""
-    settings = request.app.state.settings
+    config = request_config(body.mode, request)
     return await start_reply(
         request,
         chat_model,
-        settings.chat_model,
-        lambda: lore_for(campaign, body.messages, request, chat_model),
-        lambda retrieval: build_messages(body.messages, campaign, retrieval, settings.num_ctx),
+        config,
+        lambda: lore_for(campaign, body.messages, request, chat_model, config.num_ctx),
+        lambda retrieval: build_messages(body.messages, campaign, retrieval, config.num_ctx),
     )
 
 
 async def start_reply(
     request: Request,
     chat_model: ChatModel,
-    model_name: str,
+    config: ModeConfig,
     find: Callable[[], Awaitable[Retrieval]],
     build: Callable[[Retrieval], list[Message]],
 ) -> OpenReply:
     """Find the lore, start the reply and wait for its first piece, so Ollama's
     common failures become a 503 before any response is sent. Shared by the chat
-    and the quick buttons."""
+    and the quick buttons, each with its mode's model and options."""
     retrieval: Retrieval | None = None
     stream: AsyncIterator[str] | None = None
     started = False
@@ -343,7 +356,7 @@ async def start_reply(
         try:
             # Inside the scope, so Stop also cancels the question's embedding.
             retrieval = await find()
-            stream = chat_model.chat_stream(model_name, build(retrieval))
+            stream = chat_model.chat_stream(config.model, build(retrieval), config.options())
             first = await anext(stream)
             started = True
         except StopAsyncIteration:
@@ -359,7 +372,12 @@ async def start_reply(
     if stream is not None:
         await stream.aclose()
     if failure is not None:
-        detail = ErrorDetail(code=error_code(failure), message=str(failure))
+        message = (
+            missing_message(config.mode, failure.model)
+            if isinstance(failure, ModelNotFound)
+            else str(failure)
+        )
+        detail = ErrorDetail(code=error_code(failure), message=message)
         raise HTTPException(status_code=503, detail=detail.model_dump()) from failure
     # The browser left before the reply began, so nobody reads this response.
     logger.info("client left before the first token")

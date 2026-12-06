@@ -9,9 +9,13 @@ Ollama client and its error handling run in every test. Used two ways:
 
 Behavior:
 
-- GET /api/tags lists the installed models: "fake-model" (chat) and "fake-embed".
-- POST /api/chat with "fake-model" replies with three ideas about the user's last
-  message, streamed word by word as NDJSON (Ollama's format).
+- GET /api/tags lists the installed models: "fake-model" and "fake-small" (chat)
+  and "fake-embed", with made-up sizes.
+- POST /api/chat with a chat model replies with three ideas about the user's last
+  message, streamed word by word as NDJSON (Ollama's format). With no messages it
+  loads the model and answers at once, as Ollama does.
+- POST /api/show says what a model can do: "completion" for the chat models,
+  "embedding" for fake-embed.
 - POST /api/embed with "fake-embed" returns one vector per input: a hashed bag of
   words, unit length, so texts sharing words are similar and runs are repeatable.
 - Any other model gets Ollama's real "model not found" error (404).
@@ -24,6 +28,8 @@ Test controls, written anywhere in the last user message:
                    message (or "none"), so E2E can prove the prompt is scoped
 - [fake:lore]  reply "Lore: <names>", the lore entries in the system message (or
                "none"), so E2E can prove the retrieved lore reaches the model
+- [fake:model]  reply "Model: <name>", the model the request asked for, so E2E
+                can prove each mode uses its own model
 """
 
 import asyncio
@@ -40,7 +46,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 MODEL = "fake-model"
-INSTALLED = {MODEL, f"{MODEL}:latest"}
+SMALL_MODEL = "fake-small"
+INSTALLED = {MODEL, f"{MODEL}:latest", SMALL_MODEL, f"{SMALL_MODEL}:latest"}
+# Bytes on disk and parameter labels, as /api/tags reports them.
+SIZES = {MODEL: 8_000_000_000, SMALL_MODEL: 3_000_000_000, "fake-embed": 600_000_000}
+PARAMETERS = {MODEL: "12B", SMALL_MODEL: "4B", "fake-embed": "300M"}
 EMBED_MODEL = "fake-embed"
 EMBED_INSTALLED = {EMBED_MODEL, f"{EMBED_MODEL}:latest"}
 EMBED_DIMENSIONS = 256
@@ -65,6 +75,8 @@ class ChatRequest(BaseModel):
     model: str
     messages: list[Message]
     stream: bool = True
+    options: dict = {}
+    keep_alive: str | int | None = None
 
 
 class EmbedRequest(BaseModel):
@@ -80,7 +92,9 @@ CAMPAIGN_LINE = re.compile(r'^The campaign is "(.*)"\.$', re.MULTILINE)
 LORE_HEADING = re.compile(r"^## (.+?) \(", re.MULTILINE)  # "## Borin Ironhand (NPC)"
 
 
-def reply_for(prompt: str, system: str = "") -> str:
+def reply_for(prompt: str, system: str = "", model: str = MODEL) -> str:
+    if "[fake:model]" in prompt:
+        return f"Model: {model.removesuffix(':latest')}"
     if "[fake:lore]" in prompt:
         names = LORE_HEADING.findall(system)
         return f"Lore: {', '.join(names) if names else 'none'}"
@@ -124,15 +138,15 @@ def installed(name: str) -> dict:
         "name": f"{name}:latest",
         "model": f"{name}:latest",
         "modified_at": "2026-01-01T00:00:00Z",
-        "size": 1,
+        "size": SIZES[name],
         "digest": "0" * 64,
-        "details": {"family": "fake", "parameter_size": "0B"},
+        "details": {"family": "fake", "parameter_size": PARAMETERS[name]},
     }
 
 
 @app.get("/api/tags")
 def tags() -> dict:
-    return {"models": [installed(MODEL), installed(EMBED_MODEL)]}
+    return {"models": [installed(MODEL), installed(SMALL_MODEL), installed(EMBED_MODEL)]}
 
 
 def embedding(text: str) -> list[float]:
@@ -145,6 +159,19 @@ def embedding(text: str) -> list[float]:
             vector[int.from_bytes(digest) % EMBED_DIMENSIONS] += 1.0
     norm = math.sqrt(sum(value * value for value in vector))
     return [value / norm for value in vector] if norm else vector
+
+
+class ShowRequest(BaseModel):
+    model: str
+
+
+@app.post("/api/show")
+def show(request: ShowRequest):
+    if request.model in INSTALLED:
+        return {"capabilities": ["completion"], "details": {"family": "fake"}}
+    if request.model in EMBED_INSTALLED:
+        return {"capabilities": ["embedding"], "details": {"family": "fake"}}
+    return not_found(request.model)
 
 
 @app.post("/api/embed")
@@ -165,10 +192,18 @@ def embed(request: EmbedRequest):
 async def chat(request: ChatRequest):
     if request.model not in INSTALLED:
         return not_found(request.model)
+    if not request.messages:  # Ollama's way to load a model: no messages
+        return {
+            "model": request.model,
+            "created_at": now(),
+            "message": {"role": "assistant", "content": ""},
+            "done_reason": "load",
+            "done": True,
+        }
 
     prompt = next((m.content for m in reversed(request.messages) if m.role == "user"), "")
     system = next((m.content for m in request.messages if m.role == "system"), "")
-    text = reply_for(prompt, system)
+    text = reply_for(prompt, system, request.model)
 
     if not request.stream:
         return {

@@ -7,6 +7,7 @@ import type {
   LiveCard,
   LoreEntry,
   LoreType,
+  ModelSettings,
   QuickButton,
   VaultStatus,
 } from '../api/client'
@@ -118,6 +119,38 @@ export function liveCard(id: number, extra: Partial<LiveCard> = {}): LiveCard {
   }
 }
 
+const GB = 1_000_000_000
+
+/** What GET /api/model-settings answers: Live on fake-small, Prep on fake-model. */
+export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings {
+  return {
+    prep: {
+      model: 'fake-model',
+      keep_alive: '5m',
+      default_model: 'fake-model',
+      default_keep_alive: '5m',
+      num_ctx: 8192,
+      installed: true,
+    },
+    live: {
+      model: 'fake-small',
+      keep_alive: '30m',
+      default_model: 'fake-small',
+      default_keep_alive: '30m',
+      num_ctx: 4096,
+      installed: true,
+    },
+    keep_alives: ['5m', '15m', '30m', '1h', '2h'],
+    ollama: 'ok',
+    models: [
+      { name: 'fake-model:latest', size: 8 * GB, parameter_size: '12B', recommended: ['prep'] },
+      { name: 'fake-small:latest', size: 3 * GB, parameter_size: '4B', recommended: ['live'] },
+    ],
+    memory: { needed: 12 * 2 ** 30, limit: 18 * 2 ** 30, total: 24 * 2 ** 30, fits: true },
+    ...extra,
+  }
+}
+
 export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const state = {
     campaigns: initial.map((item) => ({ ...item })),
@@ -134,6 +167,12 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     vaults: new Map<number, VaultStatus>(),
     /** Each campaign's Live feed, oldest first. */
     cards: new Map<number, LiveCard[]>(),
+    /** Each mode's model; PUTs change it the way the server does. */
+    models: modelSettings(),
+    /** What warming the Live model answers; null for success (204). */
+    warmError: null as { status: number; code: string; message: string } | null,
+    /** What a quick-button tap fails with before it streams; null to answer. */
+    quickError: null as { status: number; code: string; message: string } | null,
     /** What a quick-button tap streams back, after its sources. */
     quickReply: (button: string, input: string) =>
       `1. A ${button}${input ? ` ${input}` : ''}\n2. Another\n3. A third`,
@@ -161,6 +200,10 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const button = decodeURIComponent(match[2])
       if (!quickButtons.some((item) => item.id === button)) {
         return error(404, 'quick_button_not_found', `There's no quick button "${button}".`)
+      }
+      if (state.quickError) {
+        const { status, code, message } = state.quickError
+        return error(status, code, message)
       }
       const input = String(body.input ?? '')
       const reply = state.quickReply(button, input)
@@ -216,6 +259,38 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     }
     return Response.json(vault)
   }
+  const handleModelSettings = (
+    method: string,
+    path: string,
+    body: Record<string, unknown>,
+  ): Response | null => {
+    if (path === '/api/model-settings' && method === 'GET') return Response.json(state.models)
+    const match = path.match(/^\/api\/model-settings\/(live|prep)(\/warm)?$/)
+    if (!match) return null
+    const mode = match[1] as 'live' | 'prep'
+    if (match[2]) {
+      const failure = state.warmError
+      return failure
+        ? error(failure.status, failure.code, failure.message)
+        : new Response(null, { status: 204 })
+    }
+    const current = { ...state.models[mode] }
+    if ('model' in body) {
+      const model = body.model as string | null
+      if (model !== null && !state.models.models.some((item) => item.name === model)) {
+        return error(422, 'model_not_installed', `The model "${model}" isn't installed.`)
+      }
+      current.model = model ?? current.default_model
+      current.installed = true
+    }
+    if ('keep_alive' in body) {
+      const keepAlive = body.keep_alive as typeof current.keep_alive | null
+      current.keep_alive = keepAlive ?? current.default_keep_alive
+    }
+    state.models = { ...state.models, [mode]: current }
+    return Response.json(state.models)
+  }
+
   let nextId = Math.max(0, ...initial.map((item) => item.id)) + 1
   let nextEntryId = Math.max(0, ...lore.map((item) => item.id)) + 1
   const fold = (text: string) => text.toLowerCase()
@@ -303,13 +378,17 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (vaultResponse) return vaultResponse
     const liveResponse = handleLive(method, path, (body ?? {}) as Record<string, unknown>)
     if (liveResponse) return liveResponse
+    const settingsResponse = handleModelSettings(method, path, (body ?? {}) as Record<string, unknown>)
+    if (settingsResponse) return settingsResponse
     if (path === '/api/status') {
       return Response.json({
         ollama: {
           reachable: true,
           url: 'u',
-          chat_model: 'fake-model',
-          model_installed: true,
+          prep_model: 'fake-model',
+          prep_model_installed: true,
+          live_model: 'fake-model',
+          live_model_installed: true,
           embed_model: 'fake-embed',
           embed_model_installed: true,
         },

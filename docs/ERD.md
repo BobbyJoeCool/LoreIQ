@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 7** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, then `0007_live_cards.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
+**Schema version 8** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, then `0008_app_settings.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -131,6 +131,12 @@ erDiagram
         TEXT sources "JSON snapshot of the lore it was given"
         TEXT created_at "UTC, ISO 8601"
     }
+
+    app_settings {
+        TEXT key PK "a mode and a setting, e.g. live.model"
+        TEXT value
+        TEXT updated_at "UTC, ISO 8601"
+    }
 ```
 
 How to read it: `||--o{` means "one to zero or more", and `|o--o{` "zero or one to zero or more" (a link may point at no entry yet). One campaign holds any number of lore entries; each lore entry belongs to exactly one campaign. `PK` is a primary key, `FK` a foreign key, `UK` a unique key.
@@ -231,6 +237,10 @@ Embedding happens in the background, after every import and save, a batch at a t
 
 The Live feed: one card per quick-button reply, shown newest first on the Live screen. The server saves a card when its reply stream ends, `done` when the reply finished and `stopped` when the DM pressed Stop partway (the text so far is kept); a reply that fails with a model error isn't saved. `button` is the edition pack's button id, and the screen shows the active pack's label for it. `sources` is a JSON snapshot of the lore the reply was given, so a card keeps its sources after a reload even if an entry is later renamed or deleted. Cards stay until the DM clears the feed or deletes the campaign.
 
+### `app_settings`
+
+Settings the DM changes on the Settings screen: today each mode's model and keep-alive (`prep.model`, `live.keep_alive`...). Only a changed setting has a row; one without uses its default from the environment (`.env`) or LoreIQ's built-in default, and "Reset to default" deletes the row, so a later change to `.env` takes effect again. It's a key/value table rather than one column per setting so that a new setting needs no migration; LoreIQ checks each key and value before saving, and ignores a stored value it doesn't recognize (one another version saved) in favor of the default. It belongs to no campaign: the models are the same whichever campaign is open.
+
 ## Relationships and Deleting
 
 | From | To | Kind | On delete |
@@ -308,5 +318,4 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
-- **Settings:** per-mode model choices stored in the database.
 - **Session log:** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).

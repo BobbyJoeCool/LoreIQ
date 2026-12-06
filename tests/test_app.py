@@ -30,7 +30,7 @@ def test_the_model_client_is_closed_on_shutdown(settings):
         async def list_models(self):
             return []
 
-        def chat_stream(self, model, messages):
+        def chat_stream(self, model, messages, options=None):
             raise NotImplementedError
 
         async def aclose(self):

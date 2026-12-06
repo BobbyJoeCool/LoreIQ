@@ -14,8 +14,9 @@ from loreiq_core.campaigns import Campaign
 from loreiq_core.chat import build_messages, chat_lore
 from loreiq_core.evals.cases import Case
 from loreiq_core.evals.checks import CheckResult, run_checks
+from loreiq_core.model_settings import ModeConfig, config_from
 from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, is_installed
-from loreiq_core.pack import active_pack
+from loreiq_core.pack import Mode, active_pack
 from loreiq_core.quick import quick_lore, quick_messages
 from loreiq_core.retrieve import estimate_tokens
 from loreiq_core.settings import Settings
@@ -58,9 +59,9 @@ class CaseResult:
 @dataclass
 class EvalRun:
     started_at: str
-    model: str
+    model: str  # one name, or each mode's: "gemma3:12b (prep), gemma3:4b (live)"
     embed_model: str
-    num_ctx: int
+    num_ctx: int | str  # likewise, per mode when they differ
     pack: str  # "<id> <version>"
     prompts: str  # fingerprint of the pack's personas and templates
     cases: dict[str, str]  # group to its file's fingerprint
@@ -71,47 +72,72 @@ class EvalRun:
     results: list[CaseResult] = field(default_factory=list)
 
 
-async def check_models(model: Model, settings: Settings) -> None:
+def case_modes(cases: dict[str, list[Case]]) -> list[Mode]:
+    """The modes the cases use, in the order they first appear."""
+    return list(dict.fromkeys(case.mode for group in cases.values() for case in group))
+
+
+def mode_configs(settings: Settings, modes: list[Mode]) -> dict[Mode, ModeConfig]:
+    """Each mode's model and options, as the app runs them by default: the eval
+    set never reads the Settings screen's choices."""
+    return {mode: config_from(mode, settings, {}) for mode in modes}
+
+
+def per_mode(configs: dict[Mode, ModeConfig], value: Callable[[ModeConfig], object]) -> str:
+    """One value, or each mode's when they differ."""
+    values = {mode: str(value(config)) for mode, config in configs.items()}
+    if len(set(values.values())) == 1:
+        return next(iter(values.values()))
+    return ", ".join(f"{text} ({mode})" for mode, text in values.items())
+
+
+async def check_models(model: Model, settings: Settings, modes: list[Mode]) -> None:
     try:
         installed = await model.list_models()
     except ModelError as error:
         raise EvalError(f"{error} Start Ollama, then run the eval set again.") from error
-    for name in (settings.chat_model, settings.embed_model):
+    chat_models = [config.model for config in mode_configs(settings, modes).values()]
+    for name in dict.fromkeys([*chat_models, settings.embed_model]):
         if not is_installed(name, installed):
             raise EvalError(
                 f'The model "{name}" isn\'t installed. Install it with: ollama pull {name}'
             )
 
 
-async def warm_up(model: Model, settings: Settings) -> float:
-    """Load the chat model with a tiny request, so no case is charged for loading it."""
+async def warm_up(model: Model, configs: dict[Mode, ModeConfig]) -> float:
+    """Load each mode's model with a tiny request, so no case is charged for
+    loading it. The last one loaded is the first one run."""
     started = time.monotonic()
-    async for _ in model.chat_stream(settings.chat_model, WARM_UP):
-        pass
+    for config in reversed(list(configs.values())):
+        async for _ in model.chat_stream(config.model, WARM_UP, config.options()):
+            pass
     return time.monotonic() - started
 
 
 async def run_case(
     case: Case, campaign: Campaign, db_path: Path, model: Model, settings: Settings
 ) -> RunResult:
+    config = config_from(case.mode, settings, {})
     started = time.monotonic()
     if case.mode == "prep":
         history = case.conversation()
-        retrieval = await chat_lore(db_path, campaign, history, model, settings)
+        retrieval = await chat_lore(db_path, campaign, history, model, settings, config.num_ctx)
         lore_seconds = time.monotonic() - started
-        messages = build_messages(history, campaign, retrieval, settings.num_ctx)
+        messages = build_messages(history, campaign, retrieval, config.num_ctx)
     else:
         pack = active_pack()
         button = pack.quick_button(case.button)
         assert button is not None  # checked when the case loaded
-        retrieval = await quick_lore(db_path, pack, button, campaign, case.input, model, settings)
+        retrieval = await quick_lore(
+            db_path, pack, button, campaign, case.input, model, settings, config.num_ctx
+        )
         lore_seconds = time.monotonic() - started
         messages = quick_messages(pack, button, campaign, case.input, retrieval)
     pieces: list[str] = []
     first: float | None = None
     error: str | None = None
     try:
-        async for piece in model.chat_stream(settings.chat_model, messages):
+        async for piece in model.chat_stream(config.model, messages, config.options()):
             if first is None:
                 first = time.monotonic() - started
             pieces.append(piece)
@@ -142,7 +168,8 @@ async def run_cases(
     run: EvalRun,
     progress: Callable[[str], None] = lambda _: None,
 ) -> EvalRun:
-    run.warm_up_seconds = round(await warm_up(model, settings), 2)
+    configs = mode_configs(settings, case_modes(cases))
+    run.warm_up_seconds = round(await warm_up(model, configs), 2)
     total = sum(len(group) for group in cases.values()) * run.repeat
     done = 0
     for group, group_cases in cases.items():
@@ -161,17 +188,21 @@ async def run_cases(
     return run
 
 
-def new_run(settings: Settings, cases_dir: Path, groups: list[str], repeat: int) -> EvalRun:
+def new_run(
+    settings: Settings, cases_dir: Path, cases: dict[str, list[Case]], repeat: int
+) -> EvalRun:
     pack = active_pack()
+    configs = mode_configs(settings, case_modes(cases))
+    num_ctx = per_mode(configs, lambda config: config.num_ctx)
     texts = [*pack.personas.values(), *(t.text for t in pack.templates.values())]
     return EvalRun(
         started_at=now(),
-        model=settings.chat_model,
+        model=per_mode(configs, lambda config: config.model),
         embed_model=settings.embed_model,
-        num_ctx=settings.num_ctx,
+        num_ctx=int(num_ctx) if num_ctx.isdigit() else num_ctx,
         pack=f"{pack.id} {pack.version}",
         prompts=digest("\n\0".join(texts).encode()),
-        cases={g: digest((cases_dir / f"{g}.yaml").read_bytes()) for g in groups},
+        cases={g: digest((cases_dir / f"{g}.yaml").read_bytes()) for g in cases},
         commit=commit(cases_dir),
         repeat=repeat,
     )

@@ -37,8 +37,9 @@ from loreiq_core.chat import (
 )
 from loreiq_core.db import connect, get_db, utc_now
 from loreiq_core.errors import api_error
+from loreiq_core.model_settings import request_config
 from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, get_chat_model
-from loreiq_core.pack import Pack, QuickButton, active_pack
+from loreiq_core.pack import Mode, Pack, QuickButton, active_pack
 from loreiq_core.prompt import build_system_prompt, lore_section
 from loreiq_core.retrieve import Retrieval
 from loreiq_core.settings import Settings
@@ -61,6 +62,11 @@ class QuickRequest(BaseModel):
         default="",
         max_length=MAX_INPUT,
         description='The DM\'s optional one-line context, such as "in Brinemoor"',
+    )
+    mode: Mode = Field(
+        default="live",
+        description="Whose model and options answer: Live's (the buttons' own) or Prep's, for a"
+        " bigger model. The persona and template are the button's either way",
     )
 
 
@@ -122,13 +128,15 @@ async def quick_lore(
     text: str,
     embedder: EmbedModel,
     settings: Settings,
+    num_ctx: int,
 ) -> Retrieval:
-    """The lore for a tap. The eval set calls this directly, as it does the chat's."""
+    """The lore for a tap, to fit Live's context window (`num_ctx`). The eval set
+    calls this directly, as it does the chat's."""
     template = pack.template(button.template)
     budget = lore_budget(
         campaign,
         [ChatMessage(role="user", content=template.text + text)],
-        settings.num_ctx,
+        num_ctx,
         pack.persona("live"),
     )
     return await reply_lore(
@@ -156,13 +164,21 @@ async def open_quick_reply(
     found = find_button(button)
     text = body.input if body else ""
     settings = request.app.state.settings
+    config = request_config(body.mode if body else "live", request)
     pack = active_pack()
     reply = await start_reply(
         request,
         chat_model,
-        settings.chat_model,  # 4.4 gives Live its own model
+        config,
         lambda: quick_lore(
-            request.app.state.db_path, pack, found, campaign, text, chat_model, settings
+            request.app.state.db_path,
+            pack,
+            found,
+            campaign,
+            text,
+            chat_model,
+            settings,
+            config.num_ctx,
         ),
         lambda retrieval: quick_messages(pack, found, campaign, text, retrieval),
     )

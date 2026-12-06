@@ -16,7 +16,14 @@ from collections.abc import AsyncIterator, Sequence
 
 import httpx2
 
-from loreiq_core.models import Message, ModelError, ModelNotFound, ModelUnavailable
+from loreiq_core.models import (
+    InstalledModel,
+    Message,
+    ModelError,
+    ModelNotFound,
+    ModelUnavailable,
+    RunOptions,
+)
 
 log = logging.getLogger(__name__)
 
@@ -33,16 +40,17 @@ class OllamaClient:
         *,
         transport: httpx2.AsyncBaseTransport | None = None,
         timeout: httpx2.Timeout = TIMEOUT,
-        num_ctx: int | None = None,
     ) -> None:
         self.base_url = base_url
-        self.num_ctx = num_ctx  # chat context window; None keeps Ollama's default
         self._http = httpx2.AsyncClient(base_url=base_url, transport=transport, timeout=timeout)
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
     async def list_models(self) -> list[str]:
+        return [model.name for model in await self.installed_models()]
+
+    async def installed_models(self) -> list[InstalledModel]:
         try:
             response = await self._http.get("/api/tags")
         except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
@@ -51,7 +59,52 @@ class OllamaClient:
             raise ModelError(f"Ollama request failed: {error}") from error
         if response.status_code != 200:
             raise ModelError(_error_message(response.text, response.status_code))
-        return _model_names(response.text)
+        return _installed(response.text)
+
+    async def can_chat(self, model: str) -> bool:
+        """From /api/show's capabilities: "completion" for a model that chats. True
+        when Ollama doesn't list capabilities (versions before 0.6.4) or can't answer."""
+        try:
+            response = await self._http.post("/api/show", json={"model": model})
+            capabilities = (
+                response.json().get("capabilities") if response.status_code == 200 else None
+            )
+        except (httpx2.HTTPError, json.JSONDecodeError, AttributeError):
+            return True
+        if not isinstance(capabilities, list):
+            return True
+        return "completion" in capabilities
+
+    async def load(self, model: str, options: RunOptions) -> None:
+        """A chat request with no messages: Ollama loads the model and answers at once."""
+        started = time.monotonic()
+        outcome = "error"
+        try:
+            response = await self._http.post(
+                "/api/chat", json={"model": model, "messages": [], **_run_fields(options)}
+            )
+            if response.status_code == 404:
+                outcome = "model not found"
+                raise ModelNotFound(model)
+            if response.status_code != 200:
+                outcome = f"http {response.status_code}"
+                raise ModelError(_error_message(response.text, response.status_code))
+            outcome = "done"
+        except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
+            outcome = "unreachable"
+            raise ModelUnavailable("Can't reach Ollama.") from error
+        except httpx2.ReadTimeout as error:
+            outcome = "read timeout"
+            raise ModelError("Ollama stopped responding.") from error
+        except httpx2.HTTPError as error:
+            raise ModelError(f"Ollama request failed: {error}") from error
+        finally:
+            log.info(
+                "ollama load model=%s outcome=%s seconds=%.2f",
+                model,
+                outcome,
+                time.monotonic() - started,
+            )
 
     async def embed(self, model: str, texts: Sequence[str]) -> list[list[float]]:
         """Embed texts with Ollama's /api/embed: one vector per text, in order."""
@@ -88,14 +141,15 @@ class OllamaClient:
                 time.monotonic() - started,
             )
 
-    async def chat_stream(self, model: str, messages: Sequence[Message]) -> AsyncIterator[str]:
+    async def chat_stream(
+        self, model: str, messages: Sequence[Message], options: RunOptions | None = None
+    ) -> AsyncIterator[str]:
         body = {
             "model": model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": True,
+            **_run_fields(options or RunOptions()),
         }
-        if self.num_ctx is not None:
-            body["options"] = {"num_ctx": self.num_ctx}
         started = time.monotonic()
         outcome = "cancelled"
         try:
@@ -144,17 +198,50 @@ class OllamaClient:
             )
 
 
-def _model_names(text: str) -> list[str]:
-    """Names from Ollama's /api/tags body. Anything else answering at the URL
+def _run_fields(options: RunOptions) -> dict:
+    """The request fields for RunOptions: keep_alive at the top level, the rest
+    under "options". Unset ones are left out, so Ollama uses its defaults."""
+    fields: dict = {}
+    tuning = {
+        name: value
+        for name, value in (("num_ctx", options.num_ctx), ("num_predict", options.num_predict))
+        if value is not None
+    }
+    if tuning:
+        fields["options"] = tuning
+    if options.keep_alive is not None:
+        fields["keep_alive"] = options.keep_alive
+    return fields
+
+
+def _installed(text: str) -> list[InstalledModel]:
+    """The models in Ollama's /api/tags body. Anything else answering at the URL
     (an HTML page from a proxy, say) becomes a ModelError, never a crash."""
+    unreadable = ModelError("Ollama sent a model list LoreIQ couldn't read.")
     try:
         models = json.loads(text)["models"]
-        names = [model["name"] for model in models]
-    except (json.JSONDecodeError, KeyError, TypeError) as error:
-        raise ModelError("Ollama sent a model list LoreIQ couldn't read.") from error
-    if not all(isinstance(name, str) for name in names):
-        raise ModelError("Ollama sent a model list LoreIQ couldn't read.")
-    return names
+        found = [
+            (
+                model["name"],
+                model.get("size", 0),
+                (model.get("details") or {}).get("parameter_size"),
+            )
+            for model in models
+        ]
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
+        raise unreadable from error
+    result = []
+    for name, size, parameters in found:
+        if not isinstance(name, str):
+            raise unreadable
+        result.append(
+            InstalledModel(
+                name=name,
+                size=size if isinstance(size, int) and size >= 0 else 0,
+                parameter_size=parameters if isinstance(parameters, str) else "",
+            )
+        )
+    return result
 
 
 def _embeddings(text: str, count: int) -> list[list[float]]:

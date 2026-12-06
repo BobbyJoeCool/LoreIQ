@@ -110,3 +110,9 @@ erDiagram
         TEXT sources "JSON snapshot of the lore it was given"
         TEXT created_at "UTC, ISO 8601"
     }
+
+    app_settings {
+        TEXT key PK "a mode and a setting, e.g. live.model"
+        TEXT value
+        TEXT updated_at "UTC, ISO 8601"
+    }

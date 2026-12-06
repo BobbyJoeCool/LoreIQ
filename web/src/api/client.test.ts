@@ -57,7 +57,7 @@ describe('streamChat', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/campaigns/7/chat')
     expect(init?.method).toBe('POST')
-    expect(JSON.parse(init?.body as string)).toEqual({ messages })
+    expect(JSON.parse(init?.body as string)).toEqual({ messages, mode: 'prep' })
   })
 
   it('turns a 503 into a ChatError with the API code and message', async () => {

@@ -191,6 +191,33 @@ def test_a_bad_quick_button_is_refused(broken, buttons, expected):
     assert expected in error_of(broken(quick_buttons=buttons))
 
 
+def test_a_pack_may_recommend_models_per_mode(broken):
+    pack = load(broken(models={"live": ["gemma3:4b", "llama3.2:3b"], "prep": ["gemma3:12b"]}))
+
+    assert pack.recommends("live") == ("gemma3:4b", "llama3.2:3b")
+    assert pack.recommends("prep") == ("gemma3:12b",)
+
+
+def test_recommended_models_are_optional(broken):
+    assert load(broken(models=None)).recommends("live") == ()
+
+
+@pytest.mark.parametrize(
+    ("models", "expected"),
+    [
+        (["gemma3:4b"], "'models' must be an object of modes"),
+        ({"recap": ["gemma3:4b"]}, "'models' names unknown mode recap"),
+        ({"live": "gemma3:4b"}, "'models.live' must be a list of model names"),
+        ({"live": [""]}, "'models.live' must be a list of model names"),
+        ({"live": [" gemma3:4b"]}, "'models.live' must be a list of model names"),
+        ({"live": [4]}, "'models.live' must be a list of model names"),
+        ({"live": ["gemma3:4b", "gemma3:4b"]}, "'models.live' lists a model twice"),
+    ],
+)
+def test_bad_recommended_models_are_refused(broken, models, expected):
+    assert expected in error_of(broken(models=models))
+
+
 @pytest.mark.parametrize(
     ("types", "expected"),
     [

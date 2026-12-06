@@ -27,8 +27,10 @@ def test_status_when_ollama_is_up_and_the_model_installed(client, settings):
         "ollama": {
             "reachable": True,
             "url": settings.ollama_url,
-            "chat_model": "fake-model",
-            "model_installed": True,
+            "prep_model": "fake-model",
+            "prep_model_installed": True,
+            "live_model": "fake-model",
+            "live_model_installed": True,
             "embed_model": "fake-embed",
             "embed_model_installed": True,
         }
@@ -36,18 +38,35 @@ def test_status_when_ollama_is_up_and_the_model_installed(client, settings):
 
 
 def test_status_when_the_model_is_not_installed(make_client):
-    body = make_client(chat_model="gemma3:12b").get("/api/status").json()
+    body = make_client(prep_model="gemma3:12b").get("/api/status").json()
 
     assert body["ollama"]["reachable"] is True
-    assert body["ollama"]["model_installed"] is False
-    assert body["ollama"]["chat_model"] == "gemma3:12b"
+    assert body["ollama"]["prep_model_installed"] is False
+    assert body["ollama"]["prep_model"] == "gemma3:12b"
+    assert body["ollama"]["live_model_installed"] is True
     assert body["ollama"]["embed_model_installed"] is True
+
+
+def test_status_reports_the_live_model_on_its_own(make_client):
+    body = make_client(live_model="gemma3:4b").get("/api/status").json()
+
+    assert body["ollama"]["live_model"] == "gemma3:4b"
+    assert body["ollama"]["live_model_installed"] is False
+    assert body["ollama"]["prep_model_installed"] is True
+
+
+def test_status_reports_the_model_picked_in_settings(client):
+    client.put("/api/model-settings/live", json={"model": "fake-small"})
+    body = client.get("/api/status").json()
+
+    assert body["ollama"]["live_model"] == "fake-small"
+    assert body["ollama"]["live_model_installed"] is True
 
 
 def test_status_when_the_embedding_model_is_not_installed(make_client):
     body = make_client(embed_model="nomic-embed-text").get("/api/status").json()
 
-    assert body["ollama"]["model_installed"] is True
+    assert body["ollama"]["prep_model_installed"] is True
     assert body["ollama"]["embed_model"] == "nomic-embed-text"
     assert body["ollama"]["embed_model_installed"] is False
 
@@ -57,7 +76,7 @@ def test_status_when_ollama_is_unreachable_is_still_200(make_client, refusing):
 
     assert response.status_code == 200
     assert response.json()["ollama"]["reachable"] is False
-    assert response.json()["ollama"]["model_installed"] is False
+    assert response.json()["ollama"]["prep_model_installed"] is False
     assert response.json()["ollama"]["embed_model_installed"] is False
 
 
@@ -66,7 +85,7 @@ def test_status_when_ollama_answers_with_an_error(make_client):
     body = make_client(transport=failing).get("/api/status").json()
 
     assert body["ollama"]["reachable"] is True
-    assert body["ollama"]["model_installed"] is False
+    assert body["ollama"]["prep_model_installed"] is False
 
 
 def test_status_when_something_else_answers_at_the_ollama_url(make_client):
@@ -76,4 +95,4 @@ def test_status_when_something_else_answers_at_the_ollama_url(make_client):
 
     assert response.status_code == 200
     assert response.json()["ollama"]["reachable"] is True
-    assert response.json()["ollama"]["model_installed"] is False
+    assert response.json()["ollama"]["prep_model_installed"] is False

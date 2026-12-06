@@ -3,9 +3,10 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from loreiq_core import __version__
+from loreiq_core.model_settings import request_config
 from loreiq_core.models import ChatModel, ModelError, ModelUnavailable, get_chat_model, is_installed
 
 router = APIRouter(tags=["status"])
@@ -19,8 +20,10 @@ class Health(BaseModel):
 class OllamaStatus(BaseModel):
     reachable: bool
     url: str
-    chat_model: str
-    model_installed: bool
+    prep_model: str = Field(description="The chat's model")
+    prep_model_installed: bool
+    live_model: str = Field(description="The quick buttons' model")
+    live_model_installed: bool
     embed_model: str
     embed_model_installed: bool
 
@@ -39,16 +42,18 @@ def health() -> Health:
 async def status(
     request: Request, chat_model: Annotated[ChatModel, Depends(get_chat_model)]
 ) -> Status:
-    """Is Ollama reachable, and is the chat model installed?
+    """Is Ollama reachable, and are each mode's model and the embedding model installed?
 
     Always 200: this endpoint reports state, and reporting worked even when the
     state is "Ollama is down". The UI decides what to show from the fields.
     """
     settings = request.app.state.settings
-    reachable, installed, embed_installed = True, False, False
+    prep, live = request_config("prep", request), request_config("live", request)
+    reachable, prep_installed, live_installed, embed_installed = True, False, False, False
     try:
         models = await chat_model.list_models()
-        installed = is_installed(settings.chat_model, models)
+        prep_installed = is_installed(prep.model, models)
+        live_installed = is_installed(live.model, models)
         embed_installed = is_installed(settings.embed_model, models)
     except ModelUnavailable:
         reachable = False
@@ -59,8 +64,10 @@ async def status(
         ollama=OllamaStatus(
             reachable=reachable,
             url=settings.ollama_url,
-            chat_model=settings.chat_model,
-            model_installed=installed,
+            prep_model=prep.model,
+            prep_model_installed=prep_installed,
+            live_model=live.model,
+            live_model_installed=live_installed,
             embed_model=settings.embed_model,
             embed_model_installed=embed_installed,
         )

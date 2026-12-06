@@ -20,6 +20,22 @@ class Message:
     content: str
 
 
+@dataclass(frozen=True)
+class RunOptions:
+    """How Ollama runs one request. None leaves Ollama's own default."""
+
+    num_ctx: int | None = None  # the context window, in tokens
+    num_predict: int | None = None  # the most tokens the reply may have
+    keep_alive: str | None = None  # how long the model stays loaded after, e.g. "30m"
+
+
+@dataclass(frozen=True)
+class InstalledModel:
+    name: str
+    size: int  # bytes on disk, about what it needs in memory before its context
+    parameter_size: str  # Ollama's label, e.g. "4.3B"; empty when it doesn't say
+
+
 class ModelError(Exception):
     """The model runtime failed. The message is safe to show the user."""
 
@@ -41,12 +57,28 @@ class ChatModel(Protocol):
         """Names of the installed models."""
         ...
 
-    def chat_stream(self, model: str, messages: Sequence[Message]) -> AsyncIterator[str]:
+    async def installed_models(self) -> list[InstalledModel]:
+        """The installed models with their sizes, for the model picker."""
+        ...
+
+    async def can_chat(self, model: str) -> bool:
+        """Whether the model chats (an embedding model doesn't). True when the
+        runtime doesn't say, so a model is never hidden by mistake."""
+        ...
+
+    def chat_stream(
+        self, model: str, messages: Sequence[Message], options: RunOptions | None = None
+    ) -> AsyncIterator[str]:
         """Stream the reply as text pieces. Raises ModelError subclasses.
 
         Closing the iterator early (the user pressed Stop, or disconnected)
         must stop generation upstream.
         """
+        ...
+
+    async def load(self, model: str, options: RunOptions) -> None:
+        """Load the model into memory with these options, so the next request with
+        the same options starts without waiting for it. Raises ModelError subclasses."""
         ...
 
     async def aclose(self) -> None:

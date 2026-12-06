@@ -34,6 +34,13 @@ export type VaultStatus = Schemas['VaultStatus']
 export type VaultSettings = Schemas['VaultSettings']
 export type ImportProgress = Schemas['ImportProgress']
 export type SearchStatus = Schemas['SearchStatus']
+export type ModelSettings = Schemas['ModelSettings']
+export type ModeSettings = Schemas['ModeSettings']
+export type ModeChange = Schemas['ModeChange']
+export type ModelInfo = Schemas['ModelInfo']
+export type MemoryCheck = Schemas['MemoryCheck']
+export type KeepAlive = ModeSettings['keep_alive']
+export type Mode = 'prep' | 'live'
 export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
 
 /** Codes from the API, plus the ways the UI itself can fail to get a reply. */
@@ -180,6 +187,15 @@ export const clearVault = (campaignId: number) =>
 export const rescanVault = (campaignId: number) =>
   request<VaultStatus>(`${vaultPath(campaignId)}/import`, { method: 'POST' })
 
+/** Each mode's model and keep-alive, the installed models, and the memory check. */
+export const getModelSettings = () => request<ModelSettings>('/api/model-settings')
+/** Change a mode's model or keep-alive; a field sent as null goes back to its default. */
+export const changeModelSettings = (mode: Mode, change: ModeChange) =>
+  request<ModelSettings>(`/api/model-settings/${mode}`, json('PUT', change))
+/** Load a mode's model now, so its first request doesn't wait for it. */
+export const warmModel = (mode: Mode) =>
+  request<void>(`/api/model-settings/${mode}/warm`, { method: 'POST' })
+
 const livePath = (campaignId: number) => `/api/campaigns/${campaignId}/live-cards`
 /** A page of the Live feed, newest first; `before` asks for older cards. */
 export function listLiveCards(campaignId: number, before?: number) {
@@ -233,7 +249,7 @@ export function streamChat(
   messages: ChatMessage[],
   signal?: AbortSignal,
 ): AsyncGenerator<ChatEvent, void, undefined> {
-  return streamReply(`/api/campaigns/${campaignId}/chat`, { messages }, signal)
+  return streamReply(`/api/campaigns/${campaignId}/chat`, { messages, mode: 'prep' }, signal)
 }
 
 /**
@@ -247,7 +263,7 @@ export function streamQuick(
   signal?: AbortSignal,
 ): AsyncGenerator<ChatEvent, void, undefined> {
   const path = `/api/campaigns/${campaignId}/quick/${encodeURIComponent(button)}`
-  return streamReply(path, { input }, signal)
+  return streamReply(path, { input, mode: 'live' }, signal)
 }
 
 async function* streamReply(

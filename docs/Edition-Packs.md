@@ -11,6 +11,7 @@ The CoDM pack, in [`src/loreiq_core/packs/codm/`](../src/loreiq_core/packs/codm/
 - [Personas](#personas)
 - [Templates](#templates)
 - [Quick buttons](#quick-buttons)
+- [Recommended models](#recommended-models)
 - [Lore types](#lore-types)
 - [Vault mapping](#vault-mapping)
 - [Installing and choosing a pack](#installing-and-choosing-a-pack)
@@ -49,6 +50,7 @@ codm/
     { "id": "npc", "label": "NPC", "icon": "🧑", "template": "npc" },
     { "id": "tavern", "label": "Tavern", "icon": "🍺", "template": "tavern" }
   ],
+  "models": { "live": ["phi4-mini"], "prep": ["gemma3:12b"] },
   "lore_types": "lore_types.json",
   "vault": "vault.json"
 }
@@ -63,6 +65,7 @@ codm/
 | `personas` | yes | Mode to file: the persona for each mode. |
 | `templates` | no | Template name to file. |
 | `quick_buttons` | no | Live mode's buttons, in the order shown. |
+| `models` | no | Mode to a list of recommended Ollama models. |
 | `lore_types` | yes | The lore types file. |
 | `vault` | yes | The vault mapping file. |
 
@@ -102,6 +105,12 @@ Each quick button is one tap on the Live screen: LoreIQ sends the button's templ
 The lore for a tap is found from the button's label and the DM's context ("NPC in Brinemoor"). A saved card keeps its button's id; if a later pack drops that button, the card still shows, under the id.
 
 The CoDM pack has five: NPC, Tavern, Rumor, Complication and Name.
+
+## Recommended models
+
+`models` names, for each mode, the Ollama models the pack's prompts were tuned on, best first. The Settings screen marks an installed model the pack recommends for a mode with "recommended". It's advice only: the DM can pick any installed model, and LoreIQ's defaults come from its own settings, not the pack.
+
+The CoDM pack recommends `phi4-mini` for Live, chosen by running the Live eval cases on four 3–4B models, and `gemma3:12b` for Prep.
 
 ## Lore types
 
@@ -159,6 +168,7 @@ LoreIQ loads and checks the whole pack when it starts. Any problem stops it with
 - no `prep` or `live` persona, or a persona for an unknown mode
 - an unknown placeholder in a template
 - a quick button that's malformed, listed twice, or names a template the pack doesn't have
+- `models` naming an unknown mode, or a list that isn't model names, or names one twice
 - a lore type that's missing, repeated or unknown
 - a vault mapping that names an unknown type or lacks a rule
 
@@ -166,5 +176,4 @@ LoreIQ loads and checks the whole pack when it starts. Any problem stops it with
 
 The interface grows as LoreIQ uses more of it. Each part below is added, and checked the same way, when the feature that reads it is built:
 
-- **Model profiles:** the models a pack recommends for each mode, and their context sizes.
 - **Theme:** colors and a name for the web app.

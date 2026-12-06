@@ -42,7 +42,7 @@ def create_app(
     # Checked in full here: a broken pack stops LoreIQ now, not mid-session.
     pack = activate(settings.pack)
     db_path = database_path(settings.data_dir)
-    chat_model = chat_model or OllamaClient(settings.ollama_url, num_ctx=settings.num_ctx)
+    chat_model = chat_model or OllamaClient(settings.ollama_url)
     indexer = Indexer(db_path, chat_model, settings.embed_model)
     vault_jobs = ImportJobs(db_path, after_import=indexer.poke)
     vault_watcher = VaultWatcher(db_path, vault_jobs)

@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Status
-         * @description Is Ollama reachable, and is the chat model installed?
+         * @description Is Ollama reachable, and are each mode's model and the embedding model installed?
          *
          *     Always 200: this endpoint reports state, and reporting worked even when the
          *     state is "Ollama is down". The UI decides what to show from the fields.
@@ -304,6 +304,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/model-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Model Settings
+         * @description Each mode's model and keep-alive, the installed models to choose from, and
+         *     whether the chosen pair fits in memory. 200 even when Ollama is down.
+         */
+        get: operations["get_model_settings_api_model_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/model-settings/{mode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Model Settings
+         * @description Save a mode's model or keep-alive, or (sent as null) go back to the default.
+         *     A model must be installed: picking one Ollama doesn't have would only fail later.
+         */
+        put: operations["change_model_settings_api_model_settings__mode__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/model-settings/{mode}/warm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Warm
+         * @description Load the mode's model now, with the options its requests use, so the first
+         *     request doesn't wait for it. The Live screen calls this when it opens.
+         */
+        post: operations["warm_api_model_settings__mode__warm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -388,6 +451,13 @@ export interface components {
         ChatRequest: {
             /** Messages */
             messages: components["schemas"]["ChatMessage"][];
+            /**
+             * Mode
+             * @description Whose model and options answer: Prep's (the chat's own) or Live's. The persona is the chat's either way
+             * @default prep
+             * @enum {string}
+             */
+            mode?: "prep" | "live";
         };
         /** DoneEvent */
         DoneEvent: {
@@ -780,6 +850,112 @@ export interface components {
              */
             hit: boolean;
         };
+        /** MemoryCheck */
+        MemoryCheck: {
+            /**
+             * Needed
+             * @description Bytes both models need together, estimated
+             */
+            needed: number;
+            /**
+             * Limit
+             * @description The share of this computer's memory they may use
+             */
+            limit: number;
+            /**
+             * Total
+             * @description This computer's memory, in bytes
+             */
+            total: number;
+            /** Fits */
+            fits: boolean;
+        };
+        /**
+         * ModeChange
+         * @description Only the fields sent change. A field sent as null goes back to its default.
+         */
+        ModeChange: {
+            /** Model */
+            model?: string | null;
+            /** Keep Alive */
+            keep_alive?: ("5m" | "15m" | "30m" | "1h" | "2h") | null;
+        };
+        /** ModeSettings */
+        ModeSettings: {
+            /**
+             * Model
+             * @description The model this mode uses now
+             */
+            model: string;
+            /**
+             * Keep Alive
+             * @enum {string}
+             */
+            keep_alive: "5m" | "15m" | "30m" | "1h" | "2h";
+            /**
+             * Default Model
+             * @description The model a reset goes back to
+             */
+            default_model: string;
+            /**
+             * Default Keep Alive
+             * @enum {string}
+             */
+            default_keep_alive: "5m" | "15m" | "30m" | "1h" | "2h";
+            /**
+             * Num Ctx
+             * @description The context window, in tokens (set in .env)
+             */
+            num_ctx: number;
+            /**
+             * Installed
+             * @description Whether the model is installed; null if unknown
+             */
+            installed: boolean | null;
+        };
+        /** ModelInfo */
+        ModelInfo: {
+            /** Name */
+            name: string;
+            /**
+             * Size
+             * @description Bytes on disk
+             */
+            size: number;
+            /**
+             * Parameter Size
+             * @description e.g. "4.3B"; empty if Ollama doesn't say
+             */
+            parameter_size: string;
+            /**
+             * Recommended
+             * @description The modes the pack recommends it for
+             */
+            recommended: ("prep" | "live")[];
+        };
+        /** ModelSettings */
+        ModelSettings: {
+            prep: components["schemas"]["ModeSettings"];
+            live: components["schemas"]["ModeSettings"];
+            /**
+             * Keep Alives
+             * @description The keep-alive choices, shortest first
+             */
+            keep_alives: ("5m" | "15m" | "30m" | "1h" | "2h")[];
+            /**
+             * Ollama
+             * @description Whether the installed models could be listed
+             * @enum {string}
+             */
+            ollama: "ok" | "unavailable" | "error";
+            /**
+             * Models
+             * @description The installed models that can chat, by name; empty unless ok
+             */
+            models: components["schemas"]["ModelInfo"][];
+            /** @description Null when Ollama or the computer can't say */
+            memory: components["schemas"]["MemoryCheck"] | null;
+        };
         /** NoteWarning */
         NoteWarning: {
             /** Path */
@@ -793,10 +969,20 @@ export interface components {
             reachable: boolean;
             /** Url */
             url: string;
-            /** Chat Model */
-            chat_model: string;
-            /** Model Installed */
-            model_installed: boolean;
+            /**
+             * Prep Model
+             * @description The chat's model
+             */
+            prep_model: string;
+            /** Prep Model Installed */
+            prep_model_installed: boolean;
+            /**
+             * Live Model
+             * @description The quick buttons' model
+             */
+            live_model: string;
+            /** Live Model Installed */
+            live_model_installed: boolean;
             /** Embed Model */
             embed_model: string;
             /** Embed Model Installed */
@@ -860,6 +1046,13 @@ export interface components {
              * @default
              */
             input?: string;
+            /**
+             * Mode
+             * @description Whose model and options answer: Live's (the buttons' own) or Prep's, for a bigger model. The persona and template are the button's either way
+             * @default live
+             * @enum {string}
+             */
+            mode?: "prep" | "live";
         };
         /** SearchStatus */
         SearchStatus: {
@@ -881,6 +1074,20 @@ export interface components {
             state: "ready" | "embedding" | "waiting";
             /** Problem */
             problem: string | null;
+        };
+        /** SettingsErrorDetail */
+        SettingsErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "model_not_installed" | "model_not_found" | "ollama_unavailable" | "ollama_error";
+            /** Message */
+            message: string;
+        };
+        /** SettingsErrorResponse */
+        SettingsErrorResponse: {
+            detail: components["schemas"]["SettingsErrorDetail"];
         };
         /** SkippedFile */
         SkippedFile: {
@@ -2001,6 +2208,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_settings_api_model_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+        };
+    };
+    change_model_settings_api_model_settings__mode__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "prep" | "live";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModeChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            /** @description The model isn't installed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorResponse"];
+                };
+            };
+            /** @description Ollama couldn't list the models */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorResponse"];
+                };
+            };
+        };
+    };
+    warm_api_model_settings__mode__warm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mode: "prep" | "live";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Ollama couldn't load it */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorResponse"];
                 };
             };
         };

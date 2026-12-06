@@ -22,7 +22,8 @@ test.describe('smoke with Ollama down', () => {
     expect(response.status()).toBe(200)
     expect((await response.json()).ollama).toMatchObject({
       reachable: false,
-      model_installed: false,
+      prep_model_installed: false,
+      live_model_installed: false,
       embed_model_installed: false,
     })
   })

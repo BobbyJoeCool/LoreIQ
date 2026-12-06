@@ -33,7 +33,7 @@
           "status"
         ],
         "summary": "Status",
-        "description": "Is Ollama reachable, and is the chat model installed?\n\nAlways 200: this endpoint reports state, and reporting worked even when the\nstate is \"Ollama is down\". The UI decides what to show from the fields.",
+        "description": "Is Ollama reachable, and are each mode's model and the embedding model installed?\n\nAlways 200: this endpoint reports state, and reporting worked even when the\nstate is \"Ollama is down\". The UI decides what to show from the fields.",
         "operationId": "status_api_status_get",
         "responses": {
           "200": {
@@ -1392,6 +1392,145 @@
           }
         }
       }
+    },
+    "/api/model-settings": {
+      "get": {
+        "tags": [
+          "model settings"
+        ],
+        "summary": "Get Model Settings",
+        "description": "Each mode's model and keep-alive, the installed models to choose from, and\nwhether the chosen pair fits in memory. 200 even when Ollama is down.",
+        "operationId": "get_model_settings_api_model_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/model-settings/{mode}": {
+      "put": {
+        "tags": [
+          "model settings"
+        ],
+        "summary": "Change Model Settings",
+        "description": "Save a mode's model or keep-alive, or (sent as null) go back to the default.\nA model must be installed: picking one Ollama doesn't have would only fail later.",
+        "operationId": "change_model_settings_api_model_settings__mode__put",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "prep",
+                "live"
+              ],
+              "type": "string",
+              "title": "Mode"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModeChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The model isn't installed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ollama couldn't list the models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/model-settings/{mode}/warm": {
+      "post": {
+        "tags": [
+          "model settings"
+        ],
+        "summary": "Warm",
+        "description": "Load the mode's model now, with the options its requests use, so the first\nrequest doesn't wait for it. The Live screen calls this when it opens.",
+        "operationId": "warm_api_model_settings__mode__warm_post",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "prep",
+                "live"
+              ],
+              "type": "string",
+              "title": "Mode"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Ollama couldn't load it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1600,6 +1739,16 @@
             "type": "array",
             "minItems": 1,
             "title": "Messages"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "prep",
+              "live"
+            ],
+            "title": "Mode",
+            "description": "Whose model and options answer: Prep's (the chat's own) or Live's. The persona is the chat's either way",
+            "default": "prep"
           }
         },
         "type": "object",
@@ -2551,6 +2700,240 @@
         ],
         "title": "MatchedText"
       },
+      "MemoryCheck": {
+        "properties": {
+          "needed": {
+            "type": "integer",
+            "title": "Needed",
+            "description": "Bytes both models need together, estimated"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit",
+            "description": "The share of this computer's memory they may use"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "This computer's memory, in bytes"
+          },
+          "fits": {
+            "type": "boolean",
+            "title": "Fits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "needed",
+          "limit",
+          "total",
+          "fits"
+        ],
+        "title": "MemoryCheck"
+      },
+      "ModeChange": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "keep_alive": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "5m",
+                  "15m",
+                  "30m",
+                  "1h",
+                  "2h"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Alive"
+          }
+        },
+        "type": "object",
+        "title": "ModeChange",
+        "description": "Only the fields sent change. A field sent as null goes back to its default."
+      },
+      "ModeSettings": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The model this mode uses now"
+          },
+          "keep_alive": {
+            "type": "string",
+            "enum": [
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "2h"
+            ],
+            "title": "Keep Alive"
+          },
+          "default_model": {
+            "type": "string",
+            "title": "Default Model",
+            "description": "The model a reset goes back to"
+          },
+          "default_keep_alive": {
+            "type": "string",
+            "enum": [
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "2h"
+            ],
+            "title": "Default Keep Alive"
+          },
+          "num_ctx": {
+            "type": "integer",
+            "title": "Num Ctx",
+            "description": "The context window, in tokens (set in .env)"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed",
+            "description": "Whether the model is installed; null if unknown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "keep_alive",
+          "default_model",
+          "default_keep_alive",
+          "num_ctx",
+          "installed"
+        ],
+        "title": "ModeSettings"
+      },
+      "ModelInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Bytes on disk"
+          },
+          "parameter_size": {
+            "type": "string",
+            "title": "Parameter Size",
+            "description": "e.g. \"4.3B\"; empty if Ollama doesn't say"
+          },
+          "recommended": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "prep",
+                "live"
+              ]
+            },
+            "type": "array",
+            "title": "Recommended",
+            "description": "The modes the pack recommends it for"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "parameter_size",
+          "recommended"
+        ],
+        "title": "ModelInfo"
+      },
+      "ModelSettings": {
+        "properties": {
+          "prep": {
+            "$ref": "#/components/schemas/ModeSettings"
+          },
+          "live": {
+            "$ref": "#/components/schemas/ModeSettings"
+          },
+          "keep_alives": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "5m",
+                "15m",
+                "30m",
+                "1h",
+                "2h"
+              ]
+            },
+            "type": "array",
+            "title": "Keep Alives",
+            "description": "The keep-alive choices, shortest first"
+          },
+          "ollama": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable",
+              "error"
+            ],
+            "title": "Ollama",
+            "description": "Whether the installed models could be listed"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelInfo"
+            },
+            "type": "array",
+            "title": "Models",
+            "description": "The installed models that can chat, by name; empty unless ok"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when Ollama or the computer can't say"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prep",
+          "live",
+          "keep_alives",
+          "ollama",
+          "models",
+          "memory"
+        ],
+        "title": "ModelSettings"
+      },
       "NoteWarning": {
         "properties": {
           "path": {
@@ -2579,13 +2962,23 @@
             "type": "string",
             "title": "Url"
           },
-          "chat_model": {
+          "prep_model": {
             "type": "string",
-            "title": "Chat Model"
+            "title": "Prep Model",
+            "description": "The chat's model"
           },
-          "model_installed": {
+          "prep_model_installed": {
             "type": "boolean",
-            "title": "Model Installed"
+            "title": "Prep Model Installed"
+          },
+          "live_model": {
+            "type": "string",
+            "title": "Live Model",
+            "description": "The quick buttons' model"
+          },
+          "live_model_installed": {
+            "type": "boolean",
+            "title": "Live Model Installed"
           },
           "embed_model": {
             "type": "string",
@@ -2600,8 +2993,10 @@
         "required": [
           "reachable",
           "url",
-          "chat_model",
-          "model_installed",
+          "prep_model",
+          "prep_model_installed",
+          "live_model",
+          "live_model_installed",
           "embed_model",
           "embed_model_installed"
         ],
@@ -2717,6 +3112,16 @@
             "title": "Input",
             "description": "The DM's optional one-line context, such as \"in Brinemoor\"",
             "default": ""
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "prep",
+              "live"
+            ],
+            "title": "Mode",
+            "description": "Whose model and options answer: Live's (the buttons' own) or Prep's, for a bigger model. The persona and template are the button's either way",
+            "default": "live"
           }
         },
         "type": "object",
@@ -2764,6 +3169,42 @@
           "problem"
         ],
         "title": "SearchStatus"
+      },
+      "SettingsErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "model_not_installed",
+              "model_not_found",
+              "ollama_unavailable",
+              "ollama_error"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SettingsErrorDetail"
+      },
+      "SettingsErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/SettingsErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "SettingsErrorResponse"
       },
       "SkippedFile": {
         "properties": {

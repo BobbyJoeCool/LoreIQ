@@ -7,6 +7,7 @@ import { Home } from './campaigns/Home'
 import { ChatScreen } from './chat/ChatScreen'
 import { AppLayout } from './layout/AppLayout'
 import { LiveScreen } from './live/LiveScreen'
+import { SettingsScreen } from './settings/SettingsScreen'
 import { EditLoreEntry, NewLoreEntry } from './lore/LoreEditor'
 import { LoreEntryView } from './lore/LoreEntryView'
 import { LoreList } from './lore/LoreList'
@@ -32,6 +33,7 @@ export const routes: RouteObject[] = [
           { path: 'lore/:entryId/edit', element: <EditLoreEntry /> },
         ],
       },
+      { path: 'settings', element: <SettingsScreen /> },
       { path: '*', element: <NotFound /> },
     ],
   },

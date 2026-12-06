@@ -504,7 +504,8 @@ def eval_settings(tmp_path) -> Settings:
     return Settings(
         _env_file=None,
         data_dir=tmp_path / "cache",
-        chat_model=fake_ollama.MODEL,
+        prep_model=fake_ollama.MODEL,
+        live_model=fake_ollama.SMALL_MODEL,
         embed_model=fake_ollama.EMBED_MODEL,
     )
 
@@ -533,7 +534,7 @@ async def test_a_run_answers_every_case_from_the_imported_fixture_vault(
         eval_settings.data_dir, VAULT, fake_model, eval_settings.embed_model
     )
     assert campaign.name == NAME and campaign.lore_count
-    run = new_run(eval_settings, tmp_path / "cases", list(cases), repeat=2)
+    run = new_run(eval_settings, tmp_path / "cases", cases, repeat=2)
     lines: list[str] = []
     await run_cases(cases, campaign, db_path, fake_model, eval_settings, run, lines.append)
 
@@ -577,8 +578,13 @@ async def test_a_model_that_isnt_installed_stops_the_run_with_the_pull_command(
     eval_settings, fake_model
 ):
     with pytest.raises(EvalError, match="ollama pull gemma3:4b"):
-        await check_models(fake_model, eval_settings.model_copy(update={"chat_model": "gemma3:4b"}))
-    await check_models(fake_model, eval_settings)
+        await check_models(
+            fake_model, eval_settings.model_copy(update={"live_model": "gemma3:4b"}), ["live"]
+        )
+    # Only the modes the cases use need their model.
+    await check_models(
+        fake_model, eval_settings.model_copy(update={"live_model": "gemma3:4b"}), ["prep"]
+    )
 
 
 def test_the_cli_stops_when_ollama_isnt_running(tmp_path, monkeypatch, capsys):
@@ -614,7 +620,7 @@ async def test_a_live_case_is_answered_the_way_its_quick_button_is(
     db_path, campaign = await prepare(
         eval_settings.data_dir, VAULT, fake_model, eval_settings.embed_model
     )
-    run = new_run(eval_settings, tmp_path / "cases", list(cases), repeat=1)
+    run = new_run(eval_settings, tmp_path / "cases", cases, repeat=1)
     await run_cases(cases, campaign, db_path, fake_model, eval_settings, run)
     (result,) = run.results
     assert result.message == 'Rumor button: "about Borin Ironhand"'
@@ -623,3 +629,43 @@ async def test_a_live_case_is_answered_the_way_its_quick_button_is(
     # The fake answers about the DM's message: here, the rumor template.
     assert "Three rumors the party could overhear" in answer.reply
     assert answer.checks[0].passed
+
+
+@pytest.mark.anyio
+async def test_each_mode_runs_on_its_own_model_and_the_run_says_which(
+    tmp_path, eval_settings, fake_model
+):
+    write(
+        tmp_path / "cases",
+        "prep.yaml",
+        "- id: chat\n  mode: prep\n  message: '[fake:model] hi'\n  checks: {}\n",
+    )
+    write(
+        tmp_path / "cases",
+        "live.yaml",
+        "- id: tap\n  mode: live\n  button: npc\n  input: '[fake:model]'\n  checks: {}\n",
+    )
+    activate(eval_settings.pack)
+    cases = load_cases(tmp_path / "cases")
+    db_path, campaign = await prepare(
+        eval_settings.data_dir, VAULT, fake_model, eval_settings.embed_model
+    )
+    run = new_run(eval_settings, tmp_path / "cases", cases, repeat=1)
+    await run_cases(cases, campaign, db_path, fake_model, eval_settings, run)
+
+    replies = {result.id: result.runs[0].reply for result in run.results}
+    assert replies == {"chat": "Model: fake-model", "tap": "Model: fake-small"}
+    # In case-file order: live.yaml sorts before prep.yaml.
+    assert run.model == "fake-small (live), fake-model (prep)"
+    assert run.num_ctx == "4096 (live), 8192 (prep)"
+
+
+@pytest.mark.anyio
+async def test_one_model_for_every_mode_is_named_once(tmp_path, eval_settings):
+    write(tmp_path / "cases", "prep.yaml", CASE)
+    activate(eval_settings.pack)
+    same = eval_settings.model_copy(update={"live_model": fake_ollama.MODEL})
+    run = new_run(same, tmp_path / "cases", load_cases(tmp_path / "cases"), repeat=1)
+
+    assert run.model == fake_ollama.MODEL
+    assert run.num_ctx == 8192

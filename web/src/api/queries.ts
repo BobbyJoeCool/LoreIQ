@@ -10,6 +10,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import {
+  changeModelSettings,
   clearLiveCards,
   clearVault,
   createCampaign,
@@ -18,6 +19,7 @@ import {
   deleteLore,
   getCampaign,
   getLore,
+  getModelSettings,
   getVault,
   listCampaigns,
   listLiveCards,
@@ -33,6 +35,8 @@ import {
   type LoreEntryCreate,
   type LoreEntryUpdate,
   type LoreFilters,
+  type Mode,
+  type ModeChange,
   type VaultSettings,
   type VaultStatus,
 } from './client'
@@ -161,6 +165,25 @@ export function useClearLiveCards(campaignId: number) {
   return useMutation({
     mutationFn: () => clearLiveCards(campaignId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: liveKeys.cards(campaignId) }),
+  })
+}
+
+export const modelSettingsKey = ['model-settings'] as const
+
+export function useModelSettings() {
+  return useQuery({ queryKey: modelSettingsKey, queryFn: getModelSettings })
+}
+
+/** Saves one change; the answer is the whole new state, so the screen shows it as is.
+ * Saves from every card run one at a time, so each answer already includes the
+ * changes before it and the last one to arrive is the newest. */
+export function useChangeModelSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    scope: { id: 'model-settings' },
+    mutationFn: ({ mode, change }: { mode: Mode; change: ModeChange }) =>
+      changeModelSettings(mode, change),
+    onSuccess: (settings) => queryClient.setQueryData(modelSettingsKey, settings),
   })
 }
 

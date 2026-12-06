@@ -50,10 +50,11 @@ Before v2, two smaller releases are planned: an Obsidian plugin (v1.1.0) and opt
 
 ## Getting started
 
-1. Install [Ollama](https://ollama.com), open it, and pull the chat model and the embedding model (used to search your lore):
+1. Install [Ollama](https://ollama.com), open it, and pull the models: one for Prep (the chat), a small fast one for Live (the quick buttons), and the embedding model that searches your lore:
 
    ```bash
    ollama pull gemma3:12b
+   ollama pull phi4-mini
    ollama pull embeddinggemma
    ```
 
@@ -81,11 +82,15 @@ Before v2, two smaller releases are planned: an Obsidian plugin (v1.1.0) and opt
 
 7. Chat with your Co-DM on the **Chat** tab. Before each reply, LoreIQ finds the lore that bears on your message (entries you name, keyword and meaning matches, and the notes those link to) and gives it to the model. Under the reply, **Used:** names the notes it was given, each a link to the entry, and **Why these notes** says why each was picked.
 
-If Ollama isn't running or the model isn't installed, the app shows a banner with the command that fixes it.
+8. At the table, open the **Live** tab: one tap on **NPC**, **Tavern**, **Rumor**, **Complication** or **Name** gives three short options grounded in your lore, and an optional line of context ("in Brinemoor", "a dwarf") steers the next tap. Results stay in the campaign's Live feed until you clear it; **Again** asks once more, and **Expand** on an option carries it into the chat for more detail.
+
+9. **Settings** (in the header) picks each mode's model from the ones Ollama has installed, and how long each stays loaded after use. Live runs a small model so answers come in seconds, kept loaded for 30 minutes by default, and opening the Live screen loads it ahead of the first tap. The screen warns when the two models may not fit in memory together.
+
+If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it.
 
 ### Settings
 
-LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it's started from:
+LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it's started from. The models and keep-alives are only defaults: a choice made on the Settings screen wins, until **Reset to default** there.
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
@@ -93,9 +98,13 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 | `LOREIQ_PORT` | `8000` | Port the server listens on |
 | `LOREIQ_PACK` | `codm` | The [edition pack](docs/Edition-Packs.md) LoreIQ's persona, prompts and lore types come from |
 | `LOREIQ_OLLAMA_URL` | `http://localhost:11434` | Where Ollama is running |
-| `LOREIQ_CHAT_MODEL` | `gemma3:12b` | The Ollama model to chat with |
+| `LOREIQ_PREP_MODEL` | `gemma3:12b` | Prep's model (the chat) |
+| `LOREIQ_LIVE_MODEL` | `phi4-mini` | Live's model (the quick buttons), picked for speed by the eval set |
+| `LOREIQ_PREP_KEEP_ALIVE` | `5m` | How long Prep's model stays loaded after use: `5m`, `15m`, `30m`, `1h` or `2h` |
+| `LOREIQ_LIVE_KEEP_ALIVE` | `30m` | The same for Live's model |
 | `LOREIQ_EMBED_MODEL` | `embeddinggemma` | The Ollama model that embeds lore for search; changing it re-embeds every note once |
-| `LOREIQ_NUM_CTX` | `8192` | The chat model's context window in tokens: room for the persona, the lore and the conversation |
+| `LOREIQ_PREP_NUM_CTX` | `8192` | Prep's context window in tokens: room for the persona, the lore and the conversation |
+| `LOREIQ_LIVE_NUM_CTX` | `4096` | Live's context window in tokens: a short prompt reads faster |
 | `LOREIQ_DATA_DIR` | Your system's app-data folder | Where LoreIQ keeps its data |
 | `LOREIQ_UI_DIR` | `web/dist` | The built web UI to serve |
 | `LOREIQ_LOG_LEVEL` | `info` | Log detail: `debug`, `info`, `warning`, `error` or `critical` |
@@ -112,10 +121,11 @@ Open <http://127.0.0.1:5173> while `npm run dev` runs. Ctrl+C stops both servers
 
 #### Prompt eval set
 
-The eval set measures prompt and model changes on the real model, so "is this better?" has an answer. It asks a fixed set of questions about the test vault, answers each one exactly as the chat does, and checks every reply: the number of options and their length, the campaign names it should use, and the things the Co-DM never does (dice, rules, deciding what the players do). It needs Ollama and the models, so it runs locally, never in CI.
+The eval set measures prompt and model changes on the real model, so "is this better?" has an answer. It asks a fixed set of questions about the test vault, answers each one exactly as the chat or the quick button does (each mode on its own default model and context window, unless `--model` or `--num-ctx` sets one for every case), and checks every reply: the number of options and their length, the campaign names it should use, and the things the Co-DM never does (dice, rules, deciding what the players do). It needs Ollama and the models, so it runs locally, never in CI.
 
 ```bash
-uv run python -m loreiq_core.evals --model gemma3:12b         # every case, once
+uv run python -m loreiq_core.evals                            # every case, once
+uv run python -m loreiq_core.evals --cases live --model gemma3:4b   # try another Live model
 uv run python -m loreiq_core.evals --cases prep --repeat 3    # one case file, three runs each
 uv run python -m loreiq_core.evals --compare evals/reports/A.json evals/reports/B.json
 ```
