@@ -318,4 +318,4 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
-- **Session log:** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).
+- **Session log (v1.3):** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).
