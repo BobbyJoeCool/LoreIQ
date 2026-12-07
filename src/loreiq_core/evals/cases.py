@@ -7,7 +7,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from loreiq_core.chat import ChatMessage, ChatRequest
+from loreiq_core.chat import ChatHistory, ChatMessage
 from loreiq_core.pack import active_pack
 from loreiq_core.quick import MAX_INPUT
 
@@ -115,7 +115,7 @@ def load_file(path: Path) -> list[Case]:
             case = Case.model_validate(item)
             if case.mode == "prep":
                 # The chat's own rules for a conversation (length, last turn the DM's).
-                ChatRequest(messages=case.conversation())
+                ChatHistory(messages=case.conversation())
         except ValidationError as error:
             first = error.errors()[0]
             place = ".".join(str(part) for part in first["loc"]) or "the case"

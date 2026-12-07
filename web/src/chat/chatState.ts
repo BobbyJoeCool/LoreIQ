@@ -18,6 +18,10 @@ export type Turn = {
 export type ChatProblem = { code: ChatErrorCode; message: string; partway: boolean }
 
 export type State = {
+  /** The saved conversation these turns are in; null until the first reply starts it. */
+  conversationId: number | null
+  /** False until the campaign's latest saved chat has been asked for. */
+  loaded: boolean
   turns: Turn[]
   draft: string
   streaming: boolean
@@ -37,8 +41,14 @@ export type Action =
   | { type: 'idle' }
   | { type: 'seed'; turns: Turn[]; draft: string }
   | { type: 'sending' }
+  | { type: 'conversation'; id: number }
+  | { type: 'load'; conversationId: number | null; turns: Turn[] }
+  | { type: 'loadFailed'; problem: ChatProblem }
+  | { type: 'new' }
 
 export const initialState: State = {
+  conversationId: null,
+  loaded: false,
   turns: [],
   draft: '',
   streaming: false,
@@ -91,8 +101,24 @@ export function reducer(state: State, action: Action): State {
       return { ...state, streaming: false }
     case 'seed':
       // A new conversation: these turns, then the draft, sent when the chat opens.
-      return { ...initialState, turns: action.turns, draft: action.draft, sendWhenShown: true }
+      return {
+        ...initialState,
+        loaded: true,
+        turns: action.turns,
+        draft: action.draft,
+        sendWhenShown: true,
+      }
     case 'sending':
       return { ...state, sendWhenShown: false }
+    case 'conversation':
+      return { ...state, conversationId: action.id }
+    case 'load':
+      // The saved chat arrives once; anything started meanwhile wins.
+      if (state.loaded || state.turns.length) return { ...state, loaded: true }
+      return { ...state, loaded: true, conversationId: action.conversationId, turns: action.turns }
+    case 'loadFailed':
+      return state.loaded ? state : { ...state, loaded: true, problem: action.problem }
+    case 'new':
+      return { ...initialState, loaded: true }
   }
 }

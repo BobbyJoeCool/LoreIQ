@@ -13,3 +13,14 @@
   min-height: 0;
   overflow-y: auto;
 }
+
+/* New chat sits above the conversation, out of the way of the composer. */
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.5rem 1rem 0;
+}
+
+.newChat {
+  min-height: 2.75rem;
+}

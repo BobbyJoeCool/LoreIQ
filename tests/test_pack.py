@@ -408,9 +408,7 @@ def test_the_chat_uses_the_active_packs_persona(make_client, with_minimal):
     client = make_client(model=model, pack="minimal")
     cid = client.post("/api/campaigns", json={"name": "Vellmark"}).json()["id"]
 
-    response = client.post(
-        f"/api/campaigns/{cid}/chat", json={"messages": [{"role": "user", "content": "Hi"}]}
-    )
+    response = client.post(f"/api/campaigns/{cid}/chat", json={"message": "Hi"})
 
     assert response.status_code == 200
     assert model.sent[0].content.startswith("You are the Minimal pack's planning helper.")

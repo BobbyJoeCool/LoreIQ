@@ -3,6 +3,7 @@
 import { vi } from 'vitest'
 import type {
   Campaign,
+  Conversation,
   Device,
   ImportProgress,
   LiveCard,
@@ -162,6 +163,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     down: false,
     /** Requests to a path hang until released; for loading states. */
     hold: null as Promise<void> | null,
+    /** When set, only the requests this picks out are held. */
+    holdOnly: null as ((method: string, path: string) => boolean) | null,
     /** Requests this picks out fail with a 500. */
     fail: null as ((method: string, path: string) => boolean) | null,
     /** Each campaign's vault; a campaign missing here has none. Tests may edit
@@ -169,6 +172,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     vaults: new Map<number, VaultStatus>(),
     /** Each campaign's Live feed, oldest first. */
     cards: new Map<number, LiveCard[]>(),
+    /** Each campaign's saved chats, oldest first; the chat saves into these. */
+    conversations: new Map<number, Conversation[]>(),
     /** Each mode's model; PUTs change it the way the server does. */
     models: modelSettings(),
     /** What warming the Live model answers; null for success (204). */
@@ -192,6 +197,14 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     } as LanInfo,
   }
   let nextCardId = 1000
+  let nextConversationId = 500
+  const conversationsOf = (campaignId: number) => {
+    if (!state.conversations.has(campaignId)) state.conversations.set(campaignId, [])
+    return state.conversations.get(campaignId)!
+  }
+  /** Newest activity first, like the server. */
+  const byActivity = (campaignId: number) =>
+    [...conversationsOf(campaignId)].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
   const cardsOf = (campaignId: number) => {
     if (!state.cards.has(campaignId)) state.cards.set(campaignId, [])
     return state.cards.get(campaignId)!
@@ -450,9 +463,23 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (chat && method === 'POST') {
       const found = state.campaigns.find((item) => item.id === Number(chat[1]))
       if (!found) return error(404, 'campaign_not_found', "That campaign doesn't exist.")
-      const messages = (body as unknown as { messages: { content: string }[] }).messages
-      const latest = messages[messages.length - 1].content
+      const request = body as unknown as {
+        message: string
+        conversation_id: number | null
+        earlier?: { role: 'user' | 'assistant'; content: string }[]
+      }
+      const latest = request.message
       const text = `${found.name} heard: ${latest}`
+      const saved = conversationsOf(found.id)
+      let conversation = saved.find((item) => item.id === request.conversation_id)
+      if (request.conversation_id != null && !conversation) {
+        return error(404, 'conversation_not_found', `There's no conversation ${request.conversation_id} here.`)
+      }
+      const at = new Date(Date.now() + saved.length).toISOString()
+      if (!conversation) {
+        conversation = { id: nextConversationId++, title: latest, created_at: at, updated_at: at, messages: [] }
+        saved.push(conversation)
+      }
       // Like the retriever, roughly: the campaign's entries the message names.
       const entries = state.lore
         .filter((item) => item.campaign_id === found.id)
@@ -463,16 +490,45 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
           type: item.type,
           dm_only: item.dm_only,
           score: 0.03,
-          reasons: [{ kind: 'named', via: null }],
+          reasons: [{ kind: 'named' as const, via: null }],
         }))
-      const lines = [
-        { type: 'sources', entries, search_note: null },
-        { type: 'token', text },
-        { type: 'done' },
-      ]
+      const sources = { type: 'sources' as const, entries, search_note: null }
+      for (const turn of request.earlier ?? []) {
+        const reply = turn.role === 'assistant'
+        conversation.messages.push({
+          id: conversation.messages.length + 1,
+          role: turn.role,
+          content: turn.content,
+          state: reply ? 'done' : null,
+          sources: reply ? { type: 'sources', entries: [], search_note: null } : null,
+          created_at: at,
+        })
+      }
+      const count = conversation.messages.length
+      conversation.messages.push(
+        { id: count + 1, role: 'user', content: latest, state: null, sources: null, created_at: at },
+        { id: count + 2, role: 'assistant', content: text, state: 'done', sources, created_at: at },
+      )
+      conversation.updated_at = at
+      const lines = [{ type: 'conversation', id: conversation.id }, sources, { type: 'token', text }, { type: 'done' }]
       return new Response(lines.map((item) => JSON.stringify(item)).join('\n') + '\n', {
         headers: { 'Content-Type': 'application/jsonl' },
       })
+    }
+    const conversations = path.match(/^\/api\/campaigns\/(\d+)\/conversations(?:\/(latest|\d+))?$/)
+    if (conversations && method === 'GET') {
+      const campaignId = Number(conversations[1])
+      if (!state.campaigns.some((item) => item.id === campaignId)) {
+        return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+      }
+      const sorted = byActivity(campaignId)
+      if (conversations[2] === 'latest') return Response.json(sorted[0] ?? null)
+      if (conversations[2]) {
+        const one = sorted.find((item) => item.id === Number(conversations[2]))
+        return one ? Response.json(one) : error(404, 'conversation_not_found', 'No such conversation.')
+      }
+      const summaries = sorted.map(({ id, title, created_at, updated_at }) => ({ id, title, created_at, updated_at }))
+      return Response.json({ conversations: summaries })
     }
     const match = path.match(/^\/api\/campaigns\/(\d+)(\/open)?$/)
     const found = match && state.campaigns.find((item) => item.id === Number(match[1]))
@@ -488,6 +544,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     }
     if (method === 'DELETE') {
       state.campaigns = state.campaigns.filter((item) => item !== found)
+      state.conversations.delete(found.id) // the server's cascade
       return new Response(null, { status: 204 })
     }
     return new Response(null, { status: 405 })
@@ -499,7 +556,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const method = init.method ?? 'GET'
       const body = init.body ? JSON.parse(init.body as string) : undefined
       state.calls.push({ method, path: input, body })
-      if (state.hold) await state.hold
+      if (state.hold && (!state.holdOnly || state.holdOnly(method, input))) await state.hold
       if (state.fail?.(method, input)) {
         return Response.json({ detail: { code: 'x', message: 'Boom.' } }, { status: 500 })
       }

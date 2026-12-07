@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { campaign, entry, fakeApi } from '../test/fakeApi'
@@ -113,5 +113,70 @@ describe('the chat in a campaign', () => {
     await send('anyone there?')
 
     expect(await screen.findByRole('heading', { name: 'Campaign not found' })).toBeInTheDocument()
+  })
+
+  it('opens on the campaign\'s latest saved chat, which a reload brings back', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    await send('an old question')
+    await screen.findByText('Alpha heard: an old question')
+    cleanup()
+
+    // A fresh page: nothing in memory, so the chat comes from the server.
+    renderRoute('/campaigns/1/chat')
+
+    expect(await screen.findByText('Alpha heard: an old question')).toBeInTheDocument()
+    await send('a follow-up')
+    await screen.findByText('Alpha heard: a follow-up')
+    expect(replies()).toHaveLength(2)
+  })
+
+  it('says it is loading the last chat, and sending waits for it', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    let release!: () => void
+    api.hold = new Promise((resolve) => (release = resolve))
+    api.holdOnly = (_method, path) => path.endsWith('/conversations/latest')
+    renderRoute('/campaigns/1/chat')
+
+    expect(await screen.findByText('Loading your last chat…')).toBeInTheDocument()
+    expect(box()).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    release()
+    api.hold = null
+    expect(await screen.findByText(/Ask your Co-DM for an NPC/)).toBeInTheDocument()
+    expect(box()).toBeEnabled()
+  })
+
+  it('New chat starts a fresh conversation; the old one stays saved', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const newChat = await screen.findByRole('button', { name: 'New chat' })
+    await waitFor(() => expect(screen.queryByText('Loading your last chat…')).not.toBeInTheDocument())
+    expect(newChat).toBeDisabled() // nothing to leave yet
+
+    await send('first chat')
+    await screen.findByText('Alpha heard: first chat')
+    await userEvent.click(newChat)
+
+    expect(replies()).toHaveLength(0)
+    expect(newChat).toBeDisabled()
+    await send('second chat')
+    await screen.findByText('Alpha heard: second chat')
+    const chats = api.calls.filter((call) => call.path === '/api/campaigns/1/chat')
+    expect((chats[1].body as { conversation_id: number | null }).conversation_id).toBeNull()
+    expect(api.conversations.get(1)).toHaveLength(2)
+  })
+
+  it('a chat deleted elsewhere says so and keeps the message', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    await send('first')
+    await screen.findByText('Alpha heard: first')
+
+    api.conversations.set(1, [])
+    await send('second')
+
+    expect(await screen.findByText('This chat was deleted. Press New chat to start another.')).toBeInTheDocument()
+    expect(box()).toHaveValue('second')
   })
 })

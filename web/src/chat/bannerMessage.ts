@@ -23,6 +23,15 @@ export function bannerMessage(
   if (problem?.code === 'campaign_not_found') {
     return { kind: 'campaign-missing', text: "This campaign doesn't exist any more." }
   }
+  if (problem?.code === 'conversation_not_found') {
+    return { kind: 'conversation-missing', text: 'This chat was deleted. Press New chat to start another.' }
+  }
+  if (problem?.code === 'history_unavailable') {
+    return {
+      kind: 'history-unavailable',
+      text: `Couldn't load your last chat: ${clause(problem.message)}. A new message starts a new chat.`,
+    }
+  }
   if (problem?.partway) {
     return {
       kind: 'stopped-early',

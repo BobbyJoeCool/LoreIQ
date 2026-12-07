@@ -70,7 +70,7 @@ export function useQuickReply(campaignId: number, { onFailure }: { onFailure?: (
             setCard((current) => current && { ...current, reply: current.reply + event.text })
           } else if (event.type === 'done') {
             saved = true
-          } else {
+          } else if (event.type === 'error') {
             setProblem({ code: event.code, message: event.message, partway: true })
             onFailure?.()
           }

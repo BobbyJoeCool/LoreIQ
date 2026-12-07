@@ -141,7 +141,7 @@
           "chat"
         ],
         "summary": "Chat",
-        "description": "Stream the Co-DM's reply. If the client disconnects (the user pressed Stop),\nthe stream is closed, which closes the request to Ollama and stops generation.",
+        "description": "Stream the Co-DM's reply and save the turn when it ends. If the client\ndisconnects (the user pressed Stop), the stream is closed, which closes the\nrequest to Ollama and stops generation; the reply so far is saved as stopped.",
         "operationId": "chat_api_campaigns__campaign_id__chat_post",
         "parameters": [
           {
@@ -172,6 +172,9 @@
                 "itemSchema": {
                   "oneOf": [
                     {
+                      "$ref": "#/components/schemas/ConversationEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/SourcesEvent"
                     },
                     {
@@ -187,6 +190,7 @@
                   "discriminator": {
                     "propertyName": "type",
                     "mapping": {
+                      "conversation": "#/components/schemas/ConversationEvent",
                       "sources": "#/components/schemas/SourcesEvent",
                       "token": "#/components/schemas/TokenEvent",
                       "done": "#/components/schemas/DoneEvent",
@@ -199,11 +203,11 @@
             }
           },
           "404": {
-            "description": "No such campaign",
+            "description": "No such campaign, or no such conversation in it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CampaignErrorResponse"
+                  "$ref": "#/components/schemas/ConversationErrorResponse"
                 }
               }
             }
@@ -214,6 +218,182 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/conversations": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "List Conversations",
+        "description": "The campaign's saved chats, newest activity first.",
+        "operationId": "list_conversations_api_campaigns__campaign_id__conversations_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such conversation in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/conversations/latest": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Latest Conversation",
+        "description": "The chat with the newest message, which the chat screen continues; null\nwhen the campaign has none.",
+        "operationId": "latest_conversation_api_campaigns__campaign_id__conversations_latest_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Conversation"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Latest Conversation Api Campaigns  Campaign Id  Conversations Latest Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such conversation in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/conversations/{conversation_id}": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Get Conversation",
+        "description": "One saved chat with all its messages.",
+        "operationId": "get_conversation_api_campaigns__campaign_id__conversations__conversation_id__get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such conversation in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationErrorResponse"
                 }
               }
             }
@@ -1874,37 +2054,33 @@
         "title": "CampaignUpdate",
         "description": "Only the fields sent are changed."
       },
-      "ChatMessage": {
-        "properties": {
-          "role": {
-            "type": "string",
-            "enum": [
-              "user",
-              "assistant"
-            ],
-            "title": "Role"
-          },
-          "content": {
-            "type": "string",
-            "title": "Content"
-          }
-        },
-        "type": "object",
-        "required": [
-          "role",
-          "content"
-        ],
-        "title": "ChatMessage"
-      },
       "ChatRequest": {
         "properties": {
-          "messages": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id",
+            "description": "The conversation to continue; none starts a new one"
+          },
+          "earlier": {
             "items": {
-              "$ref": "#/components/schemas/ChatMessage"
+              "$ref": "#/components/schemas/EarlierTurn"
             },
             "type": "array",
-            "minItems": 1,
-            "title": "Messages"
+            "maxItems": 20,
+            "title": "Earlier",
+            "description": "Turns a new conversation opens with, before the message (Expand on a Live card); only without conversation_id"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "The DM's message, at most 4000 characters"
           },
           "mode": {
             "type": "string",
@@ -1919,9 +2095,147 @@
         },
         "type": "object",
         "required": [
-          "messages"
+          "message"
         ],
         "title": "ChatRequest"
+      },
+      "Conversation": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At",
+            "description": "When its newest message was saved"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/SavedMessage"
+            },
+            "type": "array",
+            "title": "Messages",
+            "description": "Oldest first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "messages"
+        ],
+        "title": "Conversation"
+      },
+      "ConversationErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "campaign_not_found",
+              "conversation_not_found"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ConversationErrorDetail"
+      },
+      "ConversationErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/ConversationErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ConversationErrorResponse"
+      },
+      "ConversationEvent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "conversation",
+            "title": "Type",
+            "default": "conversation"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "The conversation this reply is saved in"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ConversationEvent"
+      },
+      "ConversationList": {
+        "properties": {
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationSummary"
+            },
+            "type": "array",
+            "title": "Conversations",
+            "description": "Newest activity first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversations"
+        ],
+        "title": "ConversationList"
+      },
+      "ConversationSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At",
+            "description": "When its newest message was saved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ConversationSummary"
       },
       "DoneEvent": {
         "properties": {
@@ -1934,6 +2248,39 @@
         },
         "type": "object",
         "title": "DoneEvent"
+      },
+      "EarlierTurn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourcesEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A reply's lore, kept with it in the saved chat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "EarlierTurn"
       },
       "ErrorDetail": {
         "properties": {
@@ -3363,6 +3710,68 @@
         },
         "type": "object",
         "title": "QuickRequest"
+      },
+      "SavedMessage": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "stopped",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State",
+            "description": "Replies only: how the reply ended"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourcesEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replies only: the lore it was given"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "content",
+          "state",
+          "sources",
+          "created_at"
+        ],
+        "title": "SavedMessage"
       },
       "SearchStatus": {
         "properties": {

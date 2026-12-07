@@ -69,6 +69,22 @@ test.describe('live', () => {
     )
   })
 
+  test('an expanded chat is saved with its card, and a reload brings both back', async ({ page, campaign }) => {
+    await page.getByRole('button', { name: '🧑 NPC' }).click()
+    await expect(cards(page)).toHaveCount(1)
+    await cards(page).first().getByRole('button', { name: 'Expand option 2 in the chat' }).click()
+    await expect(page).toHaveURL(`/campaigns/${campaign.id}/chat`)
+    const replies = page.getByRole('article', { name: 'Co-DM' })
+    await expect(replies.last()).toContainText('Here are three ideas about: Tell me more about option 2.')
+
+    await page.reload()
+
+    const you = page.getByRole('article', { name: 'You' })
+    await expect(you.first()).toHaveText('NPC')
+    await expect(you.last()).toHaveText('Tell me more about option 2.')
+    await expect(replies).toHaveCount(2)
+  })
+
   test('Clear feed empties it after confirming', async ({ page }) => {
     await page.getByRole('button', { name: '🧑 NPC' }).click()
     await expect(cards(page)).toHaveCount(1)

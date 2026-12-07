@@ -84,4 +84,16 @@ describe('bannerMessage', () => {
       'model-missing',
     )
   })
+
+  it('a chat deleted elsewhere', () => {
+    expect(bannerMessage(healthy, true, problem('conversation_not_found', 'x'))?.text).toBe(
+      'This chat was deleted. Press New chat to start another.',
+    )
+  })
+
+  it('a last chat that failed to load', () => {
+    expect(bannerMessage(healthy, true, problem('history_unavailable', 'HTTP 500.'))?.text).toBe(
+      "Couldn't load your last chat: HTTP 500. A new message starts a new chat.",
+    )
+  })
 })

@@ -1,7 +1,17 @@
-// The chat screen's conversation in one campaign. Turns and draft live in the
-// ChatStore, keyed by campaign, so they survive switching away and back (D34).
+// The chat screen's conversation in one campaign. The server saves every
+// conversation (Phase 5): opening the screen loads the campaign's latest chat,
+// and each message names the conversation it continues. Turns and draft also
+// live in the ChatStore, keyed by campaign, so they survive switching away and
+// back (D34).
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import { ChatError, isAbort, streamChat, type ChatMessage } from '../api/client'
+import {
+  ChatError,
+  getLatestConversation,
+  isAbort,
+  streamChat,
+  type Conversation,
+  type EarlierTurn,
+} from '../api/client'
 import type { Action, Turn } from './chatState'
 import { conversationKey, useChatStore, type ChatCampaign } from './chatStore'
 
@@ -9,14 +19,34 @@ export type { ChatProblem, Turn, TurnState } from './chatState'
 
 export const MAX_MESSAGE_LENGTH = 4000
 
-/** What goes to the API: every turn with text, in order, then the new message. */
-function history(turns: Turn[], text: string): ChatMessage[] {
-  return [
-    ...turns
-      .filter((turn) => turn.content.trim() && turn.state !== 'failed')
-      .map(({ role, content }) => ({ role, content })),
-    { role: 'user', content: text },
-  ]
+/** Turns on screen that a new conversation opens with (Expand seeds them):
+ *  every turn with text, failed replies left out, as the model sees them. */
+function earlierTurns(turns: Turn[]): EarlierTurn[] {
+  return turns
+    .filter((turn) => turn.content.trim() && turn.state !== 'failed')
+    .map(({ role, content, sources }) => ({
+      role,
+      content,
+      ...(role === 'assistant' && {
+        sources: { type: 'sources' as const, entries: sources?.entries ?? [], search_note: sources?.searchNote ?? null },
+      }),
+    }))
+}
+
+/** A saved conversation's messages as turns on the chat screen. */
+function savedTurns(conversation: Conversation, nextId: () => number): Turn[] {
+  return conversation.messages.map((message) => ({
+    id: nextId(),
+    role: message.role,
+    content: message.content,
+    state: message.state ?? 'done',
+    ...(message.sources && {
+      sources: {
+        entries: message.sources.entries,
+        searchNote: message.sources.search_note ?? null,
+      },
+    }),
+  }))
 }
 
 export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () => void } = {}) {
@@ -34,9 +64,36 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
   // and Ollama stops generating text nobody is reading.
   useEffect(() => () => controller.current?.abort(), [])
 
+  // The first time this campaign's chat opens, pick up its latest saved chat.
+  useEffect(() => {
+    if (state.loaded) return
+    let current = true
+    getLatestConversation(campaignId).then(
+      (found) => {
+        if (!current) return
+        dispatch({
+          type: 'load',
+          conversationId: found?.id ?? null,
+          turns: found ? savedTurns(found, store.nextId) : [],
+        })
+      },
+      (error: unknown) => {
+        if (!current) return
+        const message = error instanceof Error ? error.message : String(error)
+        dispatch({
+          type: 'loadFailed',
+          problem: { code: 'history_unavailable', message, partway: false },
+        })
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [state.loaded, campaignId, dispatch, store])
+
   const send = useCallback(async () => {
     const text = state.draft
-    if (!text.trim() || state.streaming) return
+    if (!text.trim() || state.streaming || !state.loaded) return
 
     const userId = store.nextId()
     const replyId = store.nextId()
@@ -46,8 +103,12 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
 
     let received = ''
     try {
-      for await (const event of streamChat(campaignId, history(state.turns, text), abort.signal)) {
-        if (event.type === 'sources') {
+      const earlier = state.conversationId === null ? earlierTurns(state.turns) : []
+      const events = streamChat(campaignId, state.conversationId, text, abort.signal, earlier)
+      for await (const event of events) {
+        if (event.type === 'conversation') {
+          dispatch({ type: 'conversation', id: event.id })
+        } else if (event.type === 'sources') {
           const sources = { entries: event.entries, searchNote: event.search_note ?? null }
           dispatch({ type: 'sources', id: replyId, sources })
         } else if (event.type === 'token') {
@@ -88,7 +149,17 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
       controller.current = null
       dispatch({ type: 'idle' })
     }
-  }, [state.draft, state.streaming, state.turns, onFailure, store, campaignId, dispatch])
+  }, [
+    state.draft,
+    state.streaming,
+    state.loaded,
+    state.conversationId,
+    state.turns,
+    onFailure,
+    store,
+    campaignId,
+    dispatch,
+  ])
 
   // A conversation seeded elsewhere (Expand on a Live card) sends its draft once
   // the chat shows it. Deferred a tick, and the flag re-read from the store then:
@@ -105,7 +176,12 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
   }, [state.sendWhenShown, state.streaming, store, key, dispatch, send])
 
   const stop = useCallback(() => controller.current?.abort(), [])
+  /** Start a fresh conversation; the one before stays in the saved history. */
+  const newChat = useCallback(() => {
+    if (state.streaming) return
+    dispatch({ type: 'new' })
+  }, [state.streaming, dispatch])
   const clearProblem = useCallback(() => dispatch({ type: 'problem', problem: null }), [dispatch])
 
-  return { ...state, setDraft, send, stop, clearProblem }
+  return { ...state, setDraft, send, stop, clearProblem, newChat }
 }

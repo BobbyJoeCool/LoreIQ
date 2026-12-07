@@ -12,7 +12,7 @@ from fastapi import APIRouter, params
 from loreiq_core import (
     access,
     campaigns,
-    chat,
+    conversations,
     lore,
     model_settings,
     pack_api,
@@ -28,7 +28,7 @@ def build_api_router() -> APIRouter:
     router = APIRouter(prefix="/api", dependencies=SHARED_DEPENDENCIES)
     router.include_router(access.router)
     router.include_router(status.router)
-    router.include_router(chat.router)
+    router.include_router(conversations.router)
     router.include_router(quick.router)
     router.include_router(campaigns.router)
     router.include_router(lore.router)

@@ -1,5 +1,5 @@
 // The chat belongs to the campaign in the URL (D33), and each campaign keeps its
-// own conversation while the page is open (D34). The fake Ollama's
+// own conversation (D34), saved on the server since Phase 5. The fake Ollama's
 // [fake:campaign] control replies with the campaign named in the system message.
 import { createCampaign, expect, test, type Page } from './fixtures.ts'
 
@@ -50,13 +50,21 @@ test('each campaign keeps its own conversation', async ({ page, request, uniqueN
   await expect(box(page)).toHaveValue('half a thought')
 })
 
-test('reloading starts the conversation fresh (D7)', async ({ page, campaign }) => {
-  await page.goto(`/campaigns/${campaign.id}/chat`)
+test("reloading brings back each campaign's own latest chat (Phase 5; was D7)", async ({ page, request, uniqueName }) => {
+  const alpha = await createCampaign(request, uniqueName('Alpha'))
+  const beta = await createCampaign(request, uniqueName('Beta'))
+  await page.goto(`/campaigns/${alpha.id}/chat`)
   await ask(page, 'an innkeeper')
-  await expect(replies(page)).toHaveCount(1)
+  await expect(replies(page)).toContainText('The wildcard.')
+  await page.goto(`/campaigns/${beta.id}/chat`)
+  await ask(page, 'a smuggler')
+  await expect(replies(page)).toContainText('The wildcard.')
 
   await page.reload()
+  await expect(replies(page)).toHaveCount(1)
+  await expect(replies(page)).toContainText('ideas about: a smuggler')
 
-  await expect(box(page)).toBeVisible()
-  await expect(replies(page)).toHaveCount(0)
+  await page.goto(`/campaigns/${alpha.id}/chat`)
+  await expect(replies(page)).toHaveCount(1)
+  await expect(replies(page)).toContainText('ideas about: an innkeeper')
 })
