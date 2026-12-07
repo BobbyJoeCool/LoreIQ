@@ -297,6 +297,17 @@ export const listConversations = (campaignId: number) =>
 export const getConversation = (campaignId: number, conversationId: number) =>
   request<Conversation>(`${conversationsPath(campaignId)}/${conversationId}`)
 
+/** Give a chat the DM's own title (Mac only). */
+export const renameConversation = (campaignId: number, conversationId: number, title: string) =>
+  request<ConversationSummary>(
+    `${conversationsPath(campaignId)}/${conversationId}`,
+    json('PATCH', { title }),
+  )
+
+/** Delete a chat and its messages (Mac only). */
+export const deleteConversation = (campaignId: number, conversationId: number) =>
+  request<void>(`${conversationsPath(campaignId)}/${conversationId}`, { method: 'DELETE' })
+
 /** The campaign's days of Live play, newest activity first. Listing them has the
  *  server title finished days in the background. */
 export const listLiveDays = (campaignId: number) =>
@@ -304,6 +315,14 @@ export const listLiveDays = (campaignId: number) =>
 
 export const getLiveDay = (campaignId: number, dayId: number) =>
   request<LiveDay>(`/api/campaigns/${campaignId}/live-days/${dayId}`)
+
+/** Give a Live day the DM's own title (Mac only). */
+export const renameLiveDay = (campaignId: number, dayId: number, title: string) =>
+  request<LiveDaySummary>(`/api/campaigns/${campaignId}/live-days/${dayId}`, json('PATCH', { title }))
+
+/** Delete a Live day and its cards, those on the Live screen included (Mac only). */
+export const deleteLiveDay = (campaignId: number, dayId: number) =>
+  request<void>(`/api/campaigns/${campaignId}/live-days/${dayId}`, { method: 'DELETE' })
 
 /**
  * Tap a quick button and stream its reply, as streamChat does. The server saves

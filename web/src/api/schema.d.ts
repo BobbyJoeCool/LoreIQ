@@ -184,10 +184,20 @@ export interface paths {
         get: operations["get_conversation_api_campaigns__campaign_id__conversations__conversation_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Conversation
+         * @description Delete a chat and all its messages. If it was the current chat, the chat
+         *     screen's next message starts a new one.
+         */
+        delete: operations["delete_conversation_api_campaigns__campaign_id__conversations__conversation_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename Conversation
+         * @description Give a chat the DM's own title; the Prep model's title never replaces it.
+         *     Its last activity stays as it was, so renaming doesn't make it the current chat.
+         */
+        patch: operations["rename_conversation_api_campaigns__campaign_id__conversations__conversation_id__patch"];
         trace?: never;
     };
     "/api/campaigns/{campaign_id}/quick/{button}": {
@@ -271,10 +281,20 @@ export interface paths {
         get: operations["get_day_api_campaigns__campaign_id__live_days__day_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Day
+         * @description Delete a day and all its cards, those still on the Live screen included.
+         *     After deleting the day still going, the next tap starts a new one.
+         */
+        delete: operations["delete_day_api_campaigns__campaign_id__live_days__day_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename Day
+         * @description Give a day the DM's own title; the Prep model never replaces it. A day
+         *     still going keeps going: its last card's time is left as it was.
+         */
+        patch: operations["rename_day_api_campaigns__campaign_id__live_days__day_id__patch"];
         trace?: never;
     };
     "/api/campaigns": {
@@ -1571,6 +1591,15 @@ export interface components {
              */
             count: number;
         };
+        /**
+         * TitleChange
+         * @description A title the DM gives a chat or a Live day: one line of 1 to 80 characters,
+         *     trimmed. The model never writes over it.
+         */
+        TitleChange: {
+            /** Title */
+            title: string;
+        };
         /** TokenEvent */
         TokenEvent: {
             /**
@@ -1949,6 +1978,108 @@ export interface operations {
             };
         };
     };
+    delete_conversation_api_campaigns__campaign_id__conversations__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                conversation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+            /** @description No such campaign, or no such conversation in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_conversation_api_campaigns__campaign_id__conversations__conversation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                conversation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TitleChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSummary"];
+                };
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+            /** @description No such campaign, or no such conversation in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     quick_api_campaigns__campaign_id__quick__button__post: {
         parameters: {
             query?: never;
@@ -2144,6 +2275,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiveDay"];
+                };
+            };
+            /** @description No such campaign, or no such day in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveDayErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_day_api_campaigns__campaign_id__live_days__day_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                day_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+            /** @description No such campaign, or no such day in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveDayErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_day_api_campaigns__campaign_id__live_days__day_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                day_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TitleChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveDaySummary"];
+                };
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
                 };
             };
             /** @description No such campaign, or no such day in it */

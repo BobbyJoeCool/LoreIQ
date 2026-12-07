@@ -45,9 +45,11 @@ test.describe('history', () => {
     await expect(page.getByText(/Older chats are read-only/)).toBeVisible()
     await expect(box(page)).toHaveCount(0)
 
-    // The current chat opens on the Chat screen, where it continues.
+    // The current chat's page leads on to the Chat screen, where it continues.
     await page.getByRole('link', { name: '← All chats' }).click()
     await saved(page).first().getByRole('link').click()
+    await expect(page.getByText('This is your current chat.')).toBeVisible()
+    await page.getByRole('link', { name: 'Continue it on the Chat screen' }).click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${campaign.id}/chat$`))
     await expect(page.getByRole('article', { name: 'You' })).toHaveText('a tavern')
     await chat(page, 'more')
@@ -128,5 +130,125 @@ test.describe('history', () => {
     await expect(page.getByRole('heading', { name: 'Chat not found' })).toBeVisible()
     await page.getByRole('link', { name: 'See all chats' }).click()
     await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
+  })
+
+  // --- Renaming and deleting (Mac only) ---------------------------------------------------
+
+  test('renames an older chat, and deletes it after confirming', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+    await chat(page, 'a rumor')
+    await page.getByRole('button', { name: 'New chat' }).click()
+    await chat(page, 'a tavern')
+    await page.getByRole('link', { name: 'History' }).click()
+    await saved(page).last().getByRole('link').click()
+
+    await page.getByRole('button', { name: 'Rename' }).click()
+    const rename = page.getByRole('dialog', { name: 'Rename chat' })
+    await rename.getByRole('textbox', { name: 'Title' }).fill('The smuggler at the docks')
+    await rename.getByRole('button', { name: 'Save' }).click()
+    await expect(rename).toBeHidden()
+    await expect(page.getByRole('heading', { level: 2, name: 'The smuggler at the docks' })).toBeVisible()
+    // Saved on the server, and the model's title doesn't replace it.
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 2, name: 'The smuggler at the docks' })).toBeVisible()
+
+    // Cancel keeps it; Delete chat deletes it.
+    await page.getByRole('button', { name: 'Delete' }).click()
+    const remove = page.getByRole('dialog', { name: 'Delete chat' })
+    await expect(remove).toContainText('Delete “The smuggler at the docks”? Its messages are deleted too.')
+    await remove.getByRole('button', { name: 'Cancel' }).click()
+    await expect(remove).toBeHidden()
+    await page.getByRole('button', { name: 'Delete' }).click()
+    await remove.getByRole('button', { name: 'Delete chat' }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${campaign.id}/history$`))
+    await expect(saved(page)).toHaveCount(1)
+    await expect(page.getByRole('link', { name: 'The smuggler at the docks' })).toHaveCount(0)
+  })
+
+  test('deleting the current chat leaves the Chat screen ready for a new one', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+    await chat(page, 'a rumor')
+    await page.getByRole('link', { name: 'History' }).click()
+    await saved(page).first().getByRole('link').click()
+
+    await page.getByRole('button', { name: 'Delete' }).click()
+    const remove = page.getByRole('dialog', { name: 'Delete chat' })
+    await expect(remove).toContainText("It's your current chat, so the Chat screen starts a new one.")
+    await remove.getByRole('button', { name: 'Delete chat' }).click()
+    await expect(page.getByText(/Nothing saved yet/)).toBeVisible()
+
+    await page.getByRole('navigation', { name: 'Campaign sections' }).getByRole('link', { name: 'Chat' }).click()
+    await expect(replies(page)).toHaveCount(0)
+    await chat(page, 'a fresh start')
+    await page.getByRole('link', { name: 'History' }).click()
+    await expect(saved(page)).toHaveCount(1)
+    await expect(saved(page).first()).toContainText('Current')
+  })
+
+  test('renames a Live day, and deleting it takes its cards off the Live screen', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/live`)
+    await page.getByRole('button', { name: '🧑 NPC' }).click()
+    await expect(page.getByRole('article', { name: '🧑 NPC' })).toContainText('The wildcard.')
+    await page.getByRole('navigation', { name: 'Campaign sections' }).getByRole('link', { name: 'History' }).click()
+    await saved(page).filter({ hasText: /^Live — / }).getByRole('link').click()
+
+    await page.getByRole('button', { name: 'Rename' }).click()
+    const rename = page.getByRole('dialog', { name: 'Rename Live day' })
+    await rename.getByRole('textbox', { name: 'Title' }).fill('Ambush at the docks')
+    await rename.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('heading', { level: 2, name: 'Ambush at the docks' })).toBeVisible()
+    await page.getByRole('link', { name: '← All chats' }).click()
+    await expect(saved(page).first()).toContainText('Ambush at the docks')
+    await expect(saved(page).first()).toContainText('Live')
+
+    await saved(page).first().getByRole('link').click()
+    await page.getByRole('button', { name: 'Delete' }).click()
+    const remove = page.getByRole('dialog', { name: 'Delete Live day' })
+    await expect(remove).toContainText('Its 1 card is deleted too, including any still on the Live screen.')
+    await remove.getByRole('button', { name: 'Delete Live day' }).click()
+    await expect(page.getByText(/Nothing saved yet/)).toBeVisible()
+
+    await page.getByRole('navigation', { name: 'Campaign sections' }).getByRole('link', { name: 'Live' }).click()
+    await expect(page.getByRole('button', { name: '🧑 NPC' })).toBeVisible()
+    await expect(page.getByRole('article')).toHaveCount(0)
+  })
+
+  test('an empty title is refused', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+    await chat(page, 'a rumor')
+    await page.getByRole('link', { name: 'History' }).click()
+    await saved(page).first().getByRole('link').click()
+    await page.getByRole('button', { name: 'Rename' }).click()
+    const rename = page.getByRole('dialog', { name: 'Rename chat' })
+
+    await rename.getByRole('textbox', { name: 'Title' }).fill('   ')
+    await rename.getByRole('button', { name: 'Save' }).click()
+
+    await expect(rename.getByText('Enter a title.')).toBeVisible()
+    await expect(rename).toBeVisible()
+  })
+
+  // Pairing needs a request from another address, so the server tests cover the
+  // refusal (mac_only); here the browser is told it's a paired phone.
+  test('a paired phone sees saved chats and Live days without Rename or Delete', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+    await chat(page, 'a rumor')
+    await page.goto(`/campaigns/${campaign.id}/live`)
+    await page.getByRole('button', { name: '🧑 NPC' }).click()
+    await expect(page.getByRole('article', { name: '🧑 NPC' })).toContainText('The wildcard.')
+    await page.route('**/api/access', (route) => route.fulfill({ json: { device: 'paired', lan: true } }))
+
+    await page.goto(`/campaigns/${campaign.id}/history`)
+    await saved(page).filter({ hasNotText: /^Live — / }).getByRole('link').click()
+    await expect(page.getByRole('article', { name: 'You' })).toHaveText('a rumor')
+    await expect(page.getByRole('button', { name: 'Rename' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+
+    await page.getByRole('link', { name: '← All chats' }).click()
+    await saved(page).filter({ hasText: /^Live — / }).getByRole('link').click()
+    await expect(page.getByRole('article', { name: '🧑 NPC' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Rename' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0)
   })
 })

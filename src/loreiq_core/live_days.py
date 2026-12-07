@@ -9,6 +9,9 @@ A day has no title while it's still going; the app shows "Live — <date>". Once
 it's over, listing the days has the Prep model title it from its cards, in the
 background (D136): nothing loads the Prep model during play. A failed or
 unusable answer leaves it untitled, to try again the next time.
+
+On the Mac, the DM can rename a day, which the model then leaves alone, or
+delete it with all its cards, including any still on the Live screen (step 5.5).
 """
 
 import logging
@@ -16,9 +19,10 @@ import sqlite3
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from loreiq_core.access import MAC_ONLY, require_mac
 from loreiq_core.campaigns import fetch
 from loreiq_core.db import connect, get_db, utc_now
 from loreiq_core.errors import api_error
@@ -26,7 +30,7 @@ from loreiq_core.model_settings import ModeConfig, request_config
 from loreiq_core.models import ChatModel
 from loreiq_core.pack import Pack, active_pack
 from loreiq_core.quick import DAY_GAP, LiveCard, card_from_row, stamp
-from loreiq_core.titles import ask_for_title, save_title
+from loreiq_core.titles import TitleChange, ask_for_title, save_title
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +75,19 @@ SUMMARY = (
     "SELECT d.id, d.title, d.started_at, d.updated_at, COUNT(c.id) AS card_count"
     " FROM live_days d JOIN live_cards c ON c.day_id = d.id"
 )
+
+
+def live_day_not_found(day_id: int):
+    return api_error(404, "live_day_not_found", f"There's no Live day {day_id} here.")
+
+
+def summary_of(db: sqlite3.Connection, campaign_id: int, day_id: int) -> LiveDaySummary:
+    row = db.execute(
+        f"{SUMMARY} WHERE d.campaign_id = ? AND d.id = ? GROUP BY d.id", (campaign_id, day_id)
+    ).fetchone()
+    if row is None:
+        raise live_day_not_found(day_id)
+    return LiveDaySummary(**dict(row))
 
 
 def is_over(updated_at: str, now: str) -> bool:
@@ -170,14 +187,47 @@ async def list_days(campaign_id: int, request: Request, db: Db) -> LiveDayList:
 def get_day(campaign_id: int, day_id: int, db: Db) -> LiveDay:
     """One day of Live play with all its cards, oldest first."""
     fetch(db, campaign_id)
-    row = db.execute(
-        f"{SUMMARY} WHERE d.campaign_id = ? AND d.id = ? GROUP BY d.id", (campaign_id, day_id)
-    ).fetchone()
-    if row is None:
-        raise api_error(404, "live_day_not_found", f"There's no Live day {day_id} here.")
+    summary = summary_of(db, campaign_id, day_id)
     cards = db.execute(
         "SELECT id, button, input, reply, state, sources, created_at FROM live_cards"
         " WHERE day_id = ? ORDER BY id",
         (day_id,),
     ).fetchall()
-    return LiveDay(**dict(row), cards=[card_from_row(card) for card in cards])
+    return LiveDay(**summary.model_dump(), cards=[card_from_row(card) for card in cards])
+
+
+@router.patch("/campaigns/{campaign_id}/live-days/{day_id}", responses=NOT_FOUND | MAC_ONLY)
+def rename_day(
+    campaign_id: int, day_id: int, body: TitleChange, request: Request, db: Db
+) -> LiveDaySummary:
+    """Give a day the DM's own title; the Prep model never replaces it. A day
+    still going keeps going: its last card's time is left as it was."""
+    require_mac(request)
+    fetch(db, campaign_id)
+    cursor = db.execute(
+        "UPDATE live_days SET title = ? WHERE id = ? AND campaign_id = ?",
+        (body.title, day_id, campaign_id),
+    )
+    if cursor.rowcount == 0:
+        raise live_day_not_found(day_id)
+    db.commit()
+    return summary_of(db, campaign_id, day_id)
+
+
+@router.delete(
+    "/campaigns/{campaign_id}/live-days/{day_id}",
+    status_code=204,
+    responses=NOT_FOUND | MAC_ONLY,
+)
+def delete_day(campaign_id: int, day_id: int, request: Request, db: Db) -> Response:
+    """Delete a day and all its cards, those still on the Live screen included.
+    After deleting the day still going, the next tap starts a new one."""
+    require_mac(request)
+    fetch(db, campaign_id)
+    cursor = db.execute(
+        "DELETE FROM live_days WHERE id = ? AND campaign_id = ?", (day_id, campaign_id)
+    )
+    if cursor.rowcount == 0:
+        raise live_day_not_found(day_id)
+    db.commit()
+    return Response(status_code=204)

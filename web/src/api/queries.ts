@@ -18,6 +18,8 @@ import {
   createCampaign,
   createLore,
   deleteCampaign,
+  deleteConversation,
+  deleteLiveDay,
   deleteLore,
   getAccess,
   getCampaign,
@@ -36,6 +38,8 @@ import {
   listLore,
   listTags,
   openCampaign,
+  renameConversation,
+  renameLiveDay,
   rescanVault,
   setVault,
   unpairAll,
@@ -198,6 +202,27 @@ export function useConversation(campaignId: number, conversationId: number) {
   })
 }
 
+/** Rename a saved chat; the list and the chat show the new title. */
+export function useRenameConversation(campaignId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, title }: { id: number; title: string }) =>
+      renameConversation(campaignId, id, title),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationKeys.list(campaignId) }),
+  })
+}
+
+export function useDeleteConversation(campaignId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => deleteConversation(campaignId, id),
+    onSuccess: (_, id) => {
+      queryClient.removeQueries({ queryKey: conversationKeys.one(campaignId, id) })
+      return queryClient.invalidateQueries({ queryKey: conversationKeys.list(campaignId), exact: true })
+    },
+  })
+}
+
 export const liveDayKeys = {
   list: (campaignId: number) => ['campaigns', campaignId, 'live-days'] as const,
   one: (campaignId: number, dayId: number) => ['campaigns', campaignId, 'live-days', dayId] as const,
@@ -240,6 +265,29 @@ export function useQuickButtons() {
 
 export const liveKeys = {
   cards: (campaignId: number) => ['campaigns', campaignId, 'live-cards'] as const,
+}
+
+export function useRenameLiveDay(campaignId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, title }: { id: number; title: string }) => renameLiveDay(campaignId, id, title),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: liveDayKeys.list(campaignId) }),
+  })
+}
+
+/** Delete a Live day: its cards leave the Live screen too. */
+export function useDeleteLiveDay(campaignId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => deleteLiveDay(campaignId, id),
+    onSuccess: (_, id) => {
+      queryClient.removeQueries({ queryKey: liveDayKeys.one(campaignId, id) })
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: liveDayKeys.list(campaignId), exact: true }),
+        queryClient.invalidateQueries({ queryKey: liveKeys.cards(campaignId) }),
+      ])
+    },
+  })
 }
 
 /** The campaign's Live feed, newest first, a page at a time ("Show older"). */
