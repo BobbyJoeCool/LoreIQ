@@ -1,0 +1,272 @@
+"""scripts/toggle-ollama.sh, the script behind the macOS Shortcut (D155).
+
+Runs the real script with `sh`, against the fake `ollama serve`
+(fake_ollama_serve.py), a fake LoreIQ answering the Ollama routes, and stand-ins
+for `brew`, `pgrep` and `osascript` that record how they were called.
+"""
+
+import json
+import os
+import socket
+import stat
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "toggle-ollama.sh"
+SERVE = Path(__file__).parent / "fake_ollama_serve.py"
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def answers(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def wait_for(check, seconds: float = 10) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if check():
+            return True
+        time.sleep(0.1)
+    return check()
+
+
+def executable(path: Path, text: str) -> None:
+    path.write_text(text)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+class FakeLoreIQ:
+    """Answers /api/health and the Ollama routes like LoreIQ, recording POSTs."""
+
+    def __init__(self) -> None:
+        self.port = free_port()
+        self.managed = False
+        self.start_error: tuple[int, str] | None = None
+        self.posts: list[str] = []
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def reply(self, status: int, body: dict) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(body, separators=(",", ":")).encode())
+
+            def state(self) -> dict:
+                return {"state": "running", "managed": fake.managed, "can_start": True}
+
+            def do_GET(self) -> None:
+                if self.path == "/api/health":
+                    self.reply(200, {"status": "ok", "version": "test"})
+                elif self.path == "/api/ollama":
+                    self.reply(200, self.state())
+                else:
+                    self.reply(404, {})
+
+            def do_POST(self) -> None:
+                fake.posts.append(self.path)
+                if self.path == "/api/ollama/start" and fake.start_error:
+                    status, message = fake.start_error
+                    self.reply(status, {"detail": {"code": "x", "message": message}})
+                elif self.path == "/api/ollama/start":
+                    fake.managed = True
+                    self.reply(200, self.state())
+                elif self.path == "/api/ollama/stop":
+                    fake.managed = False
+                    self.reply(200, {**self.state(), "state": "stopped"})
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def ollama_port() -> int:
+    return free_port()
+
+
+@pytest.fixture
+def env(tmp_path, ollama_port) -> dict[str, str]:
+    """PATH holds the stand-ins (and the fake `ollama`) ahead of the system's
+    tools; the script's pid and log files go in a temporary TMPDIR."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    calls = tmp_path / "calls.log"
+    executable(folder / "ollama", f'#!/bin/sh\nexec "{sys.executable}" "{SERVE}" "$@"\n')
+    executable(
+        folder / "brew",
+        f'#!/bin/sh\necho "brew $*" >> "{calls}"\n'
+        'if [ "$1 $2" = "services list" ]; then\n'
+        '  echo "Name   Status  User File"\n'
+        '  echo "ollama ${BREW_OLLAMA:-none}"\n'
+        "fi\n"
+        'if [ "$1 $2" = "services stop" ]; then kill "$OUTSIDE_PID"; fi\n',
+    )
+    executable(
+        folder / "pgrep",
+        f'#!/bin/sh\necho "pgrep $*" >> "{calls}"\n[ -n "$OLLAMA_APP" ]\n',
+    )
+    executable(
+        folder / "osascript",
+        f'#!/bin/sh\necho "osascript $*" >> "{calls}"\nkill "$OUTSIDE_PID"\n',
+    )
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    return {
+        "PATH": f"{folder}{os.pathsep}/usr/bin{os.pathsep}/bin",
+        "TMPDIR": str(tmp),
+        "HOME": str(tmp_path),
+        "TOGGLE_OLLAMA_EXTRA_PATH": "",  # never a real Homebrew Ollama
+        "LOREIQ_PORT": str(free_port()),  # nothing listens there: LoreIQ is off
+        "LOREIQ_OLLAMA_URL": f"http://localhost:{ollama_port}",
+    }
+
+
+@pytest.fixture
+def calls(tmp_path) -> Path:
+    return tmp_path / "calls.log"
+
+
+@pytest.fixture
+def loreiq(env) -> Iterator[FakeLoreIQ]:
+    fake = FakeLoreIQ()
+    env["LOREIQ_PORT"] = str(fake.port)
+    yield fake
+    fake.close()
+
+
+@pytest.fixture
+def outside(ollama_port) -> Iterator[subprocess.Popen]:
+    """An Ollama already running, started by someone else."""
+    process = subprocess.Popen(
+        [sys.executable, str(SERVE), "serve"],
+        env={**os.environ, "OLLAMA_HOST": f"127.0.0.1:{ollama_port}"},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    assert wait_for(lambda: answers(ollama_port))
+    yield process
+    process.terminate()
+    process.wait(5)
+
+
+def toggle(env: dict[str, str]) -> subprocess.CompletedProcess:
+    return subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_without_loreiq_it_starts_ollama_serve_then_stops_it(env, ollama_port):
+    started = toggle(env)
+    assert started.returncode == 0, started.stdout + started.stderr
+    assert started.stdout.strip() == "Started Ollama."
+    assert answers(ollama_port)
+
+    stopped = toggle(env)
+    assert stopped.returncode == 0, stopped.stdout + stopped.stderr
+    assert stopped.stdout.strip() == "Stopped Ollama."
+    assert wait_for(lambda: not answers(ollama_port))
+
+
+def test_with_loreiq_running_it_asks_loreiq_to_start(env, loreiq, ollama_port):
+    result = toggle(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert loreiq.posts == ["/api/ollama/start"]
+    assert "LoreIQ runs it" in result.stdout
+    assert not answers(ollama_port)  # the script didn't start one itself
+
+
+def test_a_failed_start_in_loreiq_says_why(env, loreiq):
+    loreiq.start_error = (504, "Ollama didn't answer within 15 seconds, so LoreIQ stopped it.")
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "LoreIQ couldn't start Ollama: Ollama didn't answer within 15 seconds" in result.stdout
+
+
+def test_an_ollama_loreiq_started_is_stopped_through_loreiq(env, loreiq, outside):
+    loreiq.managed = True
+
+    result = toggle(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert loreiq.posts == ["/api/ollama/stop"]
+    assert result.stdout.strip() == "Stopped Ollama."
+
+
+def test_a_brew_service_is_stopped_with_brew(env, outside, calls, ollama_port):
+    env["BREW_OLLAMA"] = "started"
+    env["OUTSIDE_PID"] = str(outside.pid)
+
+    result = toggle(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "brew services stop ollama" in calls.read_text()
+    assert "brew services" in result.stdout
+    assert not answers(ollama_port)
+
+
+def test_the_ollama_app_is_quit(env, outside, calls, ollama_port):
+    env["OLLAMA_APP"] = "1"
+    env["OUTSIDE_PID"] = str(outside.pid)
+
+    result = toggle(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pgrep -x Ollama" in calls.read_text()
+    assert 'osascript -e quit app "Ollama"' in calls.read_text()
+    assert result.stdout.strip() == "Quit the Ollama app."
+    assert not answers(ollama_port)
+
+
+def test_an_ollama_started_elsewhere_is_left_alone(env, outside, ollama_port, calls):
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "Stop it where it was started" in result.stdout
+    assert answers(ollama_port)
+    assert "osascript" not in calls.read_text()
+
+
+def test_an_ollama_that_exits_at_once_is_reported_without_waiting(env, ollama_port):
+    env["FAKE_OLLAMA_SERVE"] = "exit"
+    began = time.monotonic()
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "Ollama didn't start" in result.stdout
+    assert "address already in use" in result.stdout
+    assert time.monotonic() - began < 10
+
+
+def test_without_ollama_installed_it_says_so(env, tmp_path):
+    (tmp_path / "bin" / "ollama").unlink()
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "https://ollama.com" in result.stdout

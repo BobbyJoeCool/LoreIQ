@@ -107,6 +107,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ollama": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ollama
+         * @description Is Ollama running, did LoreIQ start it, and can LoreIQ start it here?
+         */
+        get: operations["get_ollama_api_ollama_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ollama/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Ollama
+         * @description Start Ollama as LoreIQ's child (this Mac or a paired phone), once it answers.
+         */
+        post: operations["start_ollama_api_ollama_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ollama/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Ollama
+         * @description Stop the Ollama LoreIQ started. Mac only (D154).
+         */
+        post: operations["stop_ollama_api_ollama_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/chat": {
         parameters: {
             query?: never;
@@ -714,6 +774,20 @@ export interface components {
              * @enum {string}
              */
             mode?: "prep" | "live";
+        };
+        /** ControlErrorDetail */
+        ControlErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "ollama_not_installed" | "ollama_remote" | "ollama_unsupported" | "ollama_start_failed" | "ollama_start_timeout" | "ollama_not_managed";
+            /** Message */
+            message: string;
+        };
+        /** ControlErrorResponse */
+        ControlErrorResponse: {
+            detail: components["schemas"]["ControlErrorDetail"];
         };
         /** Conversation */
         Conversation: {
@@ -1400,6 +1474,30 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** OllamaState */
+        OllamaState: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "stopped";
+            /**
+             * Managed
+             * @description Running as LoreIQ's own child, so LoreIQ can stop it
+             */
+            managed: boolean;
+            /**
+             * Can Start
+             * @description Start can work here: macOS, a local URL, Ollama found
+             */
+            can_start: boolean;
+            /**
+             * Control
+             * @description Why Start can or can't work here
+             * @enum {string}
+             */
+            control: "available" | "not_installed" | "remote" | "unsupported";
+        };
         /** OllamaStatus */
         OllamaStatus: {
             /** Reachable */
@@ -1958,6 +2056,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Status"];
+                };
+            };
+        };
+    };
+    get_ollama_api_ollama_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OllamaState"];
+                };
+            };
+        };
+    };
+    start_ollama_api_ollama_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OllamaState"];
+                };
+            };
+            /** @description Ollama can't be controlled here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlErrorResponse"];
+                };
+            };
+            /** @description Ollama exited while starting */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlErrorResponse"];
+                };
+            };
+            /** @description Ollama didn't answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_ollama_api_ollama_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OllamaState"];
+                };
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+            /** @description Ollama can't be controlled here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlErrorResponse"];
+                };
+            };
+            /** @description Ollama exited while starting */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlErrorResponse"];
+                };
+            };
+            /** @description Ollama didn't answer in time */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlErrorResponse"];
                 };
             };
         };

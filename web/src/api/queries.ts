@@ -28,6 +28,7 @@ import {
   getLan,
   getLore,
   getModelSettings,
+  getOllama,
   getPack,
   getVault,
   hasCode,
@@ -43,6 +44,8 @@ import {
   renameLiveDay,
   rescanVault,
   setVault,
+  startOllama,
+  stopOllama,
   unpairAll,
   updateCampaign,
   updateLore,
@@ -101,6 +104,30 @@ export const lanKey = ['lan'] as const
 export function useLan(enabled: boolean) {
   return useQuery({ queryKey: lanKey, queryFn: getLan, enabled })
 }
+
+export const ollamaKey = ['ollama'] as const
+
+/** Ollama's state for the Start and Stop buttons (D152–D154). */
+export function useOllama() {
+  return useQuery({ queryKey: ollamaKey, queryFn: getOllama })
+}
+
+/** Start or stop Ollama. Either way the installed models may have changed, so
+ *  the Settings screen's list is asked for again. */
+function useOllamaAction(action: typeof startOllama) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: action,
+    onSuccess: (state) => {
+      queryClient.setQueryData(ollamaKey, state)
+      return queryClient.invalidateQueries({ queryKey: ['model-settings'] })
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: ollamaKey }),
+  })
+}
+
+export const useStartOllama = () => useOllamaAction(startOllama)
+export const useStopOllama = () => useOllamaAction(stopOllama)
 
 export function useUnpairAll() {
   const queryClient = useQueryClient()

@@ -16,6 +16,7 @@ from loreiq_core import (
     live_days,
     lore,
     model_settings,
+    ollama_control,
     pack_api,
     prep,
     quick,
@@ -30,6 +31,7 @@ def build_api_router() -> APIRouter:
     router = APIRouter(prefix="/api", dependencies=SHARED_DEPENDENCIES)
     router.include_router(access.router)
     router.include_router(status.router)
+    router.include_router(ollama_control.router)
     router.include_router(conversations.router)
     router.include_router(quick.router)
     router.include_router(prep.router)

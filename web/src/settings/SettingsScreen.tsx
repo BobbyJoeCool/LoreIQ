@@ -1,5 +1,5 @@
-// /settings: each mode's model and how long it stays loaded (D89), and phone access
-// (D55). A change saves at once; the server answers with the whole new state,
+// /settings: each mode's model and how long it stays loaded (D89), Ollama's Start
+// and Stop (D152–D154), and phone access (D55). A change saves at once; the server answers with the whole new state,
 // memory check included. Only the Mac running LoreIQ may change them: a paired
 // phone sees them read-only (D72, D113).
 import { useId } from 'react'
@@ -17,6 +17,7 @@ import { Loading, Page } from '../ui/Page'
 import pageStyles from '../ui/Page.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
 import { gigabytes, keepAliveLabel, memoryText, modelLabel } from './format'
+import { OllamaSection } from './OllamaSection'
 import { PhoneAccess } from './PhoneAccess'
 import styles from './SettingsScreen.module.css'
 
@@ -62,6 +63,7 @@ export function SettingsScreen() {
           onRetry={() => void settings.refetch()}
         />
       )}
+      <OllamaSection device={device} />
       {device === 'mac' && <PhoneAccess />}
     </Page>
   )

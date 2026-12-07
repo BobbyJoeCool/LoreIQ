@@ -9,6 +9,7 @@ import { Composer } from './Composer'
 import { MessageList } from './MessageList'
 import { PrepActions } from './PrepActions'
 import { QuickStart } from './QuickStart'
+import { StartOllama } from '../ui/StartOllama'
 import { StatusBanner } from '../ui/StatusBanner'
 import { useChat } from './useChat'
 import { useStatus } from './useStatus'
@@ -34,7 +35,12 @@ export function ChatScreen() {
 
   return (
     <div className={styles.screen}>
-      <StatusBanner banner={banner} checking={status.checking} onRetry={retry} />
+      <StatusBanner
+        banner={banner}
+        checking={status.checking}
+        onRetry={retry}
+        action={banner?.kind === 'ollama-unreachable' && <StartOllama onStarted={retry} />}
+      />
       <div className={styles.toolbar}>
         <button
           type="button"

@@ -12,6 +12,7 @@ from loreiq_core.api import build_api_router
 from loreiq_core.db import database_path, migrate
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
+from loreiq_core.ollama_control import OllamaControl, model_ping
 from loreiq_core.pack import activate
 from loreiq_core.search_index import Indexer
 from loreiq_core.settings import Settings
@@ -49,6 +50,7 @@ def create_app(
     vault_jobs = ImportJobs(db_path, after_import=indexer.poke)
     vault_watcher = VaultWatcher(db_path, vault_jobs)
     title_writer = TitleWriter()
+    ollama_control = OllamaControl(settings.ollama_url, model_ping(chat_model))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -64,6 +66,7 @@ def create_app(
         await vault_watcher.stop()
         vault_jobs.shutdown()
         await indexer.stop()
+        await ollama_control.shutdown()  # an Ollama LoreIQ started goes with it
         await chat_model.aclose()
 
     app = FastAPI(title="LoreIQ", version=__version__, lifespan=lifespan)
@@ -75,6 +78,7 @@ def create_app(
     app.state.indexer = indexer
     app.state.vault_watcher = vault_watcher
     app.state.title_writer = title_writer
+    app.state.ollama_control = ollama_control
     app.state.access = access = Access(settings, db_path)
     # Before routing: the Host check and pairing cover the UI's pages too.
     app.add_middleware(AccessMiddleware, access=access)

@@ -1,0 +1,13 @@
+.start {
+  display: inline-flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 0.35rem;
+  align-items: flex-end;
+  max-width: 22rem;
+}
+
+.error {
+  font-size: 0.85rem;
+  text-align: right;
+}
