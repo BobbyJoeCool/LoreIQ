@@ -156,6 +156,15 @@ if ollama_up; then
     exit 1
   fi
 else
+  # The script's own Ollama is alive but not answering (hung, or suspended): stop
+  # it first, or a new one can't take the port and the old one is out of reach.
+  if pid=$(own_pid); then
+    if ! stop_own "$pid"; then
+      echo "Ollama (pid $pid) stopped answering and couldn't be stopped."
+      exit 1
+    fi
+    echo "Stopped an Ollama that had stopped answering."
+  fi
   if loreiq_ours; then
     ask_loreiq start || exit 1
     echo "Started Ollama (LoreIQ runs it, and stops it when LoreIQ quits)."

@@ -7,6 +7,7 @@ for `brew`, `pgrep` and `osascript` that record how they were called.
 
 import json
 import os
+import signal
 import socket
 import stat
 import subprocess
@@ -443,3 +444,34 @@ def test_each_address_keeps_its_own_record(env, ollama_port):
     env["LOREIQ_OLLAMA_URL"] = f"http://localhost:{second}"
     assert toggle(env).stdout.strip() == "Stopped Ollama."
     assert wait_for(lambda: not answers(second), 3)
+
+
+def test_its_own_ollama_that_stops_answering_is_replaced(env, ollama_port):
+    """A script-started Ollama that's alive but not answering is stopped before a new
+    one starts, never left running out of reach (Codex on #93)."""
+    env["TOGGLE_OLLAMA_STOP_WAIT"] = "1"
+    assert toggle(env).stdout.strip() == "Started Ollama."
+    first = int(pid_file(env).read_text().splitlines()[0])
+    os.kill(first, signal.SIGSTOP)  # alive, but no longer answering
+    try:
+        result = toggle(env)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "Started Ollama." in result.stdout
+        assert wait_for(lambda: not _alive(first), 5)
+        assert answers(ollama_port)
+        assert int(pid_file(env).read_text().splitlines()[0]) != first
+    finally:
+        if _alive(first):
+            os.kill(first, signal.SIGKILL)
+    assert toggle(env).stdout.strip() == "Stopped Ollama."
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A killed child of an exited shell is reaped by init; a zombie counts as gone.
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return bool(state.stdout.strip()) and not state.stdout.strip().startswith("Z")
