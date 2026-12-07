@@ -125,6 +125,28 @@ export function liveCard(id: number, extra: Partial<LiveCard> = {}): LiveCard {
 const GB = 1_000_000_000
 
 /** What GET /api/model-settings answers: Live on fake-small, Prep on fake-model. */
+/** A saved chat: the DM's message and a finished reply, unless messages are given. */
+export function savedChat(id: number, title: string, updatedAt: string, extra: Partial<Conversation> = {}): Conversation {
+  return {
+    id,
+    title,
+    created_at: updatedAt,
+    updated_at: updatedAt,
+    messages: [
+      { id: 1, role: 'user', content: title, state: null, sources: null, created_at: updatedAt },
+      {
+        id: 2,
+        role: 'assistant',
+        content: `A reply about ${title}.`,
+        state: 'done',
+        sources: { type: 'sources', entries: [], search_note: null },
+        created_at: updatedAt,
+      },
+    ],
+    ...extra,
+  }
+}
+
 export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings {
   return {
     prep: {

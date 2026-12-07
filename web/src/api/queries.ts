@@ -21,6 +21,7 @@ import {
   deleteLore,
   getAccess,
   getCampaign,
+  getConversation,
   getLan,
   getLore,
   getModelSettings,
@@ -28,6 +29,7 @@ import {
   getVault,
   hasCode,
   listCampaigns,
+  listConversations,
   listLiveCards,
   listLore,
   listTags,
@@ -170,6 +172,28 @@ export const loreKeys = {
   one: (campaignId: number, entryId: number) =>
     ['campaigns', campaignId, 'lore', 'entry', entryId] as const,
   tags: (campaignId: number) => ['campaigns', campaignId, 'lore', 'tags'] as const,
+}
+
+export const conversationKeys = {
+  list: (campaignId: number) => ['campaigns', campaignId, 'conversations'] as const,
+  one: (campaignId: number, conversationId: number) =>
+    ['campaigns', campaignId, 'conversations', conversationId] as const,
+}
+
+/** The campaign's saved chats. Fetched each time History opens, since chats
+ *  change as they're used, here or on another device. */
+export function useConversations(campaignId: number) {
+  return useQuery({
+    queryKey: conversationKeys.list(campaignId),
+    queryFn: () => listConversations(campaignId),
+  })
+}
+
+export function useConversation(campaignId: number, conversationId: number) {
+  return useQuery({
+    queryKey: conversationKeys.one(campaignId, conversationId),
+    queryFn: () => getConversation(campaignId, conversationId),
+  })
 }
 
 /** The active edition pack: fixed while LoreIQ runs. */

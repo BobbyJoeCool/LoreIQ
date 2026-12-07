@@ -23,6 +23,7 @@ export type QuickButton = Schemas['QuickButtonInfo']
 export type LiveCard = Schemas['LiveCard']
 export type LiveCardPage = Schemas['LiveCardPage']
 export type Conversation = Schemas['Conversation']
+export type ConversationSummary = Schemas['ConversationSummary']
 export type SavedMessage = Schemas['SavedMessage']
 export type EarlierTurn = Schemas['EarlierTurn']
 export type LoreType = Schemas['LoreType']
@@ -284,6 +285,15 @@ const conversationsPath = (campaignId: number) => `/api/campaigns/${campaignId}/
 /** The campaign's chat with the newest message, which the chat screen continues; null if none. */
 export const getLatestConversation = (campaignId: number) =>
   request<Conversation | null>(`${conversationsPath(campaignId)}/latest`)
+
+/** The campaign's saved chats, newest activity first. */
+export const listConversations = (campaignId: number) =>
+  request<Schemas['ConversationList']>(conversationsPath(campaignId)).then(
+    (list) => list.conversations,
+  )
+
+export const getConversation = (campaignId: number, conversationId: number) =>
+  request<Conversation>(`${conversationsPath(campaignId)}/${conversationId}`)
 
 /**
  * Tap a quick button and stream its reply, as streamChat does. The server saves

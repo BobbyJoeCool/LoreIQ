@@ -1,0 +1,79 @@
+// /campaigns/:id/history/:conversationId: a saved chat, read-only, with each
+// reply's sources. Continuing an older chat comes in v1.4.0 (D121).
+import { useMemo } from 'react'
+import { Link, useOutletContext, useParams } from 'react-router'
+import { hasCode, type Campaign } from '../api/client'
+import { useConversation, useConversations } from '../api/queries'
+import { MessageList } from '../chat/MessageList'
+import { savedTurns } from '../chat/useChat'
+import { Loading, Page } from '../ui/Page'
+import pageStyles from '../ui/Page.module.css'
+import { parseId } from '../ui/parseId'
+import { QueryProblem } from '../ui/QueryProblem'
+import { useCurrentChatId } from './currentChat'
+import styles from './History.module.css'
+import { historyPath } from './historyPath'
+import { lastActive } from './when'
+
+export function HistoryChat() {
+  const campaign = useOutletContext<Campaign>()
+  const conversationId = parseId(useParams().conversationId)
+  if (conversationId === null) return <ChatNotFound campaignId={campaign.id} />
+  return <SavedChat key={conversationId} campaign={campaign} conversationId={conversationId} />
+}
+
+function SavedChat({ campaign, conversationId }: { campaign: Campaign; conversationId: number }) {
+  const chat = useConversation(campaign.id, conversationId)
+  const chats = useConversations(campaign.id)
+  const currentId = useCurrentChatId(campaign, chats.data)
+  const turns = useMemo(() => (chat.data ? savedTurns(chat.data, counter()) : []), [chat.data])
+
+  if (chat.isPending) return <Loading what="the chat" />
+  if (hasCode(chat.error, 'conversation_not_found')) return <ChatNotFound campaignId={campaign.id} />
+  if (chat.isError) {
+    return (
+      <Page>
+        <QueryProblem error={chat.error} retrying={chat.isFetching} onRetry={() => void chat.refetch()} />
+      </Page>
+    )
+  }
+
+  return (
+    <Page>
+      <p className={styles.back}>
+        <Link to={historyPath(campaign.id)}>← All chats</Link>
+      </p>
+      <h2 className={pageStyles.heading}>{chat.data.title}</h2>
+      <p className={styles.when}>
+        Last active <time dateTime={chat.data.updated_at}>{lastActive(chat.data.updated_at)}</time>
+      </p>
+      <div className={styles.messages}>
+        <MessageList campaignId={campaign.id} turns={turns} streaming={false} follow={false} />
+      </div>
+      {conversationId === currentId ? (
+        <p className={styles.note}>
+          This is your current chat. <Link to={`/campaigns/${campaign.id}/chat`}>Continue it on the Chat screen</Link>.
+        </p>
+      ) : (
+        <p className={styles.note}>Older chats are read-only. Continuing one is coming in a later version.</p>
+      )}
+    </Page>
+  )
+}
+
+/** Turn ids for one saved chat: 1, 2, 3… */
+function counter() {
+  let last = 0
+  return () => ++last
+}
+
+function ChatNotFound({ campaignId }: { campaignId: number }) {
+  return (
+    <Page>
+      <h2 className={pageStyles.heading}>Chat not found</h2>
+      <p className={pageStyles.muted}>
+        It may have been deleted. <Link to={historyPath(campaignId)}>See all chats</Link>.
+      </p>
+    </Page>
+  )
+}

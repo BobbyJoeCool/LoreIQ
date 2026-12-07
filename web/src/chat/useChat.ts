@@ -34,7 +34,7 @@ function earlierTurns(turns: Turn[]): EarlierTurn[] {
 }
 
 /** A saved conversation's messages as turns on the chat screen. */
-function savedTurns(conversation: Conversation, nextId: () => number): Turn[] {
+export function savedTurns(conversation: Conversation, nextId: () => number): Turn[] {
   return conversation.messages.map((message) => ({
     id: nextId(),
     role: message.role,

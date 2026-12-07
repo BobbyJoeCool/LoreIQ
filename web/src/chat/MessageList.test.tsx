@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MessageList } from './MessageList'
 import type { Turn } from './useChat'
 
@@ -7,7 +7,27 @@ function turn(id: number, role: Turn['role'], content: string, state: Turn['stat
   return { id, role, content, state }
 }
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 describe('MessageList', () => {
+  it('scrolls to the newest text, unless told not to follow', () => {
+    // jsdom has no layout, so no scrollIntoView of its own.
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const turns = [turn(1, 'user', 'an innkeeper'), turn(2, 'assistant', 'Here are three')]
+
+    const { unmount } = render(<MessageList campaignId={1} turns={turns} streaming={false} />)
+    expect(scroll).toHaveBeenCalled()
+    unmount()
+
+    scroll.mockClear()
+    render(<MessageList campaignId={1} turns={turns} streaming={false} follow={false} />)
+    expect(scroll).not.toHaveBeenCalled()
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
+
   it('shows a hint before the first message', () => {
     render(<MessageList campaignId={1} turns={[]} streaming={false} />)
 
