@@ -17,7 +17,7 @@ from loreiq_core.evals.checks import CheckResult, run_checks
 from loreiq_core.model_settings import ModeConfig, config_from
 from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, is_installed
 from loreiq_core.pack import Mode, active_pack
-from loreiq_core.quick import quick_lore, quick_messages
+from loreiq_core.quick import prep_quick_messages, quick_lore, quick_messages
 from loreiq_core.retrieve import estimate_tokens
 from loreiq_core.settings import Settings
 
@@ -119,20 +119,26 @@ async def run_case(
 ) -> RunResult:
     config = config_from(case.mode, settings, {})
     started = time.monotonic()
-    if case.mode == "prep":
-        history = case.conversation()
-        retrieval = await chat_lore(db_path, campaign, history, model, settings, config.num_ctx)
-        lore_seconds = time.monotonic() - started
-        messages = build_messages(history, campaign, retrieval, config.num_ctx)
-    else:
+    if case.button:
+        # A quick button: on the Live screen, or starting a chat (Prep).
         pack = active_pack()
         button = pack.quick_button(case.button)
         assert button is not None  # checked when the case loaded
         retrieval = await quick_lore(
-            db_path, pack, button, campaign, case.input, model, settings, config.num_ctx
+            db_path, pack, button, campaign, case.input, model, settings, config.num_ctx, case.mode
         )
         lore_seconds = time.monotonic() - started
-        messages = quick_messages(pack, button, campaign, case.input, retrieval)
+        if case.mode == "prep":
+            _, messages = prep_quick_messages(
+                pack, button, campaign, case.input, retrieval, config.num_ctx
+            )
+        else:
+            messages = quick_messages(pack, button, campaign, case.input, retrieval)
+    else:
+        history = case.conversation()
+        retrieval = await chat_lore(db_path, campaign, history, model, settings, config.num_ctx)
+        lore_seconds = time.monotonic() - started
+        messages = build_messages(history, campaign, retrieval, config.num_ctx)
     pieces: list[str] = []
     first: float | None = None
     error: str | None = None

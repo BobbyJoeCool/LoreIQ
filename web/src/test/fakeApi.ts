@@ -559,11 +559,22 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const found = state.campaigns.find((item) => item.id === Number(chat[1]))
       if (!found) return error(404, 'campaign_not_found', "That campaign doesn't exist.")
       const request = body as unknown as {
-        message: string
+        message?: string
         conversation_id: number | null
         earlier?: { role: 'user' | 'assistant'; content: string }[]
+        quick?: { button: string; input: string }
       }
-      const latest = request.message
+      // A quick button starts a chat with its Prep request, shown by its label.
+      let label: string | null = null
+      let latest = request.message ?? ''
+      if (request.quick) {
+        const { button: id, input } = request.quick
+        const button = quickButtons.find((item) => item.id === id)
+        if (!button) return error(404, 'quick_button_not_found', `There's no quick button "${id}".`)
+        const title = `${button.icon} ${button.label}`.trim()
+        label = input ? `${title} — ${input}` : title
+        latest = `Prep request for ${button.label}: ${input || 'nothing'}`
+      }
       const text = `${found.name} heard: ${latest}`
       const saved = conversationsOf(found.id)
       let conversation = saved.find((item) => item.id === request.conversation_id)
@@ -572,7 +583,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       }
       const at = new Date(Date.now() + saved.length).toISOString()
       if (!conversation) {
-        conversation = { id: nextConversationId++, title: latest, created_at: at, updated_at: at, messages: [] }
+        conversation = { id: nextConversationId++, title: label ?? latest, created_at: at, updated_at: at, messages: [] }
         saved.push(conversation)
       }
       // Like the retriever, roughly: the campaign's entries the message names.
@@ -601,7 +612,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       }
       const count = conversation.messages.length
       conversation.messages.push(
-        { id: count + 1, role: 'user', content: latest, state: null, sources: null, created_at: at },
+        { id: count + 1, role: 'user', content: latest, label, state: null, sources: null, created_at: at },
         { id: count + 2, role: 'assistant', content: text, state: 'done', sources, created_at: at },
       )
       conversation.updated_at = at

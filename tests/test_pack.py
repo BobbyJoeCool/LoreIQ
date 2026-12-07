@@ -89,6 +89,16 @@ def test_the_codm_pack_has_the_five_quick_buttons_each_taking_the_dms_context():
         assert codm.template(button.template).slots == {"input"}
 
 
+def test_every_codm_button_has_a_fuller_prep_template():
+    codm = pack.load_installed("codm")
+    for button in codm.quick_buttons:
+        assert button.prep_template == f"{button.id}-prep"
+        prep = codm.template(button.template_for("prep"))
+        assert prep.slots == {"input"}
+        assert "This is prep" in prep.text
+        assert button.template_for("live") == button.template
+
+
 def test_the_codm_pack_labels_every_core_type_in_order():
     types = pack.load_installed("codm").lore_types
 
@@ -171,6 +181,12 @@ def test_a_quick_button_names_its_label_icon_and_template():
     assert load(MINIMAL).quick_button("npc") is None
 
 
+def test_a_button_without_a_prep_template_sends_its_live_one_in_prep():
+    (rumor,) = load(MINIMAL).quick_buttons
+    assert rumor.prep_template is None
+    assert rumor.template_for("prep") == rumor.template_for("live") == "rumor"
+
+
 RUMOR = {"id": "rumor", "label": "Rumor", "template": "rumor"}
 
 
@@ -179,6 +195,10 @@ RUMOR = {"id": "rumor", "label": "Rumor", "template": "rumor"}
     [
         ({"id": "rumor"}, "'quick_buttons' must be a list"),
         ([{**RUMOR, "template": "tavern"}], "quick button rumor uses template 'tavern'"),
+        (
+            [{**RUMOR, "prep_template": "rumor-prep"}],
+            "quick button rumor uses template 'rumor-prep'",
+        ),
         ([RUMOR, RUMOR], "quick button rumor is listed twice"),
         ([{**RUMOR, "id": "Rumor Mill"}], "quick button Rumor Mill: id: String should match"),
         ([{"id": "rumor", "template": "rumor"}], "quick button rumor: label: missing"),

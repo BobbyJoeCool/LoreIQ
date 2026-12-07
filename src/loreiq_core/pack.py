@@ -55,15 +55,24 @@ class LoreType(BaseModel):
 
 
 class QuickButton(BaseModel):
-    """A Live-mode button: one tap sends its template, with the DM's optional
-    one-line context, and returns short options."""
+    """A quick button: one tap sends its template, with the DM's optional
+    one-line context. On the Live screen it returns short options; at the start
+    of a chat it sends its Prep template, a fuller version (or the Live one when
+    the pack has none)."""
 
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", description="Used in the URL")
     label: str = Field(min_length=1, max_length=24)
     icon: str = Field(default="", max_length=8, description="An emoji, or empty")
-    template: str = Field(description="The template it sends")
+    template: str = Field(description="The template it sends on the Live screen")
+    prep_template: str | None = Field(
+        default=None, description="The template it sends at the start of a chat"
+    )
+
+    def template_for(self, mode: Mode) -> str:
+        """The template a tap sends in this mode."""
+        return (self.prep_template or self.template) if mode == "prep" else self.template
 
 
 class VaultMapping(BaseModel):
@@ -288,11 +297,12 @@ def check_quick_buttons(
             place = ".".join(str(part) for part in first["loc"]) or "the button"
             message = "missing" if first["type"] == "missing" else first["msg"]
             raise PackError(f"{where}: quick button {name or number}: {place}: {message}") from None
-        if button.template not in templates:
-            raise PackError(
-                f"{where}: quick button {button.id} uses template {button.template!r},"
-                " which the pack doesn't have"
-            )
+        for name in (button.template, button.prep_template):
+            if name is not None and name not in templates:
+                raise PackError(
+                    f"{where}: quick button {button.id} uses template {name!r},"
+                    " which the pack doesn't have"
+                )
         if any(b.id == button.id for b in buttons):
             raise PackError(f"{where}: quick button {button.id} is listed twice")
         buttons.append(button)

@@ -245,6 +245,17 @@ def test_the_prep_cases_load():
     assert all(case.mode == "prep" for case in cases["prep"])
 
 
+def test_the_prep_cases_start_a_chat_from_every_button():
+    buttons = {case.button for case in load_cases(CASES)["prep"] if case.button}
+    assert buttons == {"complication", "name", "npc", "rumor", "tavern"}
+
+
+def test_a_prep_button_case_is_shown_as_its_button_and_context(tmp_path):
+    write(tmp_path, "prep.yaml", CASE.replace("message: Hi", "button: npc\n  input: a smith"))
+    (case,) = load_cases(tmp_path)["prep"]
+    assert case.asked() == 'NPC button: "a smith"'
+
+
 def fixture_text() -> str:
     notes = (path.read_text(encoding="utf-8") for path in VAULT.rglob("*.md"))
     return "\n".join(notes)
@@ -294,7 +305,13 @@ def test_cases_pick_their_groups(tmp_path):
         ),
         (CASE.replace("prep", "story"), "case one: mode: Input should be 'prep' or 'live'"),
         (CASE.replace("Hi", "''"), "case one: the case: Value error, a prep case needs a message"),
-        (CASE + "  button: npc\n", "button and input are for live cases"),
+        (CASE + "  button: npc\n", "a prep case needs a message or a button, not both"),
+        (CASE + "  input: in Brinemoor\n", "input goes with a button"),
+        (
+            CASE.replace("message: Hi", "button: npc\n  history: [{role: user, content: Hi}]"),
+            "a button starts a chat, so it has no history",
+        ),
+        (CASE.replace("message: Hi", "button: dragon"), "the active pack has no quick button"),
         (LIVE.replace("npc", "dragon"), "the active pack has no quick button 'dragon'"),
         (LIVE + "  message: Hi\n", "message and history are for prep cases"),
         (LIVE + "  input: " + "x" * 201 + "\n", "case one: input: String should have at most 200"),
@@ -629,6 +646,31 @@ async def test_a_live_case_is_answered_the_way_its_quick_button_is(
     # The fake answers about the DM's message: here, the rumor template.
     assert "Three rumors the party could overhear" in answer.reply
     assert answer.checks[0].passed
+
+
+@pytest.mark.anyio
+async def test_a_prep_button_case_is_answered_the_way_a_chat_starts_from_it(
+    tmp_path, eval_settings, fake_model
+):
+    write(
+        tmp_path / "cases",
+        "prep.yaml",
+        "- id: guild\n  mode: prep\n  button: rumor\n  input: about Borin Ironhand\n  checks: {}\n",
+    )
+    activate(eval_settings.pack)
+    cases = load_cases(tmp_path / "cases")
+    db_path, campaign = await prepare(
+        eval_settings.data_dir, VAULT, fake_model, eval_settings.embed_model
+    )
+    run = new_run(eval_settings, tmp_path / "cases", cases, repeat=1)
+    await run_cases(cases, campaign, db_path, fake_model, eval_settings, run)
+    (result,) = run.results
+    assert result.message == 'Rumor button: "about Borin Ironhand"'
+    answer = result.runs[0]
+    assert "Borin Ironhand" in answer.lore
+    # The fake answers about the DM's message: here, the rumor's Prep template.
+    assert "who's spreading it, and why" in answer.reply
+    assert run.model == "fake-model"
 
 
 @pytest.mark.anyio

@@ -203,11 +203,11 @@
             }
           },
           "404": {
-            "description": "No such campaign, or no such conversation in it",
+            "description": "No such campaign, conversation in it, or quick button",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationErrorResponse"
+                  "$ref": "#/components/schemas/ChatNotFoundResponse"
                 }
               }
             }
@@ -2455,6 +2455,41 @@
         "title": "CampaignUpdate",
         "description": "Only the fields sent are changed."
       },
+      "ChatNotFoundDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "campaign_not_found",
+              "conversation_not_found",
+              "quick_button_not_found"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ChatNotFoundDetail"
+      },
+      "ChatNotFoundResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/ChatNotFoundDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ChatNotFoundResponse"
+      },
       "ChatRequest": {
         "properties": {
           "conversation_id": {
@@ -2481,7 +2516,19 @@
           "message": {
             "type": "string",
             "title": "Message",
-            "description": "The DM's message, at most 4000 characters"
+            "description": "The DM's message, at most 4000 characters; empty with quick",
+            "default": ""
+          },
+          "quick": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickStart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start a new conversation from a quick button instead of a message: the server sends the button's Prep request, and the chat shows it by its label"
           },
           "mode": {
             "type": "string",
@@ -2495,9 +2542,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "message"
-        ],
         "title": "ChatRequest"
       },
       "Conversation": {
@@ -4258,6 +4302,28 @@
         "type": "object",
         "title": "QuickRequest"
       },
+      "QuickStart": {
+        "properties": {
+          "button": {
+            "type": "string",
+            "title": "Button",
+            "description": "The pack's button id, as GET /api/pack lists it"
+          },
+          "input": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Input",
+            "description": "The DM's optional one-line context, such as \"a dwarf smith\"",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "button"
+        ],
+        "title": "QuickStart",
+        "description": "A chat started from a quick button: the button's Prep request, with the\nDM's optional one-line context."
+      },
       "SavedMessage": {
         "properties": {
           "id": {
@@ -4274,7 +4340,20 @@
           },
           "content": {
             "type": "string",
-            "title": "Content"
+            "title": "Content",
+            "description": "The text the model got"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "A quick button's turn as the chat shows it; null for a typed message"
           },
           "state": {
             "anyOf": [

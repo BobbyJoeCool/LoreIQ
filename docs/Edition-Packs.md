@@ -1,6 +1,6 @@
 # Edition Packs
 
-LoreIQ's core holds no game content. The words it uses come from an **edition pack**: the personas the Co-DM speaks with, Live mode's quick buttons and the prompt templates behind them, the labels and suggested fields of each lore type, and how an Obsidian vault's folders and tags map to those types. Swapping the pack changes what LoreIQ says and suggests without touching the core.
+LoreIQ's core holds no game content. The words it uses come from an **edition pack**: the personas the Co-DM speaks with, the quick buttons and the prompt templates behind them, the labels and suggested fields of each lore type, and how an Obsidian vault's folders and tags map to those types. Swapping the pack changes what LoreIQ says and suggests without touching the core.
 
 The CoDM pack, in [`src/loreiq_core/packs/codm/`](../src/loreiq_core/packs/codm/), is the default and the example used below.
 
@@ -30,7 +30,8 @@ codm/
 │   ├── prep.md          # the Co-DM's persona for Prep mode (the chat)
 │   └── live.md          # its persona for Live mode (the quick buttons)
 ├── templates/
-│   ├── npc.md           # one prompt per quick button
+│   ├── npc.md           # one prompt per quick button, for the Live screen
+│   ├── npc-prep.md      # its fuller version, for starting a chat
 │   └── ...
 ├── lore_types.json      # labels, order and suggested fields
 └── vault.json           # how vault folders and tags become lore types
@@ -45,9 +46,13 @@ codm/
   "version": "1.0.0",
   "description": "The Co-DM: fast, lore-grounded ideas for the Dungeon Master...",
   "personas": { "prep": "personas/prep.md", "live": "personas/live.md" },
-  "templates": { "npc": "templates/npc.md", "tavern": "templates/tavern.md" },
+  "templates": {
+    "npc": "templates/npc.md",
+    "npc-prep": "templates/npc-prep.md",
+    "tavern": "templates/tavern.md"
+  },
   "quick_buttons": [
-    { "id": "npc", "label": "NPC", "icon": "🧑", "template": "npc" },
+    { "id": "npc", "label": "NPC", "icon": "🧑", "template": "npc", "prep_template": "npc-prep" },
     { "id": "tavern", "label": "Tavern", "icon": "🍺", "template": "tavern" }
   ],
   "models": { "live": ["phi4-mini"], "prep": ["gemma3:12b"] },
@@ -64,7 +69,7 @@ codm/
 | `description` | no | One or two sentences about the pack. |
 | `personas` | yes | Mode to file: the persona for each mode. |
 | `templates` | no | Template name to file. |
-| `quick_buttons` | no | Live mode's buttons, in the order shown. |
+| `quick_buttons` | no | The quick buttons, in the order shown. |
 | `models` | no | Mode to a list of recommended Ollama models. |
 | `lore_types` | yes | The lore types file. |
 | `vault` | yes | The vault mapping file. |
@@ -87,7 +92,7 @@ A template is a Markdown prompt with placeholders that LoreIQ fills in:
 | `{lore}` | The lore entries found for the request |
 | `{input}` | The DM's one-line context, such as "in the docks", or `nothing` when they gave none |
 
-A quick button's template is the DM's message; the Live persona, the campaign and the lore go in the system message, as in the chat. A template that uses `{lore}` gets the lore in its own text instead. The CoDM pack's templates use only `{input}`.
+A quick button's template is the DM's message; the persona (Live's on the Live screen, Prep's at the start of a chat), the campaign and the lore go in the system message, as in the chat. A template that uses `{lore}` gets the lore in its own text instead. The CoDM pack's templates use only `{input}`.
 
 A template named `title`, if the pack has one, writes the titles of saved chats: after a new chat's first reply, LoreIQ fills its `{input}` with that first exchange ("The DM asked: … The Co-DM answered: …") and sends it to the Prep model on its own, with no persona. The answer's first line becomes the chat's title, without quotes or ending punctuation. A pack without a `title` template leaves each chat titled by its first message, shortened. The CoDM pack's asks for 3 to 6 words in sentence case.
 
@@ -97,16 +102,19 @@ Any other name in braces stops the pack from loading. So do positional (`{}`, `{
 
 Each quick button is one tap on the Live screen: LoreIQ sends the button's template, with the DM's optional context, and shows the reply as a card in the campaign's Live feed.
 
+The same buttons also show on the Chat screen while a chat is empty, as a quick way into Prep. There a tap starts the chat with the button's `prep_template`, answered by the Prep model under the Prep persona, and whatever the DM has typed in the message box goes with it as the context. The chat shows the tap by its icon, label and context ("🧑 NPC — a dwarf smith"), while the saved chat keeps the full request, so later turns send the model exactly what it saw. A button without a `prep_template` sends its Live template in the chat too.
+
 | Key | Required | What it holds |
 | --- | --- | --- |
 | `id` | yes | Lowercase letters, digits and hyphens. Used in the API path and saved on each card. |
 | `label` | yes | The button's text, up to 24 characters. |
 | `icon` | no | An emoji shown before the label. |
-| `template` | yes | The name of one of the pack's templates. |
+| `template` | yes | The name of one of the pack's templates, sent on the Live screen. |
+| `prep_template` | no | The template sent when the button starts a chat: a fuller version for Prep. Defaults to `template`. |
 
 The lore for a tap is found from the button's label and the DM's context ("NPC in Brinemoor"). A saved card keeps its button's id; if a later pack drops that button, the card still shows, under the id.
 
-The CoDM pack has five: NPC, Tavern, Rumor, Complication and Name.
+The CoDM pack has five: NPC, Tavern, Rumor, Complication and Name. Each has a Prep template asking for a short paragraph per option: an NPC also gets how they look or sound, a secret and a hook into the campaign; a rumor, who spreads it, how much is true and where it leads.
 
 ## Recommended models
 
@@ -169,7 +177,7 @@ LoreIQ loads and checks the whole pack when it starts. Any problem stops it with
 - a missing required entry, or a file that doesn't exist
 - no `prep` or `live` persona, or a persona for an unknown mode
 - an unknown placeholder in a template
-- a quick button that's malformed, listed twice, or names a template the pack doesn't have
+- a quick button that's malformed, listed twice, or names a template (or Prep template) the pack doesn't have
 - `models` naming an unknown mode, or a list that isn't model names, or names one twice
 - a lore type that's missing, repeated or unknown
 - a vault mapping that names an unknown type or lacks a rule

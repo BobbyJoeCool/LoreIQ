@@ -7,6 +7,7 @@ import { bannerMessage } from './bannerMessage'
 import styles from './ChatScreen.module.css'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
+import { QuickStart } from './QuickStart'
 import { StatusBanner } from '../ui/StatusBanner'
 import { useChat } from './useChat'
 import { useStatus } from './useStatus'
@@ -49,7 +50,13 @@ export function ChatScreen() {
           turns={chat.turns}
           streaming={chat.streaming}
           loading={!chat.loaded}
-        />
+        >
+          <QuickStart
+            context={chat.draft}
+            disabled={chat.streaming || !chat.loaded}
+            onTap={(button) => void chat.tap(button)}
+          />
+        </MessageList>
       </div>
       <Composer
         draft={chat.draft}

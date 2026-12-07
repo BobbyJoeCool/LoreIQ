@@ -137,10 +137,11 @@ erDiagram
         INTEGER id PK "never reused; the order"
         INTEGER conversation_id FK
         TEXT role "user or assistant"
-        TEXT content
+        TEXT content "the full text the model gets"
         TEXT state "replies: done, stopped or failed"
         TEXT sources "replies: JSON snapshot of the lore"
         TEXT created_at "UTC, ISO 8601"
+        TEXT label "quick-button turns: what the chat shows"
     }
 
     app_settings {

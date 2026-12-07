@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from loreiq_core.access import MAC_ONLY, require_mac
 from loreiq_core.campaigns import Campaign, fetch
@@ -62,8 +62,10 @@ from loreiq_core.chat import (
 from loreiq_core.db import connect, get_db, utc_now
 from loreiq_core.errors import api_error
 from loreiq_core.model_settings import request_config
-from loreiq_core.models import ChatModel, ModelError, get_chat_model
+from loreiq_core.models import ChatModel, Message, ModelError, get_chat_model
 from loreiq_core.pack import Mode, active_pack
+from loreiq_core.quick import MAX_INPUT, find_button, prep_quick_messages, quick_label, quick_lore
+from loreiq_core.retrieve import Retrieval
 from loreiq_core.titles import TitleChange, short_title, write_title
 
 router = APIRouter(tags=["chat"])
@@ -91,6 +93,18 @@ class EarlierTurn(BaseModel):
         return self
 
 
+class QuickStart(BaseModel):
+    """A chat started from a quick button: the button's Prep request, with the
+    DM's optional one-line context."""
+
+    button: str = Field(description="The pack's button id, as GET /api/pack lists it")
+    input: str = Field(
+        default="",
+        max_length=MAX_INPUT,
+        description='The DM\'s optional one-line context, such as "a dwarf smith"',
+    )
+
+
 class ChatRequest(BaseModel):
     conversation_id: int | None = Field(
         default=None, description="The conversation to continue; none starts a new one"
@@ -101,36 +115,47 @@ class ChatRequest(BaseModel):
         description="Turns a new conversation opens with, before the message (Expand on a"
         " Live card); only without conversation_id",
     )
-    message: str = Field(description=f"The DM's message, at most {MAX_USER_MESSAGE} characters")
+    message: str = Field(
+        default="",
+        description=f"The DM's message, at most {MAX_USER_MESSAGE} characters; empty with quick",
+    )
+    quick: QuickStart | None = Field(
+        default=None,
+        description="Start a new conversation from a quick button instead of a message: the"
+        " server sends the button's Prep request, and the chat shows it by its label",
+    )
     mode: Mode = Field(
         default="prep",
         description="Whose model and options answer: Prep's (the chat's own) or Live's."
         " The persona is the chat's either way",
     )
 
-    @field_validator("message")
-    @classmethod
-    def check_message(cls, message: str) -> str:
-        return check_user_message(message)
-
     @model_validator(mode="after")
-    def check_earlier(self) -> "ChatRequest":
+    def check_request(self) -> "ChatRequest":
         if self.earlier and self.conversation_id is not None:
             raise ValueError("Earlier turns can only start a new conversation.")
+        if self.quick is None:
+            check_user_message(self.message)
+            return self
+        if self.message:
+            raise ValueError("A quick button sends its own message.")
+        if self.conversation_id is not None or self.earlier:
+            raise ValueError("A quick button can only start an empty conversation.")
         return self
 
-    def first_exchange(self, reply: str) -> tuple[str, str]:
+    def first_exchange(self, shown: str, reply: str) -> tuple[str, str]:
         """A new conversation's first message from the DM and the reply to it:
-        an Expand's opening turns, or this message and its reply."""
+        an Expand's opening turns, or this message (as the chat shows it) and its reply."""
         asked = next((t.content for t in self.earlier if t.role == "user"), None)
         answered = next((t.content for t in self.earlier if t.role == "assistant"), None)
         if asked is not None and answered is not None:
             return asked, answered
-        return asked or self.message, reply
+        return asked or shown, reply
 
-    def title(self) -> str:
-        """A new conversation's stand-in title: its first message from the DM, shortened."""
-        first = next((turn.content for turn in self.earlier if turn.role == "user"), self.message)
+    def title(self, shown: str) -> str:
+        """A new conversation's stand-in title: its first message from the DM as the
+        chat shows it, shortened."""
+        first = next((turn.content for turn in self.earlier if turn.role == "user"), shown)
         return short_title(first)
 
 
@@ -148,7 +173,11 @@ ChatStreamEvent = Annotated[
 class SavedMessage(BaseModel):
     id: int
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(description="The text the model got")
+    label: str | None = Field(
+        default=None,
+        description="A quick button's turn as the chat shows it; null for a typed message",
+    )
     state: ReplyState | None = Field(description="Replies only: how the reply ended")
     sources: SourcesEvent | None = Field(description="Replies only: the lore it was given")
     created_at: str
@@ -185,6 +214,23 @@ NOT_FOUND = {
     404: {
         "model": ConversationErrorResponse,
         "description": "No such campaign, or no such conversation in it",
+    }
+}
+
+
+class ChatNotFoundDetail(BaseModel):
+    code: Literal["campaign_not_found", "conversation_not_found", "quick_button_not_found"]
+    message: str
+
+
+class ChatNotFoundResponse(BaseModel):
+    detail: ChatNotFoundDetail
+
+
+CHAT_NOT_FOUND = {
+    404: {
+        "model": ChatNotFoundResponse,
+        "description": "No such campaign, conversation in it, or quick button",
     }
 }
 
@@ -241,7 +287,7 @@ def read_conversation(connection: sqlite3.Connection, conversation_id: int) -> C
         (conversation_id,),
     ).fetchone()
     messages = connection.execute(
-        "SELECT id, role, content, state, sources, created_at FROM conversation_messages"
+        "SELECT id, role, content, label, state, sources, created_at FROM conversation_messages"
         " WHERE conversation_id = ? ORDER BY id",
         (conversation_id,),
     ).fetchall()
@@ -252,6 +298,7 @@ def read_conversation(connection: sqlite3.Connection, conversation_id: int) -> C
                 id=m["id"],
                 role=m["role"],
                 content=m["content"],
+                label=m["label"],
                 state=m["state"],
                 sources=SourcesEvent.model_validate_json(m["sources"]) if m["sources"] else None,
                 created_at=m["created_at"],
@@ -300,6 +347,7 @@ def save_turn(
     asked_at: str,
     reply: tuple[str, ReplyState, SourcesEvent] | None,
     earlier: list[EarlierTurn] | None = None,
+    label: str | None = None,
 ) -> None:
     """Save the turns a new conversation opens with, the DM's message and, unless
     None, the reply, in one transaction."""
@@ -325,9 +373,9 @@ def save_turn(
                 ),
             )
         connection.execute(
-            "INSERT INTO conversation_messages (conversation_id, role, content, created_at)"
-            f" SELECT ?, 'user', ?, ? {exists}",
-            (conversation_id, message, asked_at, conversation_id),
+            "INSERT INTO conversation_messages (conversation_id, role, content, label, created_at)"
+            f" SELECT ?, 'user', ?, ?, ? {exists}",
+            (conversation_id, message, label, asked_at, conversation_id),
         )
         if reply is not None:
             text, state, sources = reply
@@ -378,6 +426,12 @@ class OpenChat:
     campaign: Campaign
     body: ChatRequest
     reply: OpenReply
+    message: str  # the DM's message as the model gets it
+    label: str | None = None  # a quick button's turn as the chat shows it
+
+    @property
+    def shown(self) -> str:
+        return self.label or self.message
 
 
 async def open_chat(
@@ -388,6 +442,8 @@ async def open_chat(
 ) -> OpenChat:
     """Read the conversation so far, find the lore, start the reply and wait for its
     first piece, before any response is sent."""
+    if body.quick is not None:
+        return await open_quick_chat(body, body.quick, request, campaign, chat_model)
     history = [ChatMessage(role=turn.role, content=turn.content) for turn in body.earlier]
     if body.conversation_id is not None:
         # A connection of its own, closed before the reply streams (see chat_campaign).
@@ -405,12 +461,53 @@ async def open_chat(
         lambda: lore_for(campaign, history, request, chat_model, config.num_ctx),
         lambda retrieval: build_messages(history, campaign, retrieval, config.num_ctx),
     )
-    return OpenChat(campaign, body, reply)
+    return OpenChat(campaign, body, reply, body.message)
+
+
+async def open_quick_chat(
+    body: ChatRequest,
+    quick: QuickStart,
+    request: Request,
+    campaign: Campaign,
+    chat_model: ChatModel,
+) -> OpenChat:
+    """A new conversation started from a quick button: its Prep template, filled,
+    as the DM's message, with the lore found from the button and the context."""
+    button = find_button(quick.button)
+    pack = active_pack()
+    config = request_config(body.mode, request)
+    sent: list[str] = []
+
+    def build(retrieval: Retrieval) -> list[Message]:
+        message, messages = prep_quick_messages(
+            pack, button, campaign, quick.input, retrieval, config.num_ctx
+        )
+        sent.append(message)
+        return messages
+
+    reply = await start_reply(
+        request,
+        chat_model,
+        config,
+        lambda: quick_lore(
+            request.app.state.db_path,
+            pack,
+            button,
+            campaign,
+            quick.input,
+            chat_model,
+            request.app.state.settings,
+            config.num_ctx,
+            "prep",
+        ),
+        build,
+    )
+    return OpenChat(campaign, body, reply, sent[0], quick_label(button, quick.input))
 
 
 @router.post(
     "/campaigns/{campaign_id}/chat",
-    responses=NOT_FOUND
+    responses=CHAT_NOT_FOUND
     | {503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"}},
 )
 async def chat(
@@ -423,7 +520,7 @@ async def chat(
     body, reply = opened.body, opened.reply
     asked_at = utc_now()
     conversation_id = open_conversation(
-        db_path, opened.campaign.id, body.conversation_id, body.title()
+        db_path, opened.campaign.id, body.conversation_id, body.title(opened.shown)
     )
     pieces: list[str] = []
     saved = False
@@ -437,14 +534,18 @@ async def chat(
         earlier = body.earlier if body.conversation_id is None else None
         if text:
             turn = (text, state, reply.sources)
-            save_turn(db_path, conversation_id, body.message, asked_at, turn, earlier)
+            save_turn(
+                db_path, conversation_id, opened.message, asked_at, turn, earlier, opened.label
+            )
             if body.conversation_id is None and state != "failed":
-                start_title(request, conversation_id, body, text)
+                start_title(request, conversation_id, opened, text)
         elif state == "done":
             # A finished reply with no text keeps the message alone. A stop or a
             # failure before any text keeps nothing: the chat screen puts the
             # message back in the box (D127).
-            save_turn(db_path, conversation_id, body.message, asked_at, None, earlier)
+            save_turn(
+                db_path, conversation_id, opened.message, asked_at, None, earlier, opened.label
+            )
         if body.conversation_id is None:
             drop_if_empty(db_path, conversation_id)
 
@@ -470,9 +571,9 @@ async def chat(
         await reply.rest.aclose()
 
 
-def start_title(request: Request, conversation_id: int, body: ChatRequest, reply: str) -> None:
+def start_title(request: Request, conversation_id: int, opened: OpenChat, reply: str) -> None:
     """Have the Prep model title a new conversation, in the background (D128)."""
-    asked, answered = body.first_exchange(reply)
+    asked, answered = opened.body.first_exchange(opened.shown, reply)
     try:
         config = request_config("prep", request)
     except sqlite3.Error:
@@ -485,7 +586,7 @@ def start_title(request: Request, conversation_id: int, body: ChatRequest, reply
             config,
             active_pack(),
             conversation_id,
-            body.title(),
+            opened.body.title(opened.shown),
             asked,
             answered,
         )
