@@ -21,6 +21,8 @@ export type CampaignErrorCode = Schemas['CampaignErrorDetail']['code']
 export type PackInfo = Schemas['PackInfo']
 export type QuickButton = Schemas['QuickButtonInfo']
 export type LiveCard = Schemas['LiveCard']
+export type LiveDay = Schemas['LiveDay']
+export type LiveDaySummary = Schemas['LiveDaySummary']
 export type LiveCardPage = Schemas['LiveCardPage']
 export type Conversation = Schemas['Conversation']
 export type ConversationSummary = Schemas['ConversationSummary']
@@ -294,6 +296,14 @@ export const listConversations = (campaignId: number) =>
 
 export const getConversation = (campaignId: number, conversationId: number) =>
   request<Conversation>(`${conversationsPath(campaignId)}/${conversationId}`)
+
+/** The campaign's days of Live play, newest activity first. Listing them has the
+ *  server title finished days in the background. */
+export const listLiveDays = (campaignId: number) =>
+  request<Schemas['LiveDayList']>(`/api/campaigns/${campaignId}/live-days`).then((list) => list.days)
+
+export const getLiveDay = (campaignId: number, dayId: number) =>
+  request<LiveDay>(`/api/campaigns/${campaignId}/live-days/${dayId}`)
 
 /**
  * Tap a quick button and stream its reply, as streamChat does. The server saves

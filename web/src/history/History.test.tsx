@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { campaign, fakeApi, savedChat } from '../test/fakeApi'
+import { campaign, fakeApi, liveCard, liveDay, savedChat } from '../test/fakeApi'
 import { renderRoute } from '../test/renderRoute'
 
 afterEach(() => {
@@ -68,11 +68,11 @@ describe('the History list', () => {
     expect(within(rows()[0]).getByRole('link')).toHaveAttribute('href', '/campaigns/1/history/11')
   })
 
-  it('says when there are no saved chats', async () => {
+  it('says when nothing is saved yet', async () => {
     fakeApi([campaign(1, 'Zaonus')])
     renderRoute('/campaigns/1/history')
 
-    expect(await screen.findByText(/No saved chats yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Start a chat' })).toHaveAttribute('href', '/campaigns/1/chat')
   })
 
@@ -172,5 +172,108 @@ describe('a saved chat', () => {
     await userEvent.click(retry)
 
     expect(await screen.findByRole('heading', { name: 'Older rumor' })).toBeInTheDocument()
+  })
+})
+
+describe('Live days in History', () => {
+  function withDays() {
+    const api = withChats()
+    api.liveDays.set(1, [
+      liveDay(70, null, '2026-11-25T19:00:00.000Z', [
+        liveCard(1, { button: 'npc', input: 'in town', reply: '1. **Mara**\n2. Tobin\n3. Wex', created_at: '2026-11-25T19:00:00.000Z' }),
+        liveCard(2, { button: 'tavern', input: '', reply: '1. A storm', created_at: '2026-11-25T20:00:00.000Z' }),
+      ]),
+      liveDay(71, 'The drowned bell', '2026-12-06T02:00:00.000Z', [
+        liveCard(3, { created_at: '2026-12-06T02:00:00.000Z' }),
+      ]),
+    ])
+    return api
+  }
+
+  it('mixes Live days in with the chats, newest first, tagged Live', async () => {
+    withDays()
+    renderRoute('/campaigns/1/history')
+
+    await screen.findByRole('list', { name: 'Saved chats' })
+    expect(rows().map((row) => within(row).getByRole('link').textContent)).toEqual([
+      'The drowned bell',
+      'Newest chat',
+      'Live — Nov 25',
+      'Middle chat',
+      'Older rumor',
+    ])
+    expect(within(rows()[0]).getByText('Live')).toBeInTheDocument()
+    expect(within(rows()[0]).getByRole('link')).toHaveAttribute('href', '/campaigns/1/history/live/71')
+    expect(within(rows()[1]).getByText('Current')).toBeInTheDocument()
+  })
+
+  it('lists Live days even with no chats', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.liveDays.set(1, [liveDay(70, null, '2026-11-25T19:00:00.000Z', [liveCard(1)])])
+    renderRoute('/campaigns/1/history')
+
+    expect(await screen.findByRole('link', { name: 'Live — Nov 25' })).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing saved yet/)).not.toBeInTheDocument()
+  })
+
+  it('shows a banner when the Live days fail to load, and Retry recovers', async () => {
+    const api = withDays()
+    api.fail = (_method, path) => path === '/api/campaigns/1/live-days'
+    renderRoute('/campaigns/1/history')
+
+    const retry = await screen.findByRole('button', { name: /retry/i })
+    api.fail = null
+    await userEvent.click(retry)
+    expect(await screen.findByRole('link', { name: 'The drowned bell' })).toBeInTheDocument()
+  })
+
+  it('opens a day read-only with every card, oldest first', async () => {
+    withDays()
+    renderRoute('/campaigns/1/history/live/70')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Live — Nov 25' })).toBeInTheDocument()
+    expect(screen.getByText(/Live play · 2 cards/)).toBeInTheDocument()
+    const cards = screen.getAllByRole('article')
+    expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual(['🧑 NPC', '🍺 Tavern'])
+    expect(within(cards[0]).getByText('“in town”')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /again/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('Expand on a past card opens it in the chat', async () => {
+    withDays()
+    const { path } = renderRoute('/campaigns/1/history/live/70')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Expand option 2 in the chat' }))
+
+    await waitFor(() => expect(path()).toBe('/campaigns/1/chat'))
+    // The chat opens with the card and sends "Tell me more about option 2." at once.
+    const you = await screen.findAllByRole('article', { name: 'You' })
+    expect(you[0]).toHaveTextContent('NPC: in town')
+    await waitFor(() =>
+      expect(screen.getAllByRole('article', { name: 'You' }).at(-1)).toHaveTextContent('Tell me more about option 2.'),
+    )
+  })
+
+  it('says when the day is gone', async () => {
+    withDays()
+    renderRoute('/campaigns/1/history/live/999')
+
+    expect(await screen.findByRole('heading', { name: 'Day not found' })).toBeInTheDocument()
+  })
+
+  it('a card cleared from the Live screen is still in its day', async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns/1/live')
+    await userEvent.click(await screen.findByRole('button', { name: '🧑 NPC' }))
+    await screen.findByRole('article', { name: '🧑 NPC' })
+    await userEvent.click(screen.getByRole('button', { name: 'Clear feed' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Clear the Live feed' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear feed' }))
+    await waitFor(() => expect(screen.queryByRole('article')).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('link', { name: 'History' }))
+    await userEvent.click(await screen.findByRole('link', { name: /^Live — / }))
+    expect(await screen.findByRole('article', { name: '🧑 NPC' })).toBeInTheDocument()
   })
 })

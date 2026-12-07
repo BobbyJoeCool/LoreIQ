@@ -2,6 +2,8 @@ erDiagram
     campaigns ||--o{ lore_entries : "holds"
     campaigns ||--o{ tags : "defines"
     campaigns ||--o{ live_cards : "keeps the Live feed of"
+    campaigns ||--o{ live_days : "keeps the days of play of"
+    live_days ||--o{ live_cards : "groups"
     campaigns ||--o{ conversations : "keeps the chats of"
     conversations ||--o{ conversation_messages : "is made of"
     lore_entries ||--o{ lore_aliases : "is also called"
@@ -102,15 +104,25 @@ erDiagram
         TEXT rules "fingerprint of the pack rules chunks were built under"
     }
 
+    live_days {
+        INTEGER id PK "never reused"
+        INTEGER campaign_id FK
+        TEXT title "null until the model titles it"
+        TEXT started_at "UTC, ISO 8601: its first card"
+        TEXT updated_at "UTC, ISO 8601: its newest card"
+    }
+
     live_cards {
         INTEGER id PK "never reused"
         INTEGER campaign_id FK
+        INTEGER day_id FK "its day of play"
         TEXT button "the pack's button id"
         TEXT input "the DM's one-line context, or empty"
         TEXT reply "the options, as the model wrote them"
         TEXT state "done or stopped"
         TEXT sources "JSON snapshot of the lore it was given"
         TEXT created_at "UTC, ISO 8601"
+        TEXT cleared_at "when Clear feed hid it, or null"
     }
 
     conversations {

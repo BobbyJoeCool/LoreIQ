@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 9** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, `0008_app_settings.sql`, then `0009_conversations.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
+**Schema version 10** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, `0008_app_settings.sql`, `0009_conversations.sql`, then `0010_live_days.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -23,6 +23,8 @@ erDiagram
     campaigns ||--o{ lore_entries : "holds"
     campaigns ||--o{ tags : "defines"
     campaigns ||--o{ live_cards : "keeps the Live feed of"
+    campaigns ||--o{ live_days : "keeps the days of play of"
+    live_days ||--o{ live_cards : "groups"
     campaigns ||--o{ conversations : "keeps the chats of"
     conversations ||--o{ conversation_messages : "is made of"
     lore_entries ||--o{ lore_aliases : "is also called"
@@ -123,15 +125,25 @@ erDiagram
         TEXT rules "fingerprint of the pack rules chunks were built under"
     }
 
+    live_days {
+        INTEGER id PK "never reused"
+        INTEGER campaign_id FK
+        TEXT title "null until the model titles it"
+        TEXT started_at "UTC, ISO 8601: its first card"
+        TEXT updated_at "UTC, ISO 8601: its newest card"
+    }
+
     live_cards {
         INTEGER id PK "never reused"
         INTEGER campaign_id FK
+        INTEGER day_id FK "its day of play"
         TEXT button "the pack's button id"
         TEXT input "the DM's one-line context, or empty"
         TEXT reply "the options, as the model wrote them"
         TEXT state "done or stopped"
         TEXT sources "JSON snapshot of the lore it was given"
         TEXT created_at "UTC, ISO 8601"
+        TEXT cleared_at "when Clear feed hid it, or null"
     }
 
     conversations {
@@ -255,7 +267,11 @@ Embedding happens in the background, after every import and save, a batch at a t
 
 ### `live_cards`
 
-The Live feed: one card per quick-button reply. The API pages them newest first; the Live screen shows them like a chat, newest at the bottom. The server saves a card when its reply stream ends, `done` when the reply finished and `stopped` when the DM pressed Stop partway (the text so far is kept); a reply that fails with a model error isn't saved. `button` is the edition pack's button id, and the screen shows the active pack's label for it. `sources` is a JSON snapshot of the lore the reply was given, so a card keeps its sources after a reload even if an entry is later renamed or deleted. Cards stay until the DM clears the feed or deletes the campaign.
+The Live feed: one card per quick-button reply. The API pages them newest first; the Live screen shows them like a chat, newest at the bottom. The server saves a card when its reply stream ends, `done` when the reply finished and `stopped` when the DM pressed Stop partway (the text so far is kept); a reply that fails with a model error isn't saved. `button` is the edition pack's button id, and the screen shows the active pack's label for it. `sources` is a JSON snapshot of the lore the reply was given, so a card keeps its sources after a reload even if an entry is later renamed or deleted. Clear feed only hides cards from the Live screen by setting `cleared_at`; the chat history keeps them, so cards go only with their campaign.
+
+### `live_days`
+
+Live cards in the chat history, one entry per day of play. A day is a run of a campaign's cards with no gap longer than 6 hours, so a session that runs past midnight stays one day. When a card is saved, the server puts it in the campaign's latest day, or starts a new one if that day's last card is more than 6 hours old (migration 10 grouped existing cards the same way, rebuilding `live_cards` to add `day_id`). `title` stays null while the day is going, and the app shows "Live — Dec 6"; once the day is over, the Prep model titles it from its cards, in the background, the next time the History screen lists the days. `campaign_id` stays on `live_cards` too, so the Live feed pages through a campaign's cards without a join.
 
 ### `conversations` and `conversation_messages`
 
@@ -274,6 +290,8 @@ Settings the DM changes on the Settings screen: today each mode's model and keep
 | `lore_entries.campaign_id` | `campaigns.id` | many to one | Deleting a campaign deletes its entries |
 | `tags.campaign_id` | `campaigns.id` | many to one | ...and its tags |
 | `live_cards.campaign_id` | `campaigns.id` | many to one | ...and its Live feed |
+| `live_days.campaign_id` | `campaigns.id` | many to one | ...and its days of play |
+| `live_cards.day_id` | `live_days.id` | many to one | Deleting a day of play deletes its cards |
 | `conversations.campaign_id` | `campaigns.id` | many to one | ...and its saved chats |
 | `conversation_messages.conversation_id` | `conversations.id` | many to one | Deleting a conversation deletes its messages |
 | `lore_aliases.entry_id` | `lore_entries.id` | many to one | Deleting an entry deletes its aliases |
@@ -298,7 +316,7 @@ Every foreign key but `lore_links.to_entry` is `ON DELETE CASCADE`, so deleting 
 
 **Integer ids.** One user, one database file. Integers keep URLs short (`/campaigns/3/lore/41`) and tests readable. A globally unique id can be added as a column if sync or sharing ever needs one.
 
-**Campaign and entry ids are never reused** (`AUTOINCREMENT`, migration 2; migration 3 rebuilds `lore_entries` again and carries its counter over). A plain `INTEGER PRIMARY KEY` gives a new row the highest id plus one, so deleting the newest campaign or entry let the next one take its id. An old link or an editor still open in another tab then reached a different row, and saving that editor overwrote an entry it never loaded. Live cards and saved chats (migration 9) never reuse ids either: a chat screen open on another device holds its conversation's id. Tags and the link tables keep plain keys: nothing outside the database holds their ids.
+**Campaign and entry ids are never reused** (`AUTOINCREMENT`, migration 2; migration 3 rebuilds `lore_entries` again and carries its counter over). A plain `INTEGER PRIMARY KEY` gives a new row the highest id plus one, so deleting the newest campaign or entry let the next one take its id. An old link or an editor still open in another tab then reached a different row, and saving that editor overwrote an entry it never loaded. Live cards (migration 10 carries their counter over), Live days and saved chats (migration 9) never reuse ids either: a chat screen open on another device holds its conversation's id. Tags and the link tables keep plain keys: nothing outside the database holds their ids.
 
 **Text timestamps in UTC.** `2026-12-04T14:03:22Z` is readable when inspecting the database, sorts correctly as text, and goes straight into JSON.
 
@@ -346,5 +364,5 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
-- **Chat history, the rest of Phase 5:** titles written by the model, Live cards kept for the history after the feed is cleared, renaming and deleting chats.
+- **Chat history, the rest of Phase 5:** renaming and deleting chats and Live days.
 - **Session log (v1.3):** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).

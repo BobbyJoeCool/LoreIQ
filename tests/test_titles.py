@@ -13,6 +13,7 @@ from loreiq_core.titles import (
     MAX_TITLE,
     REPLY_CHARS,
     TITLE_TOKENS,
+    TitleWriter,
     clean_title,
     short_title,
     title_input,
@@ -205,3 +206,38 @@ def test_the_model_reads_only_the_start_of_a_long_reply():
 
 def test_short_title_keeps_a_short_text_as_it_is():
     assert short_title("  a shady\n innkeeper ") == "a shady innkeeper"
+
+
+@pytest.mark.anyio
+async def test_a_job_that_crashes_is_logged(caplog):
+    async def broken():
+        raise RuntimeError("bug")
+
+    writer = TitleWriter()
+    writer.start(broken())
+    await writer.wait()
+
+    assert "a title job failed" in caplog.text
+    assert "RuntimeError: bug" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_a_second_job_with_the_same_key_is_dropped_while_the_first_runs():
+    ran = []
+    gate = asyncio.Event()
+
+    async def job(name):
+        ran.append(name)
+        await gate.wait()
+
+    writer = TitleWriter()
+    writer.start(job("first"), key="day-1")
+    writer.start(job("second"), key="day-1")
+    writer.start(job("other"), key="day-2")
+    await asyncio.sleep(0)
+    gate.set()
+    await writer.wait()
+    writer.start(job("again"), key="day-1")  # the first has finished
+    await writer.wait()
+
+    assert ran == ["first", "other", "again"]

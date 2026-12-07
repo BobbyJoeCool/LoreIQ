@@ -7,6 +7,7 @@ import { Home } from './campaigns/Home'
 import { ChatScreen } from './chat/ChatScreen'
 import { HistoryChat } from './history/HistoryChat'
 import { HistoryList } from './history/HistoryList'
+import { LiveDayView } from './history/LiveDayView'
 import { AppLayout } from './layout/AppLayout'
 import { LiveScreen } from './live/LiveScreen'
 import { SettingsScreen } from './settings/SettingsScreen'
@@ -30,6 +31,7 @@ export const routes: RouteObject[] = [
           { path: 'chat', element: <ChatScreen /> },
           { path: 'history', element: <HistoryList /> },
           { path: 'history/:conversationId', element: <HistoryChat /> },
+          { path: 'history/live/:dayId', element: <LiveDayView /> },
           { path: 'live', element: <LiveScreen /> },
           { path: 'lore', element: <LoreList /> },
           { path: 'lore/new', element: <NewLoreEntry /> },

@@ -789,11 +789,19 @@ def test_search_rules_hold_one_row(connection):
 # --- The Live feed (migration 0007) -----------------------------------------------------
 
 
-def add_card(connection, campaign_id, state="done"):
+def add_day(connection, campaign_id, title=None):
     return connection.execute(
-        "INSERT INTO live_cards (campaign_id, button, reply, state, created_at)"
-        " VALUES (?, 'npc', '1. Mara', ?, '2026-12-05T00:00:00+00:00')",
-        (campaign_id, state),
+        "INSERT INTO live_days (campaign_id, title, started_at, updated_at) VALUES (?, ?, ?, ?)",
+        (campaign_id, title, NOW, NOW),
+    ).lastrowid
+
+
+def add_card(connection, campaign_id, state="done", day_id=None):
+    day_id = add_day(connection, campaign_id) if day_id is None else day_id
+    return connection.execute(
+        "INSERT INTO live_cards (campaign_id, day_id, button, reply, state, created_at)"
+        " VALUES (?, ?, 'npc', '1. Mara', ?, '2026-12-05T00:00:00+00:00')",
+        (campaign_id, day_id, state),
     ).lastrowid
 
 
@@ -819,8 +827,112 @@ def test_deleting_a_campaign_deletes_its_live_cards(connection):
     assert [row[0] for row in connection.execute("SELECT campaign_id FROM live_cards")] == [other]
 
 
+def test_a_live_card_belongs_to_a_day(connection):
+    campaign = add_campaign(connection)
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(
+            "INSERT INTO live_cards (campaign_id, button, reply, state, created_at)"
+            " VALUES (?, 'npc', '1. Mara', 'done', ?)",
+            (campaign, NOW),
+        )
+
+
+def test_a_live_card_starts_not_cleared_and_a_day_untitled(connection):
+    campaign = add_campaign(connection)
+    day = add_day(connection, campaign)
+    card = add_card(connection, campaign, day_id=day)
+    assert (
+        connection.execute("SELECT cleared_at FROM live_cards WHERE id = ?", (card,)).fetchone()[0]
+        is None
+    )
+    assert (
+        connection.execute("SELECT title FROM live_days WHERE id = ?", (day,)).fetchone()[0] is None
+    )
+
+
+def test_deleting_a_campaign_deletes_its_live_days(connection):
+    campaign = add_campaign(connection)
+    add_card(connection, campaign)
+    connection.execute("DELETE FROM campaigns WHERE id = ?", (campaign,))
+    assert connection.execute("SELECT count(*) FROM live_days").fetchone()[0] == 0
+
+
 def test_live_card_ids_are_never_reused(connection):
     campaign = add_campaign(connection)
     first = add_card(connection, campaign)
     connection.execute("DELETE FROM live_cards")
     assert add_card(connection, campaign) == first + 1
+
+
+def add_v9_card(connection, card_id, campaign_id, created_at):
+    connection.execute(
+        "INSERT INTO live_cards (id, campaign_id, button, input, reply, state, sources,"
+        " created_at) VALUES (?, ?, 'npc', 'in town', '1. Mara', 'stopped', '{}', ?)",
+        (card_id, campaign_id, created_at),
+    )
+
+
+def test_migration_10_groups_existing_cards_into_days_of_play(path):
+    """Cards from version 9 keep every column and fall into days split by gaps
+    over 6 hours: a session past midnight stays one day."""
+    db.migrate(path, db.load_migrations()[:9])
+    with raw(path) as connection:
+        for campaign_id, name in ((1, "Zaonus"), (2, "Vellmark")):
+            connection.execute(
+                "INSERT INTO campaigns (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (campaign_id, name, NOW, NOW),
+            )
+        add_v9_card(connection, 10, 1, "2026-12-05T19:00:00.000Z")
+        add_v9_card(connection, 11, 1, "2026-12-06T01:00:00.000Z")  # 6 h later: same day
+        add_v9_card(connection, 12, 1, "2026-12-06T07:00:01.000Z")  # just over 6 h: new day
+        add_v9_card(connection, 13, 2, "2026-12-06T01:30:00.000Z")  # another campaign's
+        add_v9_card(connection, 20, 1, "2026-12-06T07:30:00.000Z")
+        connection.execute("DELETE FROM live_cards WHERE id = 20")  # cleared before v10
+
+    db.migrate(path, db.load_migrations()[:10])
+
+    with raw(path) as connection:
+        cards = connection.execute(
+            "SELECT id, campaign_id, button, input, reply, state, sources, created_at, cleared_at"
+            " FROM live_cards ORDER BY id"
+        ).fetchall()
+        assert [card[0] for card in cards] == [10, 11, 12, 13]
+        assert cards[0][2:] == (
+            "npc",
+            "in town",
+            "1. Mara",
+            "stopped",
+            "{}",
+            "2026-12-05T19:00:00.000Z",
+            None,
+        )
+        days = connection.execute(
+            "SELECT campaign_id, title, started_at, updated_at,"
+            " (SELECT group_concat(id) FROM live_cards c WHERE c.day_id = d.id)"
+            " FROM live_days d ORDER BY campaign_id, started_at"
+        ).fetchall()
+        assert days == [
+            (1, None, "2026-12-05T19:00:00.000Z", "2026-12-06T01:00:00.000Z", "10,11"),
+            (1, None, "2026-12-06T07:00:01.000Z", "2026-12-06T07:00:01.000Z", "12"),
+            (2, None, "2026-12-06T01:30:00.000Z", "2026-12-06T01:30:00.000Z", "13"),
+        ]
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        # The deleted card's id isn't handed out again.
+        connection.execute("PRAGMA foreign_keys = ON")
+        new = connection.execute(
+            "INSERT INTO live_cards (campaign_id, day_id, button, reply, state, created_at)"
+            " VALUES (1, (SELECT min(id) FROM live_days), 'npc', 'x', 'done', ?)",
+            (NOW,),
+        ).lastrowid
+        assert new == 21
+        assert {
+            row[0] for row in connection.execute("SELECT name FROM sqlite_temp_master")
+        } == set()
+
+
+def test_migration_10_with_no_cards(path):
+    db.migrate(path, db.load_migrations()[:9])
+    db.migrate(path, db.load_migrations()[:10])
+    with raw(path) as connection:
+        assert connection.execute("SELECT count(*) FROM live_days").fetchone()[0] == 0

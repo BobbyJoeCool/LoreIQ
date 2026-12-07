@@ -20,3 +20,19 @@ export function lastActive(stamp: string, now: Date = new Date()): string {
     ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
   })
 }
+
+/** "Dec 6", or "Dec 6, 2025" in another year, in this device's time zone. */
+export function dayLabel(stamp: string, now: Date = new Date()): string {
+  const date = new Date(stamp)
+  if (Number.isNaN(date.getTime())) return stamp
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  })
+}
+
+/** A Live day's title: the model's, or "Live — Dec 6" until it has one (D136). */
+export function liveDayTitle(day: { title: string | null; started_at: string }, now?: Date): string {
+  return day.title ?? `Live — ${dayLabel(day.started_at, now)}`
+}

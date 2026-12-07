@@ -68,6 +68,8 @@ ERROR_MESSAGE = "fake failure partway through the reply"
 # The CoDM pack's title prompt, and the DM's first message inside it.
 TITLE_PROMPT = "Write a title for this conversation"
 TITLE_ASKED = re.compile(r"The DM asked:\n(.*)")
+# A Live day's title (live_days.py) lists the buttons tapped: "- NPC: in town".
+TITLE_TAPPED = re.compile(r"quick buttons:\n- (.*)")
 
 app = FastAPI(title="Fake Ollama")
 
@@ -100,7 +102,7 @@ LORE_HEADING = re.compile(r"^## (.+?) \(", re.MULTILINE)  # "## Borin Ironhand (
 
 def reply_for(prompt: str, system: str = "", model: str = MODEL) -> str:
     if TITLE_PROMPT in prompt:
-        asked = TITLE_ASKED.search(prompt)
+        asked = TITLE_ASKED.search(prompt) or TITLE_TAPPED.search(prompt)
         return f'"About {asked[1].strip() if asked else "nothing"}."'
     if "[fake:model]" in prompt:
         return f"Model: {model.removesuffix(':latest')}"

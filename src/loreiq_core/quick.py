@@ -8,11 +8,16 @@ is found from the button's label and the context ("NPC in Brinemoor").
 The reply becomes a card in the campaign's Live feed (D91, D92): saved when the
 stream ends, "done" if the reply finished or "stopped" if the DM pressed Stop
 partway. A reply that fails with a model error isn't saved.
+
+Each card belongs to a day of play (step 5.4): the campaign's latest day, or a new
+one when that day's last card is more than DAY_GAP old. Clear feed hides the
+cards from the Live screen (cleared_at); the history keeps them.
 """
 
 import logging
 import sqlite3
 from collections.abc import AsyncIterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -51,6 +56,9 @@ MAX_INPUT = 200
 # What a template's {input} reads when the DM gave no context.
 NO_INPUT = "nothing"
 PAGE_SIZE = 50
+# A gap longer than this between two cards starts a new day of play, so a session
+# that runs past midnight stays one day (D135). Migration 10 uses the same rule.
+DAY_GAP = timedelta(hours=6)
 MAX_PAGE_SIZE = 100
 
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
@@ -234,19 +242,57 @@ def save_card(
     state: CardState,
 ) -> None:
     sources = reply.sources.model_dump_json(exclude={"type"})
+    now = utc_now()
     connection = connect(db_path)
     try:
-        connection.execute(
-            "INSERT INTO live_cards (campaign_id, button, input, reply, state, sources, created_at)"
-            " SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM campaigns WHERE id = ?)",
-            (campaign_id, button, text, "".join(pieces), state, sources, utc_now(), campaign_id),
-        )
-        connection.commit()
+        if connection.execute("SELECT 1 FROM campaigns WHERE id = ?", (campaign_id,)).fetchone():
+            day_id = assign_day(connection, campaign_id, now)
+            connection.execute(
+                "INSERT INTO live_cards"
+                " (campaign_id, day_id, button, input, reply, state, sources, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (campaign_id, day_id, button, text, "".join(pieces), state, sources, now),
+            )
+            connection.commit()
     except sqlite3.Error:
         # The reply already reached the DM; losing its card shouldn't break the stream.
         logger.exception("couldn't save the live card for campaign %d", campaign_id)
     finally:
         connection.close()
+
+
+def stamp(text: str) -> datetime:
+    return datetime.fromisoformat(text)
+
+
+def assign_day(connection: sqlite3.Connection, campaign_id: int, now: str) -> int:
+    """The day of play a card saved `now` belongs to: the campaign's latest day if
+    its last card is at most DAY_GAP old (its updated_at moves to now), else a new day."""
+    latest = connection.execute(
+        "SELECT id, updated_at FROM live_days WHERE campaign_id = ?"
+        " ORDER BY updated_at DESC, id DESC LIMIT 1",
+        (campaign_id,),
+    ).fetchone()
+    if latest is not None and stamp(now) - stamp(latest["updated_at"]) <= DAY_GAP:
+        connection.execute("UPDATE live_days SET updated_at = ? WHERE id = ?", (now, latest["id"]))
+        return latest["id"]
+    cursor = connection.execute(
+        "INSERT INTO live_days (campaign_id, title, started_at, updated_at) VALUES (?, NULL, ?, ?)",
+        (campaign_id, now, now),
+    )
+    return cursor.lastrowid
+
+
+def card_from_row(row: sqlite3.Row) -> LiveCard:
+    return LiveCard(
+        id=row["id"],
+        button=row["button"],
+        input=row["input"],
+        reply=row["reply"],
+        state=row["state"],
+        sources=SourcesEvent.model_validate_json(row["sources"]),
+        created_at=row["created_at"],
+    )
 
 
 # --- The feed --------------------------------------------------------------------------
@@ -259,32 +305,26 @@ def list_cards(
     before: Annotated[int | None, Query(description="Only cards older than this id")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = PAGE_SIZE,
 ) -> LiveCardPage:
-    """The campaign's Live feed, newest first, a page at a time."""
+    """The campaign's Live feed, newest first, a page at a time. Cleared cards
+    aren't in it (they stay in the history)."""
     fetch(db, campaign_id)
     rows = db.execute(
         "SELECT id, button, input, reply, state, sources, created_at FROM live_cards"
-        " WHERE campaign_id = ? AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
+        " WHERE campaign_id = ? AND cleared_at IS NULL AND (? IS NULL OR id < ?)"
+        " ORDER BY id DESC LIMIT ?",
         (campaign_id, before, before, limit + 1),
     ).fetchall()
-    cards = [
-        LiveCard(
-            id=row["id"],
-            button=row["button"],
-            input=row["input"],
-            reply=row["reply"],
-            state=row["state"],
-            sources=SourcesEvent.model_validate_json(row["sources"]),
-            created_at=row["created_at"],
-        )
-        for row in rows[:limit]
-    ]
+    cards = [card_from_row(row) for row in rows[:limit]]
     return LiveCardPage(cards=cards, more=len(rows) > limit)
 
 
 @router.delete("/campaigns/{campaign_id}/live-cards", status_code=204, responses=NOT_FOUND)
 def clear_cards(campaign_id: int, db: Db) -> Response:
-    """Clear the campaign's Live feed."""
+    """Clear the campaign's Live feed. The cards stay in the history (D137)."""
     fetch(db, campaign_id)
-    db.execute("DELETE FROM live_cards WHERE campaign_id = ?", (campaign_id,))
+    db.execute(
+        "UPDATE live_cards SET cleared_at = ? WHERE campaign_id = ? AND cleared_at IS NULL",
+        (utc_now(), campaign_id),
+    )
     db.commit()
     return Response(status_code=204)

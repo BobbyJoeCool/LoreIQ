@@ -529,7 +529,7 @@
           "live"
         ],
         "summary": "List Cards",
-        "description": "The campaign's Live feed, newest first, a page at a time.",
+        "description": "The campaign's Live feed, newest first, a page at a time. Cleared cards\naren't in it (they stay in the history).",
         "operationId": "list_cards_api_campaigns__campaign_id__live_cards_get",
         "parameters": [
           {
@@ -610,7 +610,7 @@
           "live"
         ],
         "summary": "Clear Cards",
-        "description": "Clear the campaign's Live feed.",
+        "description": "Clear the campaign's Live feed. The cards stay in the history (D137).",
         "operationId": "clear_cards_api_campaigns__campaign_id__live_cards_delete",
         "parameters": [
           {
@@ -633,6 +633,121 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/live-days": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "List Days",
+        "description": "The campaign's days of Live play, newest activity first. Finished days\nwithout a title get one written in the background.",
+        "operationId": "list_days_api_campaigns__campaign_id__live_days_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDayList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such day in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDayErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/live-days/{day_id}": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Get Day",
+        "description": "One day of Live play with all its cards, oldest first.",
+        "operationId": "get_day_api_campaigns__campaign_id__live_days__day_id__get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "name": "day_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Day Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDay"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or no such day in it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveDayErrorResponse"
                 }
               }
             }
@@ -2699,6 +2814,152 @@
           "more"
         ],
         "title": "LiveCardPage"
+      },
+      "LiveDay": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "Null until the model titles the day, once it's over"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At",
+            "description": "Its first card"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At",
+            "description": "Its newest card"
+          },
+          "card_count": {
+            "type": "integer",
+            "title": "Card Count"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/LiveCard"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "Oldest first, cleared ones included"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "started_at",
+          "updated_at",
+          "card_count",
+          "cards"
+        ],
+        "title": "LiveDay"
+      },
+      "LiveDayErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "campaign_not_found",
+              "live_day_not_found"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "LiveDayErrorDetail"
+      },
+      "LiveDayErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/LiveDayErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "LiveDayErrorResponse"
+      },
+      "LiveDayList": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/LiveDaySummary"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "Newest activity first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days"
+        ],
+        "title": "LiveDayList"
+      },
+      "LiveDaySummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "Null until the model titles the day, once it's over"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At",
+            "description": "Its first card"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At",
+            "description": "Its newest card"
+          },
+          "card_count": {
+            "type": "integer",
+            "title": "Card Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "started_at",
+          "updated_at",
+          "card_count"
+        ],
+        "title": "LiveDaySummary"
       },
       "LoreEntry": {
         "properties": {

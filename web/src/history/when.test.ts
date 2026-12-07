@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lastActive } from './when'
+import { dayLabel, lastActive, liveDayTitle } from './when'
 
 // Local times, so the tests hold in any time zone.
 const now = new Date(2026, 11, 6, 15, 0)
@@ -33,5 +33,21 @@ describe('lastActive', () => {
 
   it('shows an unreadable stamp as it came', () => {
     expect(lastActive('not a date', now)).toBe('not a date')
+  })
+})
+
+describe('Live day titles', () => {
+  it("use the model's title when there is one", () => {
+    expect(liveDayTitle({ title: 'The drowned bell', started_at: at(2026, 11, 5, 19, 0) }, now)).toBe(
+      'The drowned bell',
+    )
+  })
+
+  it('are "Live — <day it started>" until then', () => {
+    expect(liveDayTitle({ title: null, started_at: at(2026, 11, 5, 19, 0) }, now)).toBe('Live — Dec 5')
+  })
+
+  it('add the year for another year', () => {
+    expect(dayLabel(at(2025, 0, 2, 19, 0), now)).toBe('Jan 2, 2025')
   })
 })

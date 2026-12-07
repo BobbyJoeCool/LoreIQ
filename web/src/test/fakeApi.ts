@@ -7,6 +7,7 @@ import type {
   Device,
   ImportProgress,
   LiveCard,
+  LiveDay,
   LoreEntry,
   LoreType,
   LanInfo,
@@ -125,6 +126,18 @@ export function liveCard(id: number, extra: Partial<LiveCard> = {}): LiveCard {
 const GB = 1_000_000_000
 
 /** What GET /api/model-settings answers: Live on fake-small, Prep on fake-model. */
+/** A day of Live play with its cards (oldest first). */
+export function liveDay(id: number, title: string | null, startedAt: string, cards: LiveCard[]): LiveDay {
+  return {
+    id,
+    title,
+    started_at: startedAt,
+    updated_at: cards.at(-1)?.created_at ?? startedAt,
+    card_count: cards.length,
+    cards,
+  }
+}
+
 /** A saved chat: the DM's message and a finished reply, unless messages are given. */
 export function savedChat(id: number, title: string, updatedAt: string, extra: Partial<Conversation> = {}): Conversation {
   return {
@@ -194,6 +207,9 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     vaults: new Map<number, VaultStatus>(),
     /** Each campaign's Live feed, oldest first. */
     cards: new Map<number, LiveCard[]>(),
+    /** Each campaign's days of Live play, as GET live-days/:id returns them. A tap
+     *  adds its card to the newest day (one is started if there's none). */
+    liveDays: new Map<number, LiveDay[]>(),
     /** Each campaign's saved chats, oldest first; the chat saves into these. */
     conversations: new Map<number, Conversation[]>(),
     /** Each mode's model; PUTs change it the way the server does. */
@@ -220,6 +236,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   }
   let nextCardId = 1000
   let nextConversationId = 500
+  let nextDayId = 700
   const conversationsOf = (campaignId: number) => {
     if (!state.conversations.has(campaignId)) state.conversations.set(campaignId, [])
     return state.conversations.get(campaignId)!
@@ -257,16 +274,45 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const input = String(body.input ?? '')
       const reply = state.quickReply(button, input)
       const sources = { type: 'sources', entries: [], search_note: null }
-      cards.push(liveCard(nextCardId++, { button, input, reply, sources: sources as LiveCard['sources'] }))
+      const card = liveCard(nextCardId++, { button, input, reply, sources: sources as LiveCard['sources'] })
+      cards.push(card)
+      const days = daysOf(campaignId)
+      let today = days.at(-1)
+      if (!today) {
+        today = liveDay(nextDayId++, null, card.created_at, [])
+        days.push(today)
+      }
+      today.cards.push(card)
+      today.card_count = today.cards.length
+      today.updated_at = card.created_at
       return stream([sources, { type: 'token', text: reply }, { type: 'done' }])
     }
     if (method === 'DELETE') {
-      state.cards.set(campaignId, [])
+      state.cards.set(campaignId, []) // the Live screen only: the days keep them
       return new Response(null, { status: 204 })
     }
     const before = Number(url.searchParams.get('before') ?? Infinity)
     const older = [...cards].reverse().filter((card) => card.id < before)
     return Response.json({ cards: older.slice(0, 50), more: older.length > 50 })
+  }
+  const daysOf = (campaignId: number) => {
+    if (!state.liveDays.has(campaignId)) state.liveDays.set(campaignId, [])
+    return state.liveDays.get(campaignId)!
+  }
+  const handleLiveDays = (method: string, path: string): Response | null => {
+    const match = path.match(/^\/api\/campaigns\/(\d+)\/live-days(?:\/(\d+))?$/)
+    if (!match || method !== 'GET') return null
+    const campaignId = Number(match[1])
+    if (!state.campaigns.some((item) => item.id === campaignId)) {
+      return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+    }
+    const days = daysOf(campaignId)
+    if (match[2]) {
+      const one = days.find((item) => item.id === Number(match[2]))
+      return one ? Response.json(one) : error(404, 'live_day_not_found', 'No such day.')
+    }
+    const sorted = [...days].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
+    return Response.json({ days: sorted.map(({ cards: _cards, ...summary }) => summary) })
   }
   const vaultOf = (campaignId: number) => {
     if (!state.vaults.has(campaignId)) state.vaults.set(campaignId, noVault())
@@ -454,6 +500,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (vaultResponse) return vaultResponse
     const liveResponse = handleLive(method, path, (body ?? {}) as Record<string, unknown>)
     if (liveResponse) return liveResponse
+    const daysResponse = handleLiveDays(method, path)
+    if (daysResponse) return daysResponse
     const accessResponse = handleAccess(method, path)
     if (accessResponse) return accessResponse
     const settingsResponse = handleModelSettings(method, path, (body ?? {}) as Record<string, unknown>)

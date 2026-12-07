@@ -1,4 +1,4 @@
-"""Titles for saved chats (step 5.2).
+"""Titles for saved chats (step 5.2) and Live days (step 5.4).
 
 A new conversation starts with its first message as the title, shortened
 (`short_title`). Once its first reply is saved, the Prep model writes a better
@@ -63,6 +63,45 @@ def clean_title(raw: str) -> str | None:
     return short_title(line) or None
 
 
+async def ask_for_title(
+    chat_model: ChatModel, config: ModeConfig, pack: Pack, title_text: str, what: str
+) -> str | None:
+    """The model's title for `title_text` (the template's {input}), cleaned up; None
+    when the pack has no `title` template, the model fails or its answer is unusable.
+    `what` names the thing being titled, for the log."""
+    template = pack.templates.get(TEMPLATE)
+    if template is None:
+        return None
+    prompt = template.fill(input=title_text)
+    # Thinking would spend the few tokens before any title is written.
+    options = replace(config.options(), num_predict=TITLE_TOKENS, think=False)
+    try:
+        pieces = [
+            piece
+            async for piece in chat_model.chat_stream(
+                config.model, [Message("user", prompt)], options
+            )
+        ]
+    except ModelError as error:
+        logger.info("couldn't title %s: %s", what, error)
+        return None
+    title = clean_title("".join(pieces))
+    if title is None:
+        logger.info("the model gave %s no usable title", what)
+    return title
+
+
+def save_title(db_path: Path, sql: str, params: tuple, what: str) -> None:
+    connection = connect(db_path)
+    try:
+        connection.execute(sql, params)
+        connection.commit()
+    except sqlite3.Error:
+        logger.exception("couldn't save the title of %s", what)
+    finally:
+        connection.close()
+
+
 async def write_title(
     db_path: Path,
     chat_model: ChatModel,
@@ -74,37 +113,22 @@ async def write_title(
     answered: str,
 ) -> None:
     """Ask the model for the conversation's title and save it over the stand-in."""
-    template = pack.templates.get(TEMPLATE)
-    if template is None:
-        return
-    prompt = template.fill(input=title_input(asked, answered))
-    # Thinking would spend the few tokens before any title is written.
-    options = replace(config.options(), num_predict=TITLE_TOKENS, think=False)
-    try:
-        pieces = [
-            piece
-            async for piece in chat_model.chat_stream(
-                config.model, [Message("user", prompt)], options
-            )
-        ]
-    except ModelError as error:
-        logger.info("couldn't title conversation %d: %s", conversation_id, error)
-        return
-    title = clean_title("".join(pieces))
+    what = f"conversation {conversation_id}"
+    title = await ask_for_title(chat_model, config, pack, title_input(asked, answered), what)
     if title is None:
-        logger.info("the model gave conversation %d no usable title", conversation_id)
         return
-    connection = connect(db_path)
-    try:
-        connection.execute(
-            "UPDATE conversations SET title = ? WHERE id = ? AND title = ?",
-            (title, conversation_id, stand_in),
-        )
-        connection.commit()
-    except sqlite3.Error:
-        logger.exception("couldn't save the title of conversation %d", conversation_id)
-    finally:
-        connection.close()
+    save_title(
+        db_path,
+        "UPDATE conversations SET title = ? WHERE id = ? AND title = ?",
+        (title, conversation_id, stand_in),
+        what,
+    )
+
+
+def log_crash(task: asyncio.Task[None]) -> None:
+    """A job that raised is a bug: say so in the log, since nothing awaits it."""
+    if not task.cancelled() and (error := task.exception()) is not None:
+        logger.error("a title job failed", exc_info=error)
 
 
 class TitleWriter:
@@ -113,11 +137,22 @@ class TitleWriter:
 
     def __init__(self) -> None:
         self.tasks: set[asyncio.Task[None]] = set()
+        self.running: set[str] = set()
 
-    def start(self, job) -> None:
+    def start(self, job, key: str | None = None) -> None:
+        """Run `job` in the background. With a key, a job already running under the
+        same key wins and this one is dropped (closed without running)."""
+        if key is not None:
+            if key in self.running:
+                job.close()
+                return
+            self.running.add(key)
         task = asyncio.get_running_loop().create_task(job, name="chat-title")
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
+        task.add_done_callback(log_crash)
+        if key is not None:
+            task.add_done_callback(lambda _: self.running.discard(key))
 
     async def wait(self) -> None:
         """Until every job started so far has finished (tests use it)."""

@@ -209,7 +209,7 @@ def test_each_campaign_has_its_own_feed(client):
     assert len(cards(client, first)["cards"]) == 1
 
 
-def test_clearing_the_feed_deletes_only_that_campaigns_cards(client):
+def test_clearing_the_feed_empties_only_that_campaigns_feed(client):
     first, second = new_campaign(client), new_campaign(client, "Zaonus")
     tap(client, first)
     tap(client, second)

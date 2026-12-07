@@ -67,10 +67,10 @@ test.describe('history', () => {
     await expect(page.getByText(/Older chats are read-only/)).toBeVisible()
   })
 
-  test('says when there are no saved chats yet', async ({ page, campaign }) => {
+  test('says when nothing is saved yet', async ({ page, campaign }) => {
     await page.goto(`/campaigns/${campaign.id}/history`)
 
-    await expect(page.getByText(/No saved chats yet/)).toBeVisible()
+    await expect(page.getByText(/Nothing saved yet/)).toBeVisible()
     await page.getByRole('link', { name: 'Start a chat' }).click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${campaign.id}/chat$`))
   })
@@ -86,7 +86,40 @@ test.describe('history', () => {
     await expect(retry).toBeVisible()
     failing = false
     await retry.click()
-    await expect(page.getByText(/No saved chats yet/)).toBeVisible()
+    await expect(page.getByText(/Nothing saved yet/)).toBeVisible()
+  })
+
+  test('a cleared Live card stays in History, in its day of play', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/live`)
+    await page.getByRole('button', { name: '🧑 NPC' }).click()
+    const card = page.getByRole('article', { name: '🧑 NPC' })
+    await expect(card).toContainText('The wildcard.')
+    await page.getByRole('button', { name: 'Clear feed' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('They stay in History')
+    await dialog.getByRole('button', { name: 'Clear feed' }).click()
+    await expect(card).toHaveCount(0)
+
+    await page.getByRole('navigation', { name: 'Campaign sections' }).getByRole('link', { name: 'History' }).click()
+    // Still going, so not titled yet: "Live — <today>".
+    const day = saved(page).filter({ hasText: /^Live — / })
+    await expect(day).toHaveCount(1)
+    await expect(day).toContainText('Live')
+    await day.getByRole('link').click()
+
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${campaign.id}/history/live/\\d+$`))
+    await expect(page.getByText(/Live play · 1 card/)).toBeVisible()
+    await expect(page.getByRole('article', { name: '🧑 NPC' })).toContainText('The wildcard.')
+
+    // Expand still opens a past card's option in the chat.
+    await page.getByRole('button', { name: 'Expand option 1 in the chat' }).click()
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${campaign.id}/chat$`))
+    await expect(page.getByRole('article', { name: 'You' }).last()).toHaveText('Tell me more about option 1.')
+  })
+
+  test('a Live day that no longer exists says so', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/history/live/999999`)
+    await expect(page.getByRole('heading', { name: 'Day not found' })).toBeVisible()
   })
 
   test('a chat that no longer exists says so', async ({ page, campaign }) => {
