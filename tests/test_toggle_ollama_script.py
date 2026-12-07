@@ -177,6 +177,12 @@ def outside(ollama_port) -> Iterator[subprocess.Popen]:
     process.wait(5)
 
 
+def pid_file(env: dict[str, str]) -> Path:
+    """The script's record of the Ollama it started at the env's address."""
+    port = env["LOREIQ_OLLAMA_URL"].rsplit(":", 1)[1]
+    return Path(env["TMPDIR"]) / f"loreiq-toggle-ollama-127.0.0.1-{port}.pid"
+
+
 def toggle(env: dict[str, str]) -> subprocess.CompletedProcess:
     return subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
 
@@ -290,7 +296,7 @@ def unrelated() -> Iterator[subprocess.Popen]:
 def test_a_saved_pid_without_its_start_time_is_not_trusted(env, outside, unrelated):
     """A pid file that names a live process isn't proof the script started it: the
     PID may have been reused (Codex on #93)."""
-    (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").write_text(f"{unrelated.pid}\n")
+    pid_file(env).write_text(f"{unrelated.pid}\n")
 
     result = toggle(env)
 
@@ -300,14 +306,14 @@ def test_a_saved_pid_without_its_start_time_is_not_trusted(env, outside, unrelat
 
 
 def test_a_saved_pid_whose_start_time_differs_is_not_trusted(env, outside, unrelated):
-    pid_file = Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid"
-    pid_file.write_text(f"{unrelated.pid}\nMon Jan  1 00:00:00 2001\n")
+    saved = pid_file(env)
+    saved.write_text(f"{unrelated.pid}\nMon Jan  1 00:00:00 2001\n")
 
     result = toggle(env)
 
     assert result.returncode == 1
     assert unrelated.poll() is None
-    assert not pid_file.exists()
+    assert not saved.exists()
 
 
 def test_its_own_ollama_that_ignores_sigterm_is_killed(env, ollama_port):
@@ -323,7 +329,7 @@ def test_its_own_ollama_that_ignores_sigterm_is_killed(env, ollama_port):
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip() == "Stopped Ollama."
     assert wait_for(lambda: not answers(ollama_port), 3)
-    assert not (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").exists()
+    assert not pid_file(env).exists()
 
 
 def test_a_start_that_times_out_kills_an_ollama_ignoring_sigterm(env, ollama_port):
@@ -338,7 +344,7 @@ def test_a_start_that_times_out_kills_an_ollama_ignoring_sigterm(env, ollama_por
     assert result.returncode == 1
     assert "didn't answer" in result.stdout
     assert wait_for(lambda: not answers(ollama_port), 3)  # the process is gone
-    assert not (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").exists()
+    assert not pid_file(env).exists()
 
 
 def test_an_ollama_on_another_machine_is_never_touched(env, calls):
@@ -349,7 +355,7 @@ def test_an_ollama_on_another_machine_is_never_touched(env, calls):
 
     assert result.returncode == 1
     assert "another machine" in result.stdout
-    assert not (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").exists()
+    assert not pid_file(env).exists()
     assert not calls.exists()
 
 
@@ -417,3 +423,23 @@ def outside_on() -> Iterator:
     for process in started:
         process.terminate()
         process.wait(5)
+
+
+def test_each_address_keeps_its_own_record(env, ollama_port):
+    """Starting on a second port doesn't lose the first: switching back still stops
+    it (Codex on #93)."""
+    first = ollama_port
+    second = free_port()
+    assert toggle(env).stdout.strip() == "Started Ollama."
+    env["LOREIQ_OLLAMA_URL"] = f"http://localhost:{second}"
+    assert toggle(env).stdout.strip() == "Started Ollama."
+    assert answers(first) and answers(second)
+
+    env["LOREIQ_OLLAMA_URL"] = f"http://localhost:{first}"
+    back = toggle(env)
+    assert back.stdout.strip() == "Stopped Ollama.", back.stdout
+    assert wait_for(lambda: not answers(first), 3)
+
+    env["LOREIQ_OLLAMA_URL"] = f"http://localhost:{second}"
+    assert toggle(env).stdout.strip() == "Stopped Ollama."
+    assert wait_for(lambda: not answers(second), 3)

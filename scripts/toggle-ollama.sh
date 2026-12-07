@@ -19,7 +19,6 @@
 LOREIQ_URL="http://127.0.0.1:${LOREIQ_PORT:-8000}"
 OLLAMA_URL="${LOREIQ_OLLAMA_URL:-http://localhost:11434}"
 OLLAMA_URL="${OLLAMA_URL%/}"
-PID_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama.pid"
 # Seconds to wait for a started Ollama to answer, and for one to exit after
 # SIGTERM before SIGKILL. The TOGGLE_OLLAMA_* names are for the tests.
 START_WAIT="${TOGGLE_OLLAMA_START_WAIT:-15}"
@@ -37,6 +36,11 @@ case "$ADDRESS" in
 esac
 HOST=${ADDRESS%:*}
 PORT=${ADDRESS##*:}
+# One record per address, so starting Ollama on another port never loses track
+# of one already running.
+KEY=$(printf '%s' "$ADDRESS" | tr -c 'A-Za-z0-9.' '-')
+PID_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.pid"
+LOG_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.log"
 case "$HOST" in
   127.0.0.1 | "[::1]") ;;
   *)
@@ -44,7 +48,6 @@ case "$HOST" in
     exit 1
     ;;
 esac
-LOG_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama.log"
 # Shortcuts runs scripts with a bare PATH: add Homebrew's, after what's there.
 # (TOGGLE_OLLAMA_EXTRA_PATH replaces these folders; the tests set it empty.)
 PATH="$PATH:${TOGGLE_OLLAMA_EXTRA_PATH-/opt/homebrew/bin:/usr/local/bin}"
