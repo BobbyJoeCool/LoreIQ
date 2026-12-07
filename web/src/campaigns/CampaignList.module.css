@@ -62,3 +62,27 @@
   display: flex;
   gap: 0.5rem;
 }
+
+.topActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* A link that looks like the app's buttons (the download is a plain link, so the
+   browser saves the file under the name the server gives it). */
+.buttonLink {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.notice {
+  margin: 0.75rem 0;
+}
+
+.problem {
+  color: var(--danger);
+}

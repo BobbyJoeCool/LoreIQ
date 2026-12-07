@@ -11,6 +11,7 @@ from fastapi import APIRouter, params
 
 from loreiq_core import (
     access,
+    campaign_transfer,
     campaigns,
     conversations,
     live_days,
@@ -36,6 +37,7 @@ def build_api_router() -> APIRouter:
     router.include_router(quick.router)
     router.include_router(prep.router)
     router.include_router(live_days.router)
+    router.include_router(campaign_transfer.router)
     router.include_router(campaigns.router)
     router.include_router(lore.router)
     router.include_router(pack_api.router)

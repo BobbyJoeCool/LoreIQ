@@ -195,4 +195,76 @@ describe('the campaign list', () => {
     expect(screen.queryByRole('button', { name: 'Delete Zaonus' })).not.toBeInTheDocument()
     expect(screen.getByText('Campaigns can be deleted only on the Mac running LoreIQ.')).toBeInTheDocument()
   })
+
+  it('offers each campaign as a download on the Mac (D157)', async () => {
+    fakeApi([campaign(1, 'Zaonus'), campaign(2, 'Tidewatch')])
+    renderRoute('/campaigns')
+
+    const download = await screen.findByRole('link', { name: 'Download Zaonus' })
+    expect(download).toHaveAttribute('href', '/api/campaigns/1/export')
+    expect(download).toHaveAttribute('download')
+    expect(screen.getByRole('link', { name: 'Download Tidewatch' })).toHaveAttribute(
+      'href',
+      '/api/campaigns/2/export',
+    )
+  })
+
+  it('imports a downloaded file as a new campaign (D159)', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+    await screen.findByRole('link', { name: 'Zaonus' })
+    const text = JSON.stringify({ format: 'loreiq-campaign', version: 1, campaign: { name: 'Zaonus' } })
+
+    await userEvent.upload(
+      screen.getByLabelText('Campaign file to import'),
+      new File([text], 'loreiq-zaonus.json', { type: 'application/json' }),
+    )
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Imported “Zaonus (imported)”.')
+    expect(await screen.findByRole('link', { name: 'Zaonus (imported)' })).toBeInTheDocument()
+    const call = api.calls.find((item) => item.path === '/api/campaigns/import')
+    expect(call).toMatchObject({ method: 'POST', body: { format: 'loreiq-campaign' } })
+  })
+
+  it("says why a file couldn't be imported, and imports nothing", async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+    await screen.findByRole('link', { name: 'Zaonus' })
+
+    await userEvent.upload(
+      screen.getByLabelText('Campaign file to import'),
+      new File(['not json'], 'notes.json', { type: 'application/json' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't import notes.json: That file isn't a LoreIQ campaign export.",
+    )
+    expect(within(list()).getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it("says so when the server can't be reached during an import", async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    renderRoute('/campaigns')
+    await screen.findByRole('link', { name: 'Zaonus' })
+    api.down = true
+
+    await userEvent.upload(
+      screen.getByLabelText('Campaign file to import'),
+      new File(['{}'], 'a.json', { type: 'application/json' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach the LoreIQ server.")
+  })
+
+  it('offers download and import only on the Mac (D159)', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.device = 'paired'
+    renderRoute('/campaigns')
+
+    await screen.findByRole('link', { name: 'Zaonus' })
+    expect(screen.queryByRole('link', { name: 'Download Zaonus' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import campaign' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Campaign file to import')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New campaign' })).toBeInTheDocument()
+  })
 })

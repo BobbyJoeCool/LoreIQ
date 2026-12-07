@@ -328,6 +328,103 @@ describe('the vault panel', () => {
     expect(screen.queryByRole('button', { name: 'Connect a vault' })).not.toBeInTheDocument()
   })
 
+  /** An imported campaign: vault notes, but no vault folder (D158). */
+  function imported(count = 2) {
+    const api = fakeApi(
+      [campaign(1, 'Zaonus')],
+      [...Array.from({ length: count }, (_, n) => vaultEntry(n + 1, `Note ${n + 1}`)), entry(9, 1, 'Mara')],
+    )
+    api.vaults.set(1, { ...noVault(), entry_count: count })
+    return api
+  }
+
+  it('says where an imported campaign\'s vault notes came from', async () => {
+    imported(2)
+    renderRoute('/campaigns/1/lore')
+
+    const region = await panel()
+    expect(region).toHaveTextContent(
+      '2 notes came from an Obsidian vault in the imported file. Connect that vault to keep them up to date, or remove them.',
+    )
+    expect(within(region).getByRole('button', { name: 'Connect a vault' })).toBeInTheDocument()
+    expect(within(region).getByRole('button', { name: 'Remove them' })).toBeInTheDocument()
+  })
+
+  it('says "note" for one imported vault note', async () => {
+    imported(1)
+    renderRoute('/campaigns/1/lore')
+
+    expect(await panel()).toHaveTextContent('1 note came from an Obsidian vault')
+  })
+
+  it('removes the imported vault notes after a confirmation, keeping other lore', async () => {
+    const api = imported(2)
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Remove them' }))
+    const dialog = screen.getByRole('dialog', { name: 'Remove the vault notes' })
+    expect(dialog).toHaveTextContent('Remove the 2 notes that came from an Obsidian vault?')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Note 1' })).not.toBeInTheDocument())
+    expect(screen.getByRole('link', { name: 'Mara' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await panel()).toHaveTextContent('Import your campaign notes')
+    expect(api.calls.some((call) => call.method === 'DELETE' && call.path === '/api/campaigns/1/vault')).toBe(true)
+  })
+
+  it('cancelling the removal keeps the imported notes', async () => {
+    imported(2)
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Remove them' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Note 1' })).toBeInTheDocument()
+  })
+
+  it('shows why the imported notes could not be removed', async () => {
+    const api = imported(2)
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+    await user.click(within(await panel()).getByRole('button', { name: 'Remove them' }))
+    api.fail = (method, path) => method === 'DELETE' && path.endsWith('/vault')
+
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      "Couldn't remove the notes: Boom.",
+    )
+  })
+
+  it('connecting a vault on an imported campaign keeps its notes for matching', async () => {
+    imported(2)
+    renderRoute('/campaigns/1/lore')
+    const user = userEvent.setup()
+
+    await user.click(within(await panel()).getByRole('button', { name: 'Connect a vault' }))
+    await user.type(screen.getByLabelText('Vault folder'), ZAONUS)
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByText(ZAONUS)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Note 1' })).toBeInTheDocument()
+  })
+
+  it('another device sees the imported-notes note without Remove', async () => {
+    const api = imported(2)
+    api.vaults.get(1)!.can_change = false
+    renderRoute('/campaigns/1/lore')
+
+    const region = await panel()
+    expect(region).toHaveTextContent('2 notes came from an Obsidian vault')
+    expect(within(region).queryByRole('button', { name: 'Remove them' })).not.toBeInTheDocument()
+    expect(within(region).getByText('Connect one on the Mac that runs LoreIQ.')).toBeInTheDocument()
+  })
+
   it('offers a retry when the status cannot load', async () => {
     const api = fakeApi([campaign(1, 'Zaonus')])
     api.fail = (_, path) => path.endsWith('/vault')

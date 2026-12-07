@@ -27,6 +27,7 @@ export function VaultPanel({ campaignId }: { campaignId: number }) {
   const vault = useVault(campaignId)
   const [editing, setEditing] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
+  const [removing, setRemoving] = useState(false)
 
   if (vault.isPending) return null
   if (vault.isError) {
@@ -48,7 +49,12 @@ export function VaultPanel({ campaignId }: { campaignId: number }) {
       {editing ? (
         <VaultForm campaignId={campaignId} status={status} onDone={() => setEditing(false)} />
       ) : status.path === null ? (
-        <NoVault canChange={status.can_change} onConnect={() => setEditing(true)} />
+        <NoVault
+          canChange={status.can_change}
+          imported={status.entry_count}
+          onConnect={() => setEditing(true)}
+          onRemove={() => setRemoving(true)}
+        />
       ) : (
         <Connected
           campaignId={campaignId}
@@ -66,21 +72,56 @@ export function VaultPanel({ campaignId }: { campaignId: number }) {
           onClose={() => setDisconnecting(false)}
         />
       )}
+      {removing && status.path === null && (
+        <RemoveImportedDialog
+          campaignId={campaignId}
+          count={status.entry_count}
+          onClose={() => setRemoving(false)}
+        />
+      )}
     </section>
   )
 }
 
-function NoVault({ canChange, onConnect }: { canChange: boolean; onConnect: () => void }) {
+const notes = (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`
+
+/** No vault folder. A campaign imported from a file can still hold vault notes
+ *  (D158): connecting the same vault matches them, or the DM removes them. */
+function NoVault({
+  canChange,
+  imported,
+  onConnect,
+  onRemove,
+}: {
+  canChange: boolean
+  imported: number
+  onConnect: () => void
+  onRemove: () => void
+}) {
   return (
     <div className={styles.row}>
-      <p className={styles.text}>
-        <strong>Obsidian vault.</strong> Import your campaign notes so the Co-DM can draw on them. They
-        stay read-only here: you keep editing them in Obsidian.
-      </p>
+      {imported > 0 ? (
+        <p className={styles.text}>
+          <strong>Obsidian vault.</strong> {notes(imported)} came from an Obsidian vault in the
+          imported file. Connect that vault to keep them up to date, or remove them.
+        </p>
+      ) : (
+        <p className={styles.text}>
+          <strong>Obsidian vault.</strong> Import your campaign notes so the Co-DM can draw on them. They
+          stay read-only here: you keep editing them in Obsidian.
+        </p>
+      )}
       {canChange ? (
-        <button type="button" onClick={onConnect}>
-          Connect a vault
-        </button>
+        <div className={styles.actions}>
+          <button type="button" onClick={onConnect}>
+            Connect a vault
+          </button>
+          {imported > 0 && (
+            <button type="button" data-danger onClick={onRemove}>
+              Remove them
+            </button>
+          )}
+        </div>
       ) : (
         <p className={styles.muted}>Connect one on the Mac that runs LoreIQ.</p>
       )}
@@ -436,6 +477,53 @@ function DisconnectDialog({
           </button>
           <button type="button" data-danger disabled={clear.isPending} onClick={() => void confirm()}>
             {clear.isPending ? 'Disconnecting…' : 'Disconnect'}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+/** Remove the vault notes an imported campaign brought with it (no vault folder). */
+function RemoveImportedDialog({
+  campaignId,
+  count,
+  onClose,
+}: {
+  campaignId: number
+  count: number
+  onClose: () => void
+}) {
+  const clear = useClearVault(campaignId)
+  const [error, setError] = useState<string | null>(null)
+
+  async function confirm() {
+    setError(null)
+    try {
+      await clear.mutateAsync()
+      onClose()
+    } catch (failure) {
+      setError(failureMessage(failure, 'remove the notes'))
+    }
+  }
+
+  return (
+    <Dialog title="Remove the vault notes" onClose={onClose}>
+      <div className={formStyles.form}>
+        <p>
+          Remove the {notes(count)} that came from an Obsidian vault? Lore you added in LoreIQ stays.
+        </p>
+        {error && (
+          <p className={formStyles.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={formStyles.actions}>
+          <button type="button" className={formStyles.secondary} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" data-danger disabled={clear.isPending} onClick={() => void confirm()}>
+            {clear.isPending ? 'Removing…' : 'Remove'}
           </button>
         </div>
       </div>
