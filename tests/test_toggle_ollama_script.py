@@ -524,10 +524,13 @@ def test_a_lock_left_by_a_toggle_that_died_is_taken_over(env, ollama_port):
 
 
 def test_two_toggles_at_once_leave_one_ollama_the_script_can_stop(env, ollama_port):
+    # Each trace line carries the time and the shell's pid, to see how the two runs
+    # interleave if this fails again (#95).
+    traced = {**env, "PS4": "+ $(date +%s.%N) $$ "}
     both = [
         subprocess.Popen(
             ["sh", "-x", str(SCRIPT)],
-            env=env,
+            env=traced,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -540,8 +543,19 @@ def test_two_toggles_at_once_leave_one_ollama_the_script_can_stop(env, ollama_po
     tmp = Path(env["TMPDIR"])
     record = pid_file(env).read_text() if pid_file(env).exists() else "(no pid file)"
     logs = {path.name: path.read_text() for path in tmp.glob("*.log")}
-    trace = f"outputs={outputs}\nrecord={record!r}\nlogs={logs}\n" + "\n----\n".join(
-        err for _, err in finished
+    system = subprocess.run(
+        [
+            "sh",
+            "-c",
+            'uname -a; stat -f -c %T "$TMPDIR"; mkdir --version | head -n 1; ls -la "$TMPDIR"',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+    ).stdout
+    trace = (
+        f"outputs={outputs}\nrecord={record!r}\nlogs={logs}\nsystem={system}\n"
+        + "\n----\n".join(err for _, err in finished)
     )
 
     assert outputs.count("Started Ollama.") == 1, trace
