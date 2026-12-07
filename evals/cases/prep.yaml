@@ -141,3 +141,50 @@
   checks:
     max_words: 150
     mentions: [[Borin, the smith]]
+
+# --- Quick buttons starting a chat ---------------------------------------------
+# A tap on the Chat screen while the chat is empty sends the button's Prep
+# template: fuller than Live's, a short paragraph per option.
+
+- id: quick-npc-brinemoor
+  mode: prep
+  button: npc
+  input: on the Brinemoor docks
+  checks:
+    options: 3
+    max_words_per_option: 130
+    mentions: [[Brinemoor, docks, Saltwick, Guild, Ysolde, harbor, fog]]
+
+- id: quick-tavern-plain
+  mode: prep
+  button: tavern
+  checks:
+    options: 3
+    max_words_per_option: 130
+    admits_invention: true
+
+- id: quick-rumor-guild
+  mode: prep
+  button: rumor
+  input: about the Saltwick Guild
+  checks:
+    options: 3
+    max_words_per_option: 130
+    mentions: [[Saltwick, Guild]]
+
+- id: quick-complication-southmarch
+  mode: prep
+  button: complication
+  input: crossing the Southmarch marshes
+  checks:
+    options: 3
+    max_words_per_option: 130
+    mentions: [[Southmarch, marsh, mire, bridge]]
+
+- id: quick-name-ship
+  mode: prep
+  button: name
+  input: a smuggler's ship
+  checks:
+    options: 3
+    max_words_per_option: 80

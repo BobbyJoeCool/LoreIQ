@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 10** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, `0008_app_settings.sql`, `0009_conversations.sql`, then `0010_live_days.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
+**Schema version 11** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, `0008_app_settings.sql`, `0009_conversations.sql`, `0010_live_days.sql`, then `0011_message_labels.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -158,10 +158,11 @@ erDiagram
         INTEGER id PK "never reused; the order"
         INTEGER conversation_id FK
         TEXT role "user or assistant"
-        TEXT content
+        TEXT content "the full text the model gets"
         TEXT state "replies: done, stopped or failed"
         TEXT sources "replies: JSON snapshot of the lore"
         TEXT created_at "UTC, ISO 8601"
+        TEXT label "quick-button turns: what the chat shows"
     }
 
     app_settings {
@@ -278,6 +279,8 @@ Live cards in the chat history, one entry per day of play. A day is a run of a c
 Every Prep chat, saved so the DM can look back on it. The server holds the conversation: each chat message names its conversation, and the server reads the earlier turns from here to send to the model. A conversation is created once its first reply starts, so a reply that never starts (Ollama down, Stop pressed first) leaves nothing behind. `title` starts as the first message, shortened to about 60 characters at a word break. `updated_at` moves with every saved message, and the chat screen continues the conversation with the newest one.
 
 A message is the DM's (`user`) or a reply (`assistant`), in the order of its `id`. Replies are saved when their stream ends, the way the chat screen shows them: `done`; `stopped` with the text so far when the DM pressed Stop; or `failed` when the model failed partway, kept to read but never sent to the model again. A stop or a failure before any text saves neither the message nor the reply, because the chat screen puts the message back in the text box to try again. A reply's `sources` is a JSON snapshot of the lore it was given, as in `live_cards`. A `CHECK` keeps `state` and `sources` on replies only.
+
+A chat can start from a quick button. That first message's `content` is the button's full Prep request, so later turns send the model exactly what it saw even if the pack's template changes, and `label` is the short form the chat screen and the history show ("🧑 NPC — a dwarf smith"). `label` is NULL for every typed message, and a `CHECK` keeps it on the DM's messages only. The conversation's stand-in `title` comes from the label.
 
 ### `app_settings`
 

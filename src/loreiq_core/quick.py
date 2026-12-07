@@ -34,6 +34,7 @@ from loreiq_core.chat import (
     OpenReply,
     SourcesEvent,
     TokenEvent,
+    build_messages,
     chat_campaign,
     error_code,
     lore_budget,
@@ -110,22 +111,56 @@ def query_for(button: QuickButton, text: str) -> list[Message]:
     return [Message("user", f"{button.label} {text.strip()}".strip())]
 
 
+def quick_request(
+    pack: Pack, button: QuickButton, mode: Mode, campaign: Campaign, text: str, retrieval: Retrieval
+) -> str:
+    """The DM's message a tap sends: the button's template for the mode, filled."""
+    template = pack.template(button.template_for(mode))
+    values = {
+        "input": text.strip() or NO_INPUT,
+        "campaign": campaign.name,
+        "lore": lore_section(retrieval.entries) if retrieval.entries else "(none found)",
+    }
+    return template.fill(**{slot: values[slot] for slot in template.slots})
+
+
+def lore_in_template(pack: Pack, button: QuickButton, mode: Mode) -> bool:
+    """Whether the button's template places {lore} itself, rather than the system message."""
+    return "lore" in pack.template(button.template_for(mode)).slots
+
+
+def quick_label(button: QuickButton, text: str) -> str:
+    """How a tap at the start of a chat shows as the DM's turn: "🧑 NPC — a dwarf smith"."""
+    title = f"{button.icon} {button.label}".strip()
+    return f"{title} — {text.strip()}" if text.strip() else title
+
+
 def quick_messages(
     pack: Pack, button: QuickButton, campaign: Campaign, text: str, retrieval: Retrieval
 ) -> list[Message]:
     """The Live persona, the campaign and the lore as the system message (as the
     chat has it), then the button's template as the DM's message. A template that
     places {lore} itself gets the lore there instead."""
-    template = pack.template(button.template)
-    values = {
-        "input": text.strip() or NO_INPUT,
-        "campaign": campaign.name,
-        "lore": lore_section(retrieval.entries) if retrieval.entries else "(none found)",
-    }
-    lore_in_system = [] if "lore" in template.slots else retrieval.entries
+    lore_in_system = [] if lore_in_template(pack, button, "live") else retrieval.entries
     system = build_system_prompt(pack.persona("live"), campaign, lore_in_system)
-    user = template.fill(**{slot: values[slot] for slot in template.slots})
+    user = quick_request(pack, button, "live", campaign, text, retrieval)
     return [Message("system", system), Message("user", user)]
+
+
+def prep_quick_messages(
+    pack: Pack,
+    button: QuickButton,
+    campaign: Campaign,
+    text: str,
+    retrieval: Retrieval,
+    num_ctx: int,
+) -> tuple[str, list[Message]]:
+    """A tap at the start of a chat: the DM's message (the Prep template, filled)
+    and what the model is sent, as the chat builds it under the Prep persona."""
+    request = quick_request(pack, button, "prep", campaign, text, retrieval)
+    in_system = None if lore_in_template(pack, button, "prep") else retrieval
+    history = [ChatMessage(role="user", content=request)]
+    return request, build_messages(history, campaign, in_system, num_ctx)
 
 
 async def quick_lore(
@@ -137,15 +172,16 @@ async def quick_lore(
     embedder: EmbedModel,
     settings: Settings,
     num_ctx: int,
+    mode: Mode = "live",
 ) -> Retrieval:
-    """The lore for a tap, to fit Live's context window (`num_ctx`). The eval set
-    calls this directly, as it does the chat's."""
-    template = pack.template(button.template)
+    """The lore for a tap, to fit the mode's context window (`num_ctx`) beside its
+    persona and template. The eval set calls this directly, as it does the chat's."""
+    template = pack.template(button.template_for(mode))
     budget = lore_budget(
         campaign,
         [ChatMessage(role="user", content=template.text + text)],
         num_ctx,
-        pack.persona("live"),
+        pack.persona(mode),
     )
     return await reply_lore(
         db_path, campaign, query_for(button, text), embedder, settings, budget, "quick"

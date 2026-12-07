@@ -1,0 +1,27 @@
+.start {
+  margin-top: 1.5rem;
+}
+
+.hint {
+  font-size: 0.9rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
+.quick {
+  min-height: 2.75rem;
+  padding-inline: 0.875rem;
+  font-size: 1rem;
+}
+
+.note {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--danger);
+}

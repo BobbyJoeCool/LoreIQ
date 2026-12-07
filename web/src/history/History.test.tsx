@@ -101,6 +101,23 @@ describe('the History list', () => {
 })
 
 describe('a saved chat', () => {
+  it('shows a chat started from a quick button by the button\'s label', async () => {
+    const api = withChats()
+    const at = '2026-10-01T12:00:00.000Z'
+    api.conversations.get(1)!.push(
+      savedChat(13, 'A tavern', at, {
+        messages: [
+          { id: 1, role: 'user', content: 'Three taverns or inns the DM could put…', label: '🍺 Tavern — by the docks', state: null, sources: null, created_at: at },
+          { id: 2, role: 'assistant', content: '1. The Gull', state: 'done', sources: { type: 'sources', entries: [], search_note: null }, created_at: at },
+        ],
+      }),
+    )
+    renderRoute('/campaigns/1/history/13')
+
+    expect(await screen.findByRole('article', { name: 'You' })).toHaveTextContent('🍺 Tavern — by the docks')
+    expect(screen.queryByText(/Three taverns or inns/)).not.toBeInTheDocument()
+  })
+
   it('shows its messages, the reply states and sources, with no text box', async () => {
     const api = withChats()
     api.conversations.get(1)!.push(

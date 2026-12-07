@@ -9,8 +9,11 @@ import {
   getLatestConversation,
   isAbort,
   streamChat,
+  streamQuickChat,
+  type ChatEvent,
   type Conversation,
   type EarlierTurn,
+  type QuickButton,
 } from '../api/client'
 import type { Action, Turn } from './chatState'
 import { conversationKey, useChatStore, type ChatCampaign } from './chatStore'
@@ -18,6 +21,14 @@ import { conversationKey, useChatStore, type ChatCampaign } from './chatStore'
 export type { ChatProblem, Turn, TurnState } from './chatState'
 
 export const MAX_MESSAGE_LENGTH = 4000
+/** A quick button's context is one line, as on the Live screen. */
+export const MAX_QUICK_CONTEXT = 200
+
+/** How a tap shows as the DM's turn, as the server saves it: "🧑 NPC — a dwarf smith". */
+export function quickLabel(button: QuickButton, context: string): string {
+  const title = `${button.icon} ${button.label}`.trim()
+  return context.trim() ? `${title} — ${context.trim()}` : title
+}
 
 /** Turns on screen that a new conversation opens with (Expand seeds them):
  *  every turn with text, failed replies left out, as the model sees them. */
@@ -38,7 +49,8 @@ export function savedTurns(conversation: Conversation, nextId: () => number): Tu
   return conversation.messages.map((message) => ({
     id: nextId(),
     role: message.role,
-    content: message.content,
+    // A quick button's turn shows by its label; the model got the full request.
+    content: message.label ?? message.content,
     state: message.state ?? 'done',
     ...(message.sources && {
       sources: {
@@ -91,84 +103,101 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     }
   }, [state.loaded, campaignId, dispatch, store])
 
+  /** Show the DM's turn (`shown`) and stream the reply from `open`. If nothing
+   *  arrives, the turn comes off the screen and `putBack` returns to the box. */
+  const run = useCallback(
+    async (
+      shown: string,
+      putBack: string,
+      startsNew: boolean,
+      open: (signal: AbortSignal) => AsyncGenerator<ChatEvent, void, undefined>,
+    ) => {
+      const userId = store.nextId()
+      const replyId = store.nextId()
+      const abort = new AbortController()
+      controller.current = abort
+      dispatch({ type: 'start', text: shown, userId, replyId })
+
+      let received = ''
+      try {
+        for await (const event of open(abort.signal)) {
+          if (event.type === 'conversation') {
+            dispatch({ type: 'conversation', id: event.id })
+          } else if (event.type === 'sources') {
+            const sources = { entries: event.entries, searchNote: event.search_note ?? null }
+            dispatch({ type: 'sources', id: replyId, sources })
+          } else if (event.type === 'token') {
+            received += event.text
+            dispatch({ type: 'token', id: replyId, text: event.text })
+          } else if (event.type === 'done') {
+            dispatch({ type: 'finish', id: replyId, state: 'done' })
+          } else {
+            dispatch({ type: 'finish', id: replyId, state: 'failed' })
+            dispatch({
+              type: 'problem',
+              problem: { code: event.code, message: event.message, partway: true },
+            })
+            onFailure?.()
+          }
+        }
+      } catch (error) {
+        if (isAbort(error)) {
+          // Stopped by the DM: keep whatever arrived. With nothing yet, the server
+          // saved nothing either, so the message goes back in the box (D127).
+          if (received) {
+            dispatch({ type: 'finish', id: replyId, state: 'stopped' })
+          } else {
+            dispatch({ type: 'remove', ids: [userId, replyId] })
+            dispatch({ type: 'draft', text: putBack })
+            if (startsNew) dispatch({ type: 'conversation', id: null })
+          }
+        } else {
+          const problem =
+            error instanceof ChatError
+              ? { code: error.code, message: error.message, partway: Boolean(received) }
+              : { code: 'api_error' as const, message: String(error), partway: Boolean(received) }
+          if (received) {
+            dispatch({ type: 'finish', id: replyId, state: 'failed' })
+          } else {
+            // Nothing arrived: take the message back so the DM can retry it. A new
+            // conversation the server started is gone again, with nothing in it.
+            dispatch({ type: 'remove', ids: [userId, replyId] })
+            dispatch({ type: 'draft', text: putBack })
+            if (startsNew) dispatch({ type: 'conversation', id: null })
+          }
+          dispatch({ type: 'problem', problem })
+          onFailure?.()
+        }
+      } finally {
+        controller.current = null
+        dispatch({ type: 'idle' })
+      }
+    },
+    [onFailure, store, dispatch],
+  )
+
   const send = useCallback(async () => {
     const text = state.draft
     if (!text.trim() || state.streaming || !state.loaded) return
-
-    const userId = store.nextId()
-    const replyId = store.nextId()
-    const abort = new AbortController()
-    controller.current = abort
-    dispatch({ type: 'start', text, userId, replyId })
-
-    let received = ''
     const startsNew = state.conversationId === null
-    try {
-      const earlier = startsNew ? earlierTurns(state.turns) : []
-      const events = streamChat(campaignId, state.conversationId, text, abort.signal, earlier)
-      for await (const event of events) {
-        if (event.type === 'conversation') {
-          dispatch({ type: 'conversation', id: event.id })
-        } else if (event.type === 'sources') {
-          const sources = { entries: event.entries, searchNote: event.search_note ?? null }
-          dispatch({ type: 'sources', id: replyId, sources })
-        } else if (event.type === 'token') {
-          received += event.text
-          dispatch({ type: 'token', id: replyId, text: event.text })
-        } else if (event.type === 'done') {
-          dispatch({ type: 'finish', id: replyId, state: 'done' })
-        } else {
-          dispatch({ type: 'finish', id: replyId, state: 'failed' })
-          dispatch({
-            type: 'problem',
-            problem: { code: event.code, message: event.message, partway: true },
-          })
-          onFailure?.()
-        }
-      }
-    } catch (error) {
-      if (isAbort(error)) {
-        // Stopped by the DM: keep whatever arrived. With nothing yet, the server
-        // saved nothing either, so the message goes back in the box (D127).
-        if (received) {
-          dispatch({ type: 'finish', id: replyId, state: 'stopped' })
-        } else {
-          dispatch({ type: 'remove', ids: [userId, replyId] })
-          dispatch({ type: 'draft', text })
-          if (startsNew) dispatch({ type: 'conversation', id: null })
-        }
-      } else {
-        const problem =
-          error instanceof ChatError
-            ? { code: error.code, message: error.message, partway: Boolean(received) }
-            : { code: 'api_error' as const, message: String(error), partway: Boolean(received) }
-        if (received) {
-          dispatch({ type: 'finish', id: replyId, state: 'failed' })
-        } else {
-          // Nothing arrived: take the message back so the DM can retry it. A new
-          // conversation the server started is gone again, with nothing in it.
-          dispatch({ type: 'remove', ids: [userId, replyId] })
-          dispatch({ type: 'draft', text })
-          if (startsNew) dispatch({ type: 'conversation', id: null })
-        }
-        dispatch({ type: 'problem', problem })
-        onFailure?.()
-      }
-    } finally {
-      controller.current = null
-      dispatch({ type: 'idle' })
-    }
-  }, [
-    state.draft,
-    state.streaming,
-    state.loaded,
-    state.conversationId,
-    state.turns,
-    onFailure,
-    store,
-    campaignId,
-    dispatch,
-  ])
+    const earlier = startsNew ? earlierTurns(state.turns) : []
+    await run(text, text, startsNew, (signal) =>
+      streamChat(campaignId, state.conversationId, text, signal, earlier),
+    )
+  }, [state.draft, state.streaming, state.loaded, state.conversationId, state.turns, run, campaignId])
+
+  /** Start the empty chat from a quick button, with what's typed as its context. */
+  const tap = useCallback(
+    async (button: QuickButton) => {
+      const context = state.draft
+      if (state.streaming || !state.loaded || state.turns.length > 0) return
+      if (context.trim().length > MAX_QUICK_CONTEXT) return
+      await run(quickLabel(button, context), context, true, (signal) =>
+        streamQuickChat(campaignId, button.id, context.trim(), signal),
+      )
+    },
+    [state.draft, state.streaming, state.loaded, state.turns.length, run, campaignId],
+  )
 
   // A conversation seeded elsewhere (Expand on a Live card) sends its draft once
   // the chat shows it. Deferred a tick, and the flag re-read from the store then:
@@ -192,5 +221,5 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
   }, [state.streaming, dispatch])
   const clearProblem = useCallback(() => dispatch({ type: 'problem', problem: null }), [dispatch])
 
-  return { ...state, setDraft, send, stop, clearProblem, newChat }
+  return { ...state, setDraft, send, tap, stop, clearProblem, newChat }
 }

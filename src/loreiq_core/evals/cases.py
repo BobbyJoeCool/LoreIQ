@@ -45,28 +45,30 @@ class Case(BaseModel):
 
     id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
     mode: Literal["prep", "live"]
-    # Prep: a chat message, after any earlier turns.
+    # Prep: a chat message, after any earlier turns, or a quick button starting a chat.
     message: str = ""
     history: list[Turn] = Field(default_factory=list, description="Earlier turns, oldest first")
-    # Live: a quick button, with the DM's optional one-line context.
+    # Live, or a Prep chat's start: a quick button, with the DM's optional one-line context.
     button: str = ""
     input: str = Field(default="", max_length=MAX_INPUT)
     checks: Checks
 
     @model_validator(mode="after")
     def check_mode_fields(self) -> "Case":
+        if self.input and not self.button:
+            raise ValueError("input goes with a button")
         if self.mode == "prep":
-            if not self.message.strip():
-                raise ValueError("a prep case needs a message")
-            if self.button or self.input:
-                raise ValueError("button and input are for live cases")
+            if bool(self.message.strip()) == bool(self.button):
+                raise ValueError("a prep case needs a message or a button, not both")
+            if self.button and self.history:
+                raise ValueError("a button starts a chat, so it has no history")
         else:
             if not self.button:
                 raise ValueError("a live case needs a button")
             if self.message or self.history:
                 raise ValueError("message and history are for prep cases")
-            if active_pack().quick_button(self.button) is None:
-                raise ValueError(f"the active pack has no quick button {self.button!r}")
+        if self.button and active_pack().quick_button(self.button) is None:
+            raise ValueError(f"the active pack has no quick button {self.button!r}")
         return self
 
     def conversation(self) -> list[ChatMessage]:
@@ -75,7 +77,7 @@ class Case(BaseModel):
 
     def asked(self) -> str:
         """The request, as the report shows it."""
-        if self.mode == "prep":
+        if not self.button:
             return self.message
         label = active_pack().quick_button(self.button).label  # type: ignore[union-attr]
         return f"{label} button" + (f': "{self.input}"' if self.input else "")
@@ -113,7 +115,7 @@ def load_file(path: Path) -> list[Case]:
         where = f"{path.name}, case {name or number}"
         try:
             case = Case.model_validate(item)
-            if case.mode == "prep":
+            if not case.button:
                 # The chat's own rules for a conversation (length, last turn the DM's).
                 ChatHistory(messages=case.conversation())
         except ValidationError as error:

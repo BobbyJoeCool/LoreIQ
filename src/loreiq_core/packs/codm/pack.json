@@ -13,43 +13,57 @@
     "rumor": "templates/rumor.md",
     "complication": "templates/complication.md",
     "name": "templates/name.md",
-    "title": "templates/title.md"
+    "title": "templates/title.md",
+    "npc-prep": "templates/npc-prep.md",
+    "tavern-prep": "templates/tavern-prep.md",
+    "rumor-prep": "templates/rumor-prep.md",
+    "complication-prep": "templates/complication-prep.md",
+    "name-prep": "templates/name-prep.md"
   },
   "quick_buttons": [
     {
       "id": "npc",
       "label": "NPC",
       "icon": "🧑",
-      "template": "npc"
+      "template": "npc",
+      "prep_template": "npc-prep"
     },
     {
       "id": "tavern",
       "label": "Tavern",
       "icon": "🍺",
-      "template": "tavern"
+      "template": "tavern",
+      "prep_template": "tavern-prep"
     },
     {
       "id": "rumor",
       "label": "Rumor",
       "icon": "👂",
-      "template": "rumor"
+      "template": "rumor",
+      "prep_template": "rumor-prep"
     },
     {
       "id": "complication",
       "label": "Complication",
       "icon": "⚡",
-      "template": "complication"
+      "template": "complication",
+      "prep_template": "complication-prep"
     },
     {
       "id": "name",
       "label": "Name",
       "icon": "🏷️",
-      "template": "name"
+      "template": "name",
+      "prep_template": "name-prep"
     }
   ],
   "models": {
-    "live": ["phi4-mini"],
-    "prep": ["gemma3:12b"]
+    "live": [
+      "phi4-mini"
+    ],
+    "prep": [
+      "gemma3:12b"
+    ]
   },
   "lore_types": "lore_types.json",
   "vault": "vault.json"

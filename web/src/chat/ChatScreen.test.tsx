@@ -180,3 +180,126 @@ describe('the chat in a campaign', () => {
     expect(box()).toHaveValue('second')
   })
 })
+
+describe('quick buttons at the start of a chat (#75)', () => {
+  const quickGroup = () => screen.findByRole('group', { name: 'Quick buttons' })
+  const dmTurns = () => screen.queryAllByRole('article', { name: 'You' })
+  const chatCalls = (api: ReturnType<typeof fakeApi>) =>
+    api.calls.filter((call) => call.path === '/api/campaigns/1/chat')
+
+  it('an empty chat offers the pack\'s buttons; a tap starts it in Prep', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await quickGroup()
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      '🧑 NPC',
+      '🍺 Tavern',
+      '🏷️ Name',
+    ])
+    expect(screen.getByText(/Anything typed in the box goes with it as context/)).toBeInTheDocument()
+
+    await userEvent.click(within(group).getByRole('button', { name: '🧑 NPC' }))
+
+    expect(await screen.findByText('Alpha heard: Prep request for NPC: nothing')).toBeInTheDocument()
+    expect(dmTurns().map((turn) => turn.textContent)).toEqual(['🧑 NPC'])
+    expect(chatCalls(api)[0].body).toEqual({ quick: { button: 'npc', input: '' }, mode: 'prep' })
+    expect(screen.queryByRole('group', { name: 'Quick buttons' })).not.toBeInTheDocument()
+  })
+
+  it('what is typed goes with the tap as its context, and the box clears', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await quickGroup()
+    await userEvent.type(box(), '  a dwarf smith ')
+
+    await userEvent.click(within(group).getByRole('button', { name: '🍺 Tavern' }))
+
+    await screen.findByText('Alpha heard: Prep request for Tavern: a dwarf smith')
+    expect(dmTurns().map((turn) => turn.textContent)).toEqual(['🍺 Tavern — a dwarf smith'])
+    expect(box()).toHaveValue('')
+    expect(chatCalls(api)[0].body).toMatchObject({ quick: { button: 'tavern', input: 'a dwarf smith' } })
+  })
+
+  it('the buttons come back with New chat', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    await send('first chat')
+    await screen.findByText('Alpha heard: first chat')
+    expect(screen.queryByRole('group', { name: 'Quick buttons' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'New chat' }))
+
+    expect(await quickGroup()).toBeInTheDocument()
+  })
+
+  it('a reload shows the tap by its label, not the full request', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Message the Co-DM' }), 'a smith')
+    await userEvent.click(within(await quickGroup()).getByRole('button', { name: '🧑 NPC' }))
+    await screen.findByText('Alpha heard: Prep request for NPC: a smith')
+    cleanup()
+
+    renderRoute('/campaigns/1/chat')
+
+    expect(await screen.findByText('🧑 NPC — a smith')).toBeInTheDocument()
+    expect(screen.queryByText(/^Prep request for NPC/)).not.toBeInTheDocument()
+  })
+
+  it('context over 200 characters disables the buttons and says why', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await quickGroup()
+    await userEvent.click(box())
+    await userEvent.paste('x'.repeat(201))
+
+    expect(within(group).getByRole('button', { name: '🧑 NPC' })).toBeDisabled()
+    expect(screen.getByText(/at most 200 characters/)).toBeInTheDocument()
+
+    await userEvent.keyboard('{Backspace}')
+    expect(within(group).getByRole('button', { name: '🧑 NPC' })).toBeEnabled()
+    expect(screen.queryByText(/at most 200 characters/)).not.toBeInTheDocument()
+    expect(chatCalls(api)).toHaveLength(0)
+  })
+
+  it('a tap that fails before any reply puts the context back and keeps the buttons', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await quickGroup()
+    await userEvent.type(box(), 'a smith')
+    api.fail = (method, path) => method === 'POST' && path === '/api/campaigns/1/chat'
+
+    await userEvent.click(within(group).getByRole('button', { name: '🧑 NPC' }))
+
+    await waitFor(() => expect(box()).toHaveValue('a smith'))
+    expect(dmTurns()).toHaveLength(0)
+    expect(await quickGroup()).toBeInTheDocument()
+  })
+
+  it('no buttons while the last chat is still loading', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    let release!: () => void
+    api.hold = new Promise((resolve) => (release = resolve))
+    api.holdOnly = (_method, path) => path.endsWith('/conversations/latest')
+    renderRoute('/campaigns/1/chat')
+
+    expect(await screen.findByText('Loading your last chat…')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Quick buttons' })).not.toBeInTheDocument()
+    release()
+    api.hold = null
+    expect(await quickGroup()).toBeInTheDocument()
+  })
+
+  it('a campaign with a saved chat opens on it, without the buttons', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    await send('an old question')
+    await screen.findByText('Alpha heard: an old question')
+    cleanup()
+
+    renderRoute('/campaigns/1/chat')
+
+    await screen.findByText('Alpha heard: an old question')
+    expect(screen.queryByRole('group', { name: 'Quick buttons' })).not.toBeInTheDocument()
+  })
+})

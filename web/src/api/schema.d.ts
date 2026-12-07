@@ -651,6 +651,20 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** ChatNotFoundDetail */
+        ChatNotFoundDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "campaign_not_found" | "conversation_not_found" | "quick_button_not_found";
+            /** Message */
+            message: string;
+        };
+        /** ChatNotFoundResponse */
+        ChatNotFoundResponse: {
+            detail: components["schemas"]["ChatNotFoundDetail"];
+        };
         /** ChatRequest */
         ChatRequest: {
             /**
@@ -665,9 +679,12 @@ export interface components {
             earlier?: components["schemas"]["EarlierTurn"][];
             /**
              * Message
-             * @description The DM's message, at most 4000 characters
+             * @description The DM's message, at most 4000 characters; empty with quick
+             * @default
              */
-            message: string;
+            message?: string;
+            /** @description Start a new conversation from a quick button instead of a message: the server sends the button's Prep request, and the chat shows it by its label */
+            quick?: components["schemas"]["QuickStart"] | null;
             /**
              * Mode
              * @description Whose model and options answer: Prep's (the chat's own) or Live's. The persona is the chat's either way
@@ -1452,6 +1469,24 @@ export interface components {
              */
             mode?: "prep" | "live";
         };
+        /**
+         * QuickStart
+         * @description A chat started from a quick button: the button's Prep request, with the
+         *     DM's optional one-line context.
+         */
+        QuickStart: {
+            /**
+             * Button
+             * @description The pack's button id, as GET /api/pack lists it
+             */
+            button: string;
+            /**
+             * Input
+             * @description The DM's optional one-line context, such as "a dwarf smith"
+             * @default
+             */
+            input?: string;
+        };
         /** SavedMessage */
         SavedMessage: {
             /** Id */
@@ -1461,8 +1496,16 @@ export interface components {
              * @enum {string}
              */
             role: "user" | "assistant";
-            /** Content */
+            /**
+             * Content
+             * @description The text the model got
+             */
             content: string;
+            /**
+             * Label
+             * @description A quick button's turn as the chat shows it; null for a typed message
+             */
+            label?: string | null;
             /**
              * State
              * @description Replies only: how the reply ended
@@ -1828,13 +1871,13 @@ export interface operations {
                     "application/jsonl": unknown;
                 };
             };
-            /** @description No such campaign, or no such conversation in it */
+            /** @description No such campaign, conversation in it, or quick button */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationErrorResponse"];
+                    "application/json": components["schemas"]["ChatNotFoundResponse"];
                 };
             };
             /** @description Validation Error */

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import styles from './MessageList.module.css'
 import { Sources } from './Sources'
@@ -15,6 +15,7 @@ export function MessageList({
   streaming,
   loading = false,
   follow = true,
+  children,
 }: {
   campaignId: number
   turns: Turn[]
@@ -23,6 +24,8 @@ export function MessageList({
   loading?: boolean
   /** Scroll to the newest text as it arrives. Off for a saved chat, read from the top. */
   follow?: boolean
+  /** Shown under the empty conversation's text (the Chat screen's quick buttons). */
+  children?: ReactNode
 }) {
   const end = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
@@ -45,6 +48,7 @@ export function MessageList({
       <div className={styles.empty}>
         <p>Ask your Co-DM for an NPC, a rumor, a twist or a name.</p>
         <p className={styles.hint}>Replies come as short options you can keep or drop.</p>
+        {children}
       </div>
     )
   }

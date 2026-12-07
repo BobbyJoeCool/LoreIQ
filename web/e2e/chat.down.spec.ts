@@ -24,6 +24,19 @@ test.describe('chat with Ollama down', () => {
     await expect(page.getByRole('article')).toHaveCount(0)
   })
 
+  test('a quick button gives its context back so it can be retried', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+    const box = page.getByRole('textbox', { name: 'Message the Co-DM' })
+    await box.fill('a dwarf smith')
+
+    await page.getByRole('group', { name: 'Quick buttons' }).getByRole('button', { name: '🧑 NPC' }).click()
+
+    await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")
+    await expect(box).toHaveValue('a dwarf smith')
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Quick buttons' })).toBeVisible()
+  })
+
   test('Retry checks again', async ({ page, campaign }) => {
     await page.goto(`/campaigns/${campaign.id}/chat`)
     await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")

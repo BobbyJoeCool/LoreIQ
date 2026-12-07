@@ -1,5 +1,7 @@
 """Saved Prep chats (step 5.1): what the chat saves, and the routes that read it back."""
 
+import sqlite3
+
 import pytest
 from conftest import wait_for_titles
 from test_chat import RecordingModel, all_events, events
@@ -7,6 +9,7 @@ from test_chat import RecordingModel, all_events, events
 import fake_ollama
 from loreiq_core import db
 from loreiq_core.models import Message, ModelError
+from loreiq_core.pack import active_pack
 from loreiq_core.titles import MAX_TITLE, short_title
 
 
@@ -422,6 +425,205 @@ def test_invalid_earlier_turns_are_rejected(client, extra):
     response = client.post(f"/api/campaigns/{campaign}/chat", json={"message": "hi", **extra})
 
     assert response.status_code == 422
+
+
+# --- Starting from a quick button (#75) -------------------------------------------------
+
+
+def quick_chat(client, campaign: int, button: str = "npc", text: str | None = None, **extra):
+    quick: dict = {"button": button}
+    if text is not None:
+        quick["input"] = text
+    return client.post(f"/api/campaigns/{campaign}/chat", json={"quick": quick, **extra})
+
+
+def test_a_tap_sends_the_buttons_prep_template_under_the_prep_persona(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+
+    response = quick_chat(client, campaign, "npc", "  a dwarf smith ")
+
+    assert response.status_code == 200
+    system, request = model.sent
+    assert system.content.startswith(active_pack().persona("prep").rstrip())
+    assert request.role == "user"
+    assert request.content.startswith("Three NPCs the DM could bring into the campaign.")
+    assert "a secret, or something they'd rather the party didn't learn" in request.content
+    assert request.content.rstrip().endswith("The DM adds: a dwarf smith")
+
+
+def test_a_tap_is_saved_as_the_full_request_shown_by_its_label(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+
+    response = quick_chat(client, campaign, "npc", "a dwarf smith")
+
+    saved = latest(client, campaign)
+    assert saved["id"] == conversation_id(response)
+    asked, reply = saved["messages"]
+    assert asked["content"] == model.sent[1].content
+    assert asked["label"] == "🧑 NPC — a dwarf smith"
+    assert (reply["role"], reply["content"], reply["label"]) == ("assistant", "Three ideas.", None)
+
+
+def test_a_tap_without_context_is_labelled_by_the_button_alone(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+
+    quick_chat(client, campaign, "rumor")
+
+    assert model.sent[1].content.rstrip().endswith("The DM adds: nothing")
+    assert latest(client, campaign)["messages"][0]["label"] == "👂 Rumor"
+
+
+def test_a_typed_message_has_no_label(client):
+    campaign = new_campaign(client)
+    chat(client, campaign, "a shady innkeeper")
+    assert [m["label"] for m in latest(client, campaign)["messages"]] == [None, None]
+
+
+def test_a_tap_titles_the_chat_by_its_label_until_the_model_does(make_client):
+    class NoTitle(RecordingModel):
+        async def chat_stream(self, model, messages, options=None):
+            if messages and messages[0].role != "system":
+                raise ModelError("no title today")
+            async for piece in super().chat_stream(model, messages, options):
+                yield piece
+
+    client = make_client(model=NoTitle())
+    campaign = new_campaign(client)
+
+    quick_chat(client, campaign, "tavern", "on the Southmarch road")
+
+    wait_for_titles(client)
+    assert listed(client, campaign)[0]["title"] == short_title("🍺 Tavern — on the Southmarch road")
+
+
+def test_the_model_titles_a_tapped_chat_from_its_label(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+
+    quick_chat(client, campaign, "npc", "a dwarf smith")
+
+    wait_for_titles(client)
+    (_, messages, _) = model.title_requests[0]
+    assert "🧑 NPC — a dwarf smith" in messages[-1].content
+    assert "Three NPCs the DM could bring" not in messages[-1].content
+
+
+def test_continuing_a_tapped_chat_sends_the_model_the_full_request(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+    first = conversation_id(quick_chat(client, campaign, "npc", "a dwarf smith"))
+    request = model.sent[1].content
+
+    chat(client, campaign, "make the second one older", conversation=first)
+
+    assert model.sent[1:] == [
+        Message("user", request),
+        Message("assistant", "Three ideas."),
+        Message("user", "make the second one older"),
+    ]
+
+
+def test_a_tap_finds_lore_from_the_label_and_the_context(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+    for name, body in [("Borin Ironhand", "The smith of Brinemoor."), ("Ysolde Venn", "A pilot.")]:
+        response = client.post(
+            f"/api/campaigns/{campaign}/lore", json={"type": "npc", "name": name, "body": body}
+        )
+        assert response.status_code == 201
+
+    response = quick_chat(client, campaign, "npc", "the smith")
+
+    sources = next(e for e in all_events(response) if e["type"] == "sources")
+    assert [e["name"] for e in sources["entries"]][:1] == ["Borin Ironhand"]
+    assert "## Borin Ironhand (NPC)" in model.sent[0].content
+    assert latest(client, campaign)["messages"][1]["sources"]["entries"][0]["name"] == (
+        "Borin Ironhand"
+    )
+
+
+def test_a_tap_on_an_unknown_button_is_a_404_and_saves_nothing(client):
+    campaign = new_campaign(client)
+
+    response = quick_chat(client, campaign, "dragon")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "quick_button_not_found"
+    assert listed(client, campaign) == []
+
+
+def test_a_tap_whose_reply_never_starts_saves_nothing(make_client, refusing):
+    client = make_client(transport=refusing)
+    campaign = new_campaign(client)
+
+    assert quick_chat(client, campaign).status_code == 503
+    assert listed(client, campaign) == []
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"message": "hi"},
+        {"conversation_id": 1},
+        {"earlier": EXPANDED},
+        {"quick": {"button": "npc", "input": "x" * 201}},
+        {"quick": {"input": "a smith"}},
+    ],
+    ids=["with-a-message", "continuing", "with-earlier-turns", "long-context", "no-button"],
+)
+def test_an_invalid_tap_is_rejected(client, extra):
+    campaign = new_campaign(client)
+
+    response = client.post(
+        f"/api/campaigns/{campaign}/chat", json={"quick": {"button": "npc"}, **extra}
+    )
+
+    assert response.status_code == 422
+    assert listed(client, campaign) == []
+
+
+def test_a_200_character_context_is_accepted(client):
+    campaign = new_campaign(client)
+    assert quick_chat(client, campaign, "name", "x" * 200).status_code == 200
+
+
+def test_a_paired_phone_can_start_a_chat_from_a_button(client, make_device):
+    campaign = new_campaign(client)
+    phone = make_device()
+
+    response = phone.post(f"/api/campaigns/{campaign}/chat", json={"quick": {"button": "npc"}})
+
+    assert response.status_code == 200
+    assert latest(client, campaign)["messages"][0]["label"] == "🧑 NPC"
+
+
+def test_only_the_dms_messages_can_carry_a_label(tmp_path):
+    path = tmp_path / "loreiq.db"
+    db.migrate(path)
+    connection = db.connect(path)
+    try:
+        connection.execute(
+            "INSERT INTO campaigns (name, created_at, updated_at) VALUES ('Z', '', '')"
+        )
+        connection.execute(
+            "INSERT INTO conversations (campaign_id, title, created_at, updated_at)"
+            " VALUES (1, 't', '', '')"
+        )
+        connection.execute(
+            "INSERT INTO conversation_messages (conversation_id, role, content, label, created_at)"
+            " VALUES (1, 'user', 'full request', '🧑 NPC', '')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO conversation_messages"
+                " (conversation_id, role, content, label, state, sources, created_at)"
+                " VALUES (1, 'assistant', 'reply', 'a label', 'done', '{}', '')"
+            )
+    finally:
+        connection.close()
 
 
 # --- Renaming and deleting (step 5.5) -------------------------------------------------------

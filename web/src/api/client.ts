@@ -283,6 +283,21 @@ export function streamChat(
   return streamReply(`/api/campaigns/${campaignId}/chat`, body, signal)
 }
 
+/**
+ * Start a new conversation from a quick button, with the DM's optional one-line
+ * context. The server sends the button's Prep request and saves the turn under
+ * its label ("🧑 NPC — a dwarf smith"); the reply streams as streamChat's does.
+ */
+export function streamQuickChat(
+  campaignId: number,
+  button: string,
+  input: string,
+  signal?: AbortSignal,
+): AsyncGenerator<ChatEvent, void, undefined> {
+  const body = { quick: { button, input }, mode: 'prep' }
+  return streamReply(`/api/campaigns/${campaignId}/chat`, body, signal)
+}
+
 const conversationsPath = (campaignId: number) => `/api/campaigns/${campaignId}/conversations`
 /** The campaign's chat with the newest message, which the chat screen continues; null if none. */
 export const getLatestConversation = (campaignId: number) =>
