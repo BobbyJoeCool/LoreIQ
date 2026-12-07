@@ -27,6 +27,9 @@ export function AppLayout() {
               <NavLink to={`/campaigns/${campaignId}/chat`} className={styles.tab}>
                 Chat
               </NavLink>
+              <NavLink to={`/campaigns/${campaignId}/history`} className={styles.tab}>
+                History
+              </NavLink>
               <NavLink to={`/campaigns/${campaignId}/live`} className={styles.tab}>
                 Live
               </NavLink>

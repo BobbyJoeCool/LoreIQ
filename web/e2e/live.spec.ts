@@ -76,6 +76,9 @@ test.describe('live', () => {
     await expect(page).toHaveURL(`/campaigns/${campaign.id}/chat`)
     const replies = page.getByRole('article', { name: 'Co-DM' })
     await expect(replies.last()).toContainText('Here are three ideas about: Tell me more about option 2.')
+    // Reload only once the reply has finished: a reload mid-stream opens the chat
+    // from before, and the new one is saved a moment later.
+    await expect(page.getByRole('textbox', { name: 'Message the Co-DM' })).toBeEnabled()
 
     await page.reload()
 

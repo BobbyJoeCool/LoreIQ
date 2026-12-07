@@ -14,20 +14,23 @@ export function MessageList({
   turns,
   streaming,
   loading = false,
+  follow = true,
 }: {
   campaignId: number
   turns: Turn[]
   streaming: boolean
   /** The campaign's last chat is still being fetched. */
   loading?: boolean
+  /** Scroll to the newest text as it arrives. Off for a saved chat, read from the top. */
+  follow?: boolean
 }) {
   const end = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
 
   // Keep the newest text in view as it streams in.
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'end' })
-  }, [turns.length, last?.content])
+    if (follow) end.current?.scrollIntoView?.({ block: 'end' })
+  }, [follow, turns.length, last?.content])
 
   if (turns.length === 0 && loading) {
     return (
