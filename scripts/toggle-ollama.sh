@@ -17,6 +17,8 @@ LOREIQ_URL="http://127.0.0.1:${LOREIQ_PORT:-8000}"
 OLLAMA_URL="${LOREIQ_OLLAMA_URL:-http://localhost:11434}"
 OLLAMA_URL="${OLLAMA_URL%/}"
 PID_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama.pid"
+# Seconds to wait for Ollama to exit after SIGTERM, before SIGKILL.
+STOP_WAIT="${TOGGLE_OLLAMA_STOP_WAIT:-5}"
 LOG_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama.log"
 # Shortcuts runs scripts with a bare PATH: add Homebrew's, after what's there.
 # (TOGGLE_OLLAMA_EXTRA_PATH replaces these folders; the tests set it empty.)
@@ -57,6 +59,17 @@ own_pid() {
   return 1
 }
 
+# Until process $1 has exited, for up to $2 seconds.
+wait_exit() {
+  i=0
+  while kill -0 "$1" 2>/dev/null; do
+    [ $i -ge $(($2 * 4)) ] && return 1
+    sleep 0.25
+    i=$((i + 1))
+  done
+  return 0
+}
+
 wait_for() { # $1: up or down; $2: for "up", the pid that must stay alive
   i=0
   while [ $i -lt 60 ]; do
@@ -74,7 +87,15 @@ if ollama_up; then
     ask_loreiq stop || exit 1
     echo "Stopped Ollama."
   elif pid=$(own_pid); then
-    kill "$pid"
+    # The pid file goes only once Ollama has exited, so a failed stop can be retried.
+    kill "$pid" 2>/dev/null
+    if ! wait_exit "$pid" "$STOP_WAIT"; then
+      kill -9 "$pid" 2>/dev/null
+      if ! wait_exit "$pid" 5; then
+        echo "Couldn't stop Ollama (pid $pid)."
+        exit 1
+      fi
+    fi
     rm -f "$PID_FILE"
     wait_for down
     echo "Stopped Ollama."

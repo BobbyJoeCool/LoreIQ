@@ -11,11 +11,13 @@ FAKE_OLLAMA_SERVE picks how it behaves:
 - "hang": print, then never listen (a start that times out).
 - "exit": print an error and exit with code 1 (a start that fails).
 - "stubborn": like "ok", but ignore SIGTERM, so only SIGKILL stops it.
+- "mute": accept connections but never answer them (a hung Ollama).
 """
 
 import json
 import os
 import signal
+import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -47,6 +49,13 @@ def main() -> None:
     if mode == "exit":
         print("Error: listen tcp: address already in use", flush=True)
         sys.exit(1)
+    if mode == "mute":
+        host, _, port = address.rpartition(":")
+        listener = socket.create_server((host.strip("[]"), int(port)))
+        held = []
+        print("fake ollama: listening, but never answering", flush=True)
+        while True:
+            held.append(listener.accept()[0])
     if mode == "stubborn":
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     host, _, port = address.rpartition(":")

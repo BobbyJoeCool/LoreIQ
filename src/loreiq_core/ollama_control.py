@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+import httpx2
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
@@ -45,6 +46,7 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 START_TIMEOUT = 15.0  # seconds for a started Ollama to answer
 STOP_TIMEOUT = 5.0  # seconds after SIGTERM before SIGKILL
 POLL_INTERVAL = 0.25
+PROBE_TIMEOUT = 3.0  # seconds one "is it up?" check may take
 TAIL_LINES = 20  # Ollama's last lines, kept to explain a failed start
 
 Control = Literal["available", "not_installed", "remote", "unsupported"]
@@ -274,15 +276,22 @@ class OllamaControl:
 
 
 def model_ping(chat_model: ChatModel) -> Callable[[], Awaitable[bool]]:
-    """Ollama is up when it answers the model list at all."""
+    """Ollama is up when it answers the model list at all, within PROBE_TIMEOUT.
+
+    An answer that's an error still means it's up. A connection that's refused,
+    dropped or never answered means it isn't, and the check never waits longer
+    than PROBE_TIMEOUT, so a hung Ollama can't stall Start's own deadline.
+    """
 
     async def ping() -> bool:
         try:
-            await chat_model.list_models()
-        except ModelUnavailable:
+            await asyncio.wait_for(chat_model.list_models(), PROBE_TIMEOUT)
+        except (ModelUnavailable, TimeoutError):
             return False
-        except ModelError:
-            return True  # it answered, just not usefully
+        except ModelError as error:
+            # Failed on the way (a timeout, a dropped connection): no answer.
+            # Otherwise Ollama answered, just not usefully.
+            return not isinstance(error.__cause__, httpx2.TransportError)
         return True
 
     return ping

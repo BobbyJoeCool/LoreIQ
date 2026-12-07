@@ -456,3 +456,65 @@ async def test_start_replaces_its_own_child_when_it_stops_answering(fake_bin, ur
     finally:
         await ctl.shutdown()
         await client.aclose()
+
+
+@pytest.mark.anyio
+async def test_an_ollama_that_never_answers_counts_as_down_quickly(fake_bin, url, monkeypatch):
+    """A connection that's accepted but never answered is a failed check, bounded in
+    time, not "running" after the client's long read timeout (Codex on #93)."""
+    monkeypatch.setattr(ollama_control, "PROBE_TIMEOUT", 0.5)
+    hung = subprocess.Popen(
+        [sys.executable, str(SERVE), "serve"],
+        env={**os.environ, "OLLAMA_HOST": listen_address(url), "FAKE_OLLAMA_SERVE": "mute"},
+        stdout=subprocess.DEVNULL,
+    )
+    client = OllamaClient(url)
+    try:
+        port = int(url.rsplit(":", 1)[1])
+        assert wait_for(lambda: _accepts(port))
+        began = time.monotonic()
+
+        assert await model_ping(client)() is False
+        assert time.monotonic() - began < 5
+    finally:
+        hung.kill()
+        hung.wait(5)
+        await client.aclose()
+
+
+@pytest.mark.anyio
+async def test_a_start_that_never_answers_still_times_out_on_time(fake_bin, url, monkeypatch):
+    monkeypatch.setenv("FAKE_OLLAMA_SERVE", "mute")
+    monkeypatch.setattr(ollama_control, "PROBE_TIMEOUT", 0.5)
+    client = OllamaClient(url)
+    ctl = OllamaControl(url, model_ping(client), start_timeout=2)
+    began = time.monotonic()
+    try:
+        with pytest.raises(ControlError) as caught:
+            await ctl.start()
+    finally:
+        await ctl.shutdown()
+        await client.aclose()
+
+    assert caught.value.code == "ollama_start_timeout"
+    assert time.monotonic() - began < 10
+
+
+@pytest.mark.anyio
+async def test_an_http_error_from_ollama_still_counts_as_up():
+    """Ollama answered, just not usefully: it's running."""
+    from loreiq_core.models import ModelError
+
+    class Answers:
+        async def list_models(self):
+            raise ModelError("Ollama said 500")
+
+    assert await model_ping(Answers())() is True
+
+
+def _accepts(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False

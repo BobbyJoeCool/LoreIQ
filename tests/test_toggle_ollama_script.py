@@ -302,3 +302,19 @@ def test_a_saved_pid_whose_start_time_differs_is_not_trusted(env, outside, unrel
     assert result.returncode == 1
     assert unrelated.poll() is None
     assert not pid_file.exists()
+
+
+def test_its_own_ollama_that_ignores_sigterm_is_killed(env, ollama_port):
+    """Stopped means gone: one that ignores SIGTERM gets SIGKILL, and the pid file
+    stays until it has exited (Codex on #93)."""
+    env["FAKE_OLLAMA_SERVE"] = "stubborn"
+    env["TOGGLE_OLLAMA_STOP_WAIT"] = "1"
+    assert toggle(env).returncode == 0
+    assert answers(ollama_port)
+
+    result = toggle(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "Stopped Ollama."
+    assert wait_for(lambda: not answers(ollama_port), 3)
+    assert not (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").exists()
