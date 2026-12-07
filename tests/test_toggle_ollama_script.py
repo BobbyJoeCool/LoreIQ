@@ -60,6 +60,10 @@ class FakeLoreIQ:
         self.port = free_port()
         self.managed = False
         self.url = ""  # the Ollama URL it's set to; the loreiq fixture fills it in
+        # Seconds GET /api/ollama takes (its Ollama check is bounded at 3), and
+        # whether /api/status hangs, as it does while LoreIQ's Ollama is hung.
+        self.ollama_delay = 0.0
+        self.status_hangs = False
         self.start_error: tuple[int, str] | None = None
         self.posts: list[str] = []
         fake = self
@@ -72,14 +76,22 @@ class FakeLoreIQ:
                 self.wfile.write(json.dumps(body, separators=(",", ":")).encode())
 
             def state(self) -> dict:
-                return {"state": "running", "managed": fake.managed, "can_start": True}
+                return {
+                    "state": "running",
+                    "managed": fake.managed,
+                    "can_start": True,
+                    "url": fake.url,
+                }
 
             def do_GET(self) -> None:
                 if self.path == "/api/health":
                     self.reply(200, {"status": "ok", "version": "test"})
                 elif self.path == "/api/status":
+                    if fake.status_hangs:
+                        time.sleep(10)
                     self.reply(200, {"ollama": {"reachable": True, "url": fake.url}})
                 elif self.path == "/api/ollama":
+                    time.sleep(fake.ollama_delay)
                     self.reply(200, self.state())
                 else:
                     self.reply(404, {})
@@ -513,12 +525,67 @@ def test_a_lock_left_by_a_toggle_that_died_is_taken_over(env, ollama_port):
 
 def test_two_toggles_at_once_leave_one_ollama_the_script_can_stop(env, ollama_port):
     both = [
-        subprocess.Popen(["sh", str(SCRIPT)], env=env, stdout=subprocess.PIPE, text=True)
+        subprocess.Popen(
+            ["sh", "-x", str(SCRIPT)],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         for _ in range(2)
     ]
-    outputs = [process.communicate(timeout=60)[0].strip() for process in both]
+    finished = [process.communicate(timeout=60) for process in both]
+    outputs = [out.strip() for out, _ in finished]
+    # Everything needed to explain a failure: each run's trace, the record, the log.
+    tmp = Path(env["TMPDIR"])
+    record = pid_file(env).read_text() if pid_file(env).exists() else "(no pid file)"
+    logs = {path.name: path.read_text() for path in tmp.glob("*.log")}
+    trace = f"outputs={outputs}\nrecord={record!r}\nlogs={logs}\n" + "\n----\n".join(
+        err for _, err in finished
+    )
 
-    assert outputs.count("Started Ollama.") == 1, outputs
+    assert outputs.count("Started Ollama.") == 1, trace
     assert answers(ollama_port)
     assert toggle(env).stdout.strip() == "Stopped Ollama."
     assert wait_for(lambda: not answers(ollama_port), 3)
+
+
+def test_loreiq_is_asked_even_while_its_ollama_is_hung(env, loreiq):
+    """LoreIQ's Ollama URL comes from /api/ollama, whose Ollama check is bounded,
+    not from /api/status, which waits on a hung Ollama (Codex on #93)."""
+    loreiq.status_hangs = True
+    loreiq.ollama_delay = 3.5  # just over the bounded check, well under the wait
+
+    result = toggle(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert loreiq.posts == ["/api/ollama/start"]
+
+
+def test_a_brew_stop_that_leaves_ollama_running_is_a_failure(env, outside, calls, ollama_port):
+    """The brew and app branches report what happened, not what was asked for
+    (Codex on #93)."""
+    env["BREW_OLLAMA"] = "started"
+    env["TOGGLE_OLLAMA_DEFAULT_PORT"] = str(ollama_port)
+    env["TOGGLE_OLLAMA_START_WAIT"] = "1"
+    # No OUTSIDE_PID: the stand-in's stop leaves Ollama running.
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "brew services stop ollama" in calls.read_text()
+    assert "Couldn't stop Ollama with brew services" in result.stdout
+    assert answers(ollama_port)
+
+
+def test_an_app_quit_that_leaves_ollama_running_is_a_failure(env, outside, calls, ollama_port):
+    env["OLLAMA_APP"] = "1"
+    env["TOGGLE_OLLAMA_DEFAULT_PORT"] = str(ollama_port)
+    env["TOGGLE_OLLAMA_START_WAIT"] = "1"
+    env["OUTSIDE_PID"] = ""  # the stand-in's quit leaves Ollama running
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "Couldn't quit the Ollama app" in result.stdout
+    assert answers(ollama_port)

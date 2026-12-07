@@ -55,12 +55,15 @@ PATH="$PATH:${TOGGLE_OLLAMA_EXTRA_PATH-/opt/homebrew/bin:/usr/local/bin}"
 
 ollama_up() { curl -fsS -m 2 "$OLLAMA_URL/api/version" >/dev/null 2>&1; }
 loreiq_up() { curl -fsS -m 2 "$LOREIQ_URL/api/health" >/dev/null 2>&1; }
-loreiq_ollama() { curl -fsS -m 3 "$LOREIQ_URL/api/ollama" 2>/dev/null; }
-# LoreIQ is running and set to this same Ollama URL, so it may be asked.
+# LoreIQ's Ollama report. Its own Ollama check gives up after 3 seconds, so this
+# answers even while Ollama is hung; 8 leaves room for that.
+loreiq_ollama() { curl -fsS -m 8 "$LOREIQ_URL/api/ollama" 2>/dev/null; }
+# LoreIQ is running and set to this same Ollama URL, so it may be asked. Its
+# report, read once, is kept in LOREIQ_STATE for the managed check.
 loreiq_ours() {
   loreiq_up || return 1
-  url=$(curl -fsS -m 3 "$LOREIQ_URL/api/status" 2>/dev/null |
-    sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' | head -n 1)
+  LOREIQ_STATE=$(loreiq_ollama) || return 1
+  url=$(printf '%s' "$LOREIQ_STATE" | sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' | head -n 1)
   [ "${url%/}" = "$OLLAMA_URL" ]
 }
 
@@ -159,7 +162,7 @@ trap 'rm -rf "$LOCK_DIR"' EXIT
 trap 'exit 130' INT TERM
 
 if ollama_up; then
-  if loreiq_ours && loreiq_ollama | grep -q '"managed": *true'; then
+  if loreiq_ours && printf '%s' "$LOREIQ_STATE" | grep -q '"managed": *true'; then
     ask_loreiq stop || exit 1
     echo "Stopped Ollama."
   elif pid=$(own_pid); then
@@ -171,11 +174,19 @@ if ollama_up; then
     echo "Stopped Ollama."
   elif [ "$PORT" = "$DEFAULT_PORT" ] && command -v brew >/dev/null 2>&1 &&
     brew services list 2>/dev/null | awk '$1 == "ollama" && $2 == "started" { found = 1 } END { exit !found }'; then
-    brew services stop ollama >/dev/null && wait_for down
-    echo "Stopped Ollama (brew services)."
+    if brew services stop ollama >/dev/null && wait_for down; then
+      echo "Stopped Ollama (brew services)."
+    else
+      echo "Couldn't stop Ollama with brew services: it's still answering at $OLLAMA_URL."
+      exit 1
+    fi
   elif [ "$PORT" = "$DEFAULT_PORT" ] && pgrep -x Ollama >/dev/null 2>&1; then
-    osascript -e 'quit app "Ollama"' && wait_for down
-    echo "Quit the Ollama app."
+    if osascript -e 'quit app "Ollama"' && wait_for down; then
+      echo "Quit the Ollama app."
+    else
+      echo "Couldn't quit the Ollama app: Ollama is still answering at $OLLAMA_URL."
+      exit 1
+    fi
   else
     echo "Ollama is running, but not from LoreIQ, this script, the Ollama app or brew services. Stop it where it was started (a terminal?)."
     exit 1

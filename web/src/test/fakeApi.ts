@@ -260,6 +260,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       managed: false,
       can_start: true,
       control: 'available',
+      url: 'http://localhost:11434',
     } as OllamaState,
     /** What Start fails with; null to start. */
     ollamaStartError: null as { status: number; code: string; message: string } | null,

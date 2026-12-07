@@ -10,7 +10,9 @@ start a program anywhere else.
 Who may call them (D154): Start from this Mac or a paired phone, since starting is
 harmless and the phone is where the DM notices Ollama is down. Stop is admin, so
 Mac only. The Shortcut script (`scripts/toggle-ollama.sh`, D155) calls these same
-routes while LoreIQ is running, so LoreIQ owns the Ollama it starts.
+routes while LoreIQ is running, so LoreIQ owns the Ollama it starts. It reads
+LoreIQ's Ollama URL from GET /api/ollama, which answers within PROBE_TIMEOUT even
+when Ollama is hung.
 """
 
 import asyncio
@@ -307,6 +309,7 @@ class OllamaState(BaseModel):
     managed: bool = Field(description="Running as LoreIQ's own child, so LoreIQ can stop it")
     can_start: bool = Field(description="Start can work here: macOS, a local URL, Ollama found")
     control: Control = Field(description="Why Start can or can't work here")
+    url: str = Field(description="The Ollama URL LoreIQ uses (LOREIQ_OLLAMA_URL)")
 
 
 class ControlErrorDetail(BaseModel):
@@ -339,6 +342,7 @@ async def state_of(control: OllamaControl) -> OllamaState:
         managed=control.managed,
         can_start=how == "available",
         control=how,
+        url=control.url,
     )
 
 

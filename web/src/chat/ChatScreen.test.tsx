@@ -461,7 +461,7 @@ describe('Prep actions on an empty chat (step 6.1)', () => {
 
   it('no Start on the banner where LoreIQ can\'t start Ollama', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
-    api.ollama = { state: 'stopped', managed: false, can_start: false, control: 'not_installed' }
+    api.ollama = { ...api.ollama, state: 'stopped', can_start: false, control: 'not_installed' }
     renderRoute('/campaigns/1/chat')
 
     const banner = await screen.findByRole('alert')

@@ -4397,6 +4397,11 @@
             ],
             "title": "Control",
             "description": "Why Start can or can't work here"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The Ollama URL LoreIQ uses (LOREIQ_OLLAMA_URL)"
           }
         },
         "type": "object",
@@ -4404,7 +4409,8 @@
           "state",
           "managed",
           "can_start",
-          "control"
+          "control",
+          "url"
         ],
         "title": "OllamaState"
       },

@@ -1497,6 +1497,11 @@ export interface components {
              * @enum {string}
              */
             control: "available" | "not_installed" | "remote" | "unsupported";
+            /**
+             * Url
+             * @description The Ollama URL LoreIQ uses (LOREIQ_OLLAMA_URL)
+             */
+            url: string;
         };
         /** OllamaStatus */
         OllamaStatus: {

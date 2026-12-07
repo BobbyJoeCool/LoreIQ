@@ -66,7 +66,7 @@ describe('Settings → Ollama', () => {
 
   it('says why there’s no Start when Ollama isn’t installed', async () => {
     const api = fakeApi()
-    api.ollama = { state: 'stopped', managed: false, can_start: false, control: 'not_installed' }
+    api.ollama = { ...api.ollama, state: 'stopped', can_start: false, control: 'not_installed' }
     renderRoute('/settings')
 
     const ollama = await section()
@@ -80,7 +80,7 @@ describe('Settings → Ollama', () => {
 
   it('an Ollama on another machine, or another platform, is started there', async () => {
     const api = fakeApi()
-    api.ollama = { state: 'stopped', managed: false, can_start: false, control: 'remote' }
+    api.ollama = { ...api.ollama, state: 'stopped', can_start: false, control: 'remote' }
     renderRoute('/settings')
     expect(await within(await section()).findByText(/on another machine/)).toBeInTheDocument()
     cleanup()

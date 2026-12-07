@@ -323,7 +323,7 @@ def ollama_app(make_client, url) -> Callable[..., TestClient]:
     return make
 
 
-def test_get_reports_a_stopped_ollama_loreiq_can_start(fake_bin, ollama_app):
+def test_get_reports_a_stopped_ollama_loreiq_can_start(fake_bin, ollama_app, url):
     response = ollama_app().get("/api/ollama")
 
     assert response.status_code == 200
@@ -332,6 +332,7 @@ def test_get_reports_a_stopped_ollama_loreiq_can_start(fake_bin, ollama_app):
         "managed": False,
         "can_start": True,
         "control": "available",
+        "url": url,
     }
 
 
@@ -345,6 +346,7 @@ def test_start_then_stop_through_the_api(fake_bin, ollama_app, url):
         "managed": True,
         "can_start": True,
         "control": "available",
+        "url": url,
     }
     assert answers(url)
 
@@ -402,7 +404,7 @@ def test_a_remote_ollama_shows_no_control(fake_bin, make_client):
     assert refused.json()["detail"]["code"] == "ollama_remote"
 
 
-def test_without_ollama_installed_start_is_unavailable(no_bin, ollama_app):
+def test_without_ollama_installed_start_is_unavailable(no_bin, ollama_app, url):
     body = ollama_app().get("/api/ollama").json()
 
     assert body == {
@@ -410,6 +412,7 @@ def test_without_ollama_installed_start_is_unavailable(no_bin, ollama_app):
         "managed": False,
         "can_start": False,
         "control": "not_installed",
+        "url": url,
     }
 
 
