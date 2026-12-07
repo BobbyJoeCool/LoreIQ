@@ -29,9 +29,12 @@ from starlette.concurrency import run_in_threadpool
 from loreiq_core import __version__
 from loreiq_core.access import MAC_ONLY, require_mac
 from loreiq_core.campaigns import MAX_NAME, NOT_FOUND, Campaign, fetch
+from loreiq_core.chat import SourcesEvent
+from loreiq_core.conversations import ReplyState
 from loreiq_core.db import connect, get_db, utc_now
 from loreiq_core.errors import api_error
 from loreiq_core.lore import StoredField
+from loreiq_core.quick import CardState
 
 FORMAT = "loreiq-campaign"
 VERSION = 1  # bump when the format changes; older versions must keep importing
@@ -93,8 +96,8 @@ class ExportMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     label: str | None = None
-    state: str | None = None
-    sources: dict[str, Any] | None = None
+    state: ReplyState | None = None
+    sources: SourcesEvent | None = None  # as the chat history reads it back
     created_at: str
 
 
@@ -109,8 +112,8 @@ class ExportCard(BaseModel):
     button: str
     input: str = ""
     reply: str
-    state: str
-    sources: dict[str, Any] = {"entries": [], "search_note": None}
+    state: CardState
+    sources: SourcesEvent = SourcesEvent(entries=[])  # as the Live feed reads it back
     created_at: str
     cleared_at: str | None = None
 
@@ -348,14 +351,15 @@ def free_name(db: sqlite3.Connection, name: str) -> str:
         number += 1
 
 
-def remap_sources(sources: dict[str, Any], ids: dict[int, int]) -> dict[str, Any]:
-    """Saved sources with each entry's id changed to its new one; an entry that
-    wasn't in the file is dropped."""
-    entries = []
-    for item in sources.get("entries", []):
-        if isinstance(item, dict) and item.get("id") in ids:
-            entries.append({**item, "id": ids[item["id"]]})
-    return {**sources, "entries": entries, "search_note": sources.get("search_note")}
+def remap_sources(sources: SourcesEvent, ids: dict[int, int]) -> str:
+    """Saved sources, as stored, with each entry's id changed to its new one; an
+    entry that wasn't in the file is dropped."""
+    entries = [
+        source.model_copy(update={"id": ids[source.id]})
+        for source in sources.entries
+        if source.id in ids
+    ]
+    return sources.model_copy(update={"entries": entries}).model_dump_json(exclude={"type"})
 
 
 def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
@@ -439,7 +443,7 @@ def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
         ).lastrowid
         for message in chat.messages:
             sources = (
-                json.dumps(remap_sources(message.sources, ids))
+                remap_sources(message.sources, ids)
                 if message.sources is not None
                 else None
             )
@@ -475,7 +479,7 @@ def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
                     card.input,
                     card.reply,
                     card.state,
-                    json.dumps(remap_sources(card.sources, ids)),
+                    remap_sources(card.sources, ids),
                     card.created_at,
                     card.cleared_at,
                 ),

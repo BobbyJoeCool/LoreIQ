@@ -66,8 +66,7 @@ def campaign_names(client) -> list[str]:
 
 def set_sources(client, table, row_id, entry_ids):
     """Give a saved message or card sources naming these entries."""
-    sources = {
-        "type": "sources",
+    sources = {  # as the app stores them: without the event's "type"
         "entries": [
             {"id": i, "name": f"#{i}", "type": "npc", "dm_only": False, "score": 1.0, "reasons": []}
             for i in entry_ids
@@ -499,3 +498,31 @@ def test_the_download_is_read_in_one_snapshot(client, filled):
         db.close()
     assert "Late" not in [e["name"] for e in data["lore"]]
     assert "Late" in [e["name"] for e in export(client, filled["cid"])["lore"]]
+
+
+def damage_card(data, card):
+    data["live_days"][0]["cards"][0].update(card)
+
+
+def damage_reply(data, message):
+    data["chats"][0]["messages"][-1].update(message)
+
+
+@pytest.mark.parametrize(
+    ("damage", "where"),
+    [
+        (lambda d: damage_card(d, {"sources": {"entries": [{"id": 1}]}}), "live_days.0.cards.0"),
+        (lambda d: damage_card(d, {"sources": {"entries": "x"}}), "live_days.0.cards.0"),
+        (lambda d: damage_card(d, {"state": "exploded"}), "live_days.0.cards.0.state"),
+        (lambda d: damage_reply(d, {"sources": {"entries": [{"id": 1}]}}), "chats.0.messages.1"),
+        (lambda d: damage_reply(d, {"state": "exploded"}), "chats.0.messages.1.state"),
+    ],
+)
+def test_damaged_sources_or_states_write_nothing(client, filled, damage, where):
+    """Saved sources and states are checked as the history screens read them back,
+    so a bad file can't leave a chat or Live day that fails to load (Codex on #94)."""
+    data = export(client, filled["cid"])
+    damage(data)
+    before = campaign_names(client)
+    assert f"damaged: {where}" in refused(client, json.dumps(data).encode())
+    assert campaign_names(client) == before
