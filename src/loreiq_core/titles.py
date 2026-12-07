@@ -78,7 +78,8 @@ async def write_title(
     if template is None:
         return
     prompt = template.fill(input=title_input(asked, answered))
-    options = replace(config.options(), num_predict=TITLE_TOKENS)
+    # Thinking would spend the few tokens before any title is written.
+    options = replace(config.options(), num_predict=TITLE_TOKENS, think=False)
     try:
         pieces = [
             piece

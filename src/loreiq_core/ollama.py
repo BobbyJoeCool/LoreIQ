@@ -199,8 +199,9 @@ class OllamaClient:
 
 
 def _run_fields(options: RunOptions) -> dict:
-    """The request fields for RunOptions: keep_alive at the top level, the rest
-    under "options". Unset ones are left out, so Ollama uses its defaults."""
+    """The request fields for RunOptions: keep_alive and think at the top level,
+    the rest under "options". Unset ones are left out, so Ollama uses its
+    defaults. Models that can't think accept think: false and ignore it."""
     fields: dict = {}
     tuning = {
         name: value
@@ -211,6 +212,8 @@ def _run_fields(options: RunOptions) -> dict:
         fields["options"] = tuning
     if options.keep_alive is not None:
         fields["keep_alive"] = options.keep_alive
+    if options.think is not None:
+        fields["think"] = options.think
     return fields
 
 

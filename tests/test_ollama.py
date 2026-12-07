@@ -162,6 +162,21 @@ async def test_options_left_unset_are_left_to_ollama():
 
     assert seen["body"]["options"] == {"num_ctx": 2048}
     assert "keep_alive" not in seen["body"]
+    assert "think" not in seen["body"]
+
+
+async def test_chat_can_turn_thinking_off():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx2.Response(200, content=ndjson(piece("ok"), DONE))
+
+    await collect(mock_client(handler).chat_stream("m", HELLO, RunOptions(think=False)))
+
+    # A top-level field, not one of the model options.
+    assert seen["body"]["think"] is False
+    assert "options" not in seen["body"]
 
 
 async def test_load_sends_no_messages_and_the_options():

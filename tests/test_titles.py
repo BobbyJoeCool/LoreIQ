@@ -48,7 +48,7 @@ def test_the_model_titles_a_new_chat_from_its_first_prompt_and_reply(recording):
     assert "sentence case" in prompt
 
 
-def test_titles_use_the_prep_model_with_few_tokens(make_client):
+def test_titles_use_the_prep_model_with_few_tokens_and_no_thinking(make_client):
     model = RecordingModel()
     client = make_client(model=model, prep_model="fake-model", live_model="fake-small")
     campaign = new_campaign(client)
@@ -60,6 +60,8 @@ def test_titles_use_the_prep_model_with_few_tokens(make_client):
     (used, _, options) = model.title_requests[0]
     assert used == "fake-model"
     assert options is not None and options.num_predict == TITLE_TOKENS
+    # A thinking model would spend the few tokens thinking and leave no title.
+    assert options.think is False
 
 
 def test_only_a_new_chats_first_reply_is_titled(recording):
