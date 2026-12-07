@@ -41,9 +41,9 @@ function SavedChat({ campaign, conversationId }: { campaign: Campaign; conversat
   const navigate = useNavigate()
 
   function deleted() {
-    // The chat screen had this chat open: its next message starts a new one.
-    const key = conversationKey(campaign)
-    if (store.get(key).conversationId === conversationId) store.dispatch(key, { type: 'new' })
+    // This was the current chat, whether the Chat screen has it open or would
+    // pick it up on loading: the Chat screen's next message starts a new one.
+    if (conversationId === currentId) store.dispatch(conversationKey(campaign), { type: 'new' })
     void navigate(historyPath(campaign.id))
   }
 

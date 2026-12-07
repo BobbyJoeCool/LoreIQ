@@ -386,6 +386,26 @@ describe('renaming and deleting', () => {
     expect(sent?.body).not.toHaveProperty('conversation_id', 11)
   })
 
+  it('deleting the current chat before the Chat screen loads still starts a new one', async () => {
+    const api = withHistory()
+    renderRoute('/campaigns/1/history/11')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete chat' })
+    expect(dialog).toHaveTextContent("It's your current chat, so the Chat screen starts a new one.")
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete chat' }))
+    await screen.findByRole('list', { name: 'Saved chats' })
+    expect(screen.queryByText('Current')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: 'Chat' }))
+    const box = await screen.findByRole('textbox')
+    expect(screen.queryByText('A reply about Older rumor.')).not.toBeInTheDocument()
+    await userEvent.type(box, 'A new start{Enter}')
+    await waitFor(() => expect(api.calls.some((call) => call.path === '/api/campaigns/1/chat')).toBe(true))
+    const sent = api.calls.find((call) => call.path === '/api/campaigns/1/chat')
+    expect(sent?.body).not.toHaveProperty('conversation_id', 10)
+  })
+
   it('renames a Live day', async () => {
     withHistory()
     renderRoute('/campaigns/1/history/live/70')
