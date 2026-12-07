@@ -101,6 +101,19 @@ Before v2, four smaller releases are planned: an Obsidian plugin (v1.1.0), optio
 
 If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it.
 
+### Starting and stopping Ollama
+
+On a Mac, LoreIQ can start Ollama for you. When the chat says it can't reach Ollama, or a Live tap does, press **Start Ollama**. This works from a paired phone too. LoreIQ runs `ollama serve` itself, finding it on your `PATH`, in Homebrew's folders or inside the Ollama app, and that Ollama quits when LoreIQ does. **Settings** shows whether Ollama is running and whether LoreIQ started it. On the Mac, it offers **Stop Ollama** for an Ollama LoreIQ started. An Ollama started any other way (the Ollama app, `brew services`, a terminal) is left alone: stop it where you started it. The buttons don't appear when `LOREIQ_OLLAMA_URL` points at another machine, or on other systems, where you start Ollama yourself.
+
+To turn Ollama on and off without opening LoreIQ, make a macOS Shortcut from `scripts/toggle-ollama.sh`:
+
+1. Open **Shortcuts** and make a new shortcut named **Toggle Ollama**.
+2. Add a **Run Shell Script** action. Set **Shell** to `sh` and replace its text with the full path to the script, for example `/Users/you/LoreIQ/scripts/toggle-ollama.sh`.
+3. Optionally, add **Show Notification** after it with the shell script's result, so you see what happened.
+4. In the shortcut's details, turn on **Pin in Menu Bar**, or add a keyboard shortcut.
+
+Each run starts Ollama if it's stopped and stops it if it's running. While LoreIQ is open, the script asks LoreIQ to do it, so Settings can still stop that Ollama later. Without LoreIQ, it runs `ollama serve` in the background, and the next run stops it. It also stops a `brew services` Ollama or quits the Ollama app, when Ollama is on its usual port (11434). It only acts on the Ollama at `LOREIQ_OLLAMA_URL`, which must be on this Mac. The first run may ask for permission to run scripts: allow it under **Shortcuts › Settings › Advanced**. If LoreIQ runs on another port, or Ollama somewhere else on this Mac, set `LOREIQ_PORT` or `LOREIQ_OLLAMA_URL` at the start of the action's text, for example `LOREIQ_PORT=8100 /Users/you/LoreIQ/scripts/toggle-ollama.sh`.
+
 ### Settings
 
 LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it's started from. The models and keep-alives are only defaults: a choice made on the Settings screen wins, until **Reset to default** there.

@@ -11,6 +11,7 @@ import type {
   LoreEntry,
   LoreType,
   LanInfo,
+  OllamaState,
   ModelSettings,
   PrepAction,
   QuickButton,
@@ -252,6 +253,17 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     /** Who's asking, the way the server decides it: this Mac by default. A paired
      *  device is refused admin; an unpaired one, everything but /api/access. */
     device: 'mac' as Device,
+    /** Ollama as GET /api/ollama reports it; /api/status follows its state. Running
+     *  outside LoreIQ by default; Start makes it LoreIQ's own, Stop ends that. */
+    ollama: {
+      state: 'running',
+      managed: false,
+      can_start: true,
+      control: 'available',
+      url: 'http://localhost:11434',
+    } as OllamaState,
+    /** What Start fails with; null to start. */
+    ollamaStartError: null as { status: number; code: string; message: string } | null,
     /** What GET /api/lan answers: LAN access off unless a test turns it on. */
     lan: {
       enabled: false,
@@ -402,6 +414,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     (method: string, path: string) => method === 'PUT' && path.startsWith('/api/model-settings/'),
     (method: string, path: string) => method === 'DELETE' && /^\/api\/campaigns\/\d+$/.test(path),
     (_method: string, path: string) => path.startsWith('/api/lan'),
+    (method: string, path: string) => method === 'POST' && path === '/api/ollama/stop',
     // Renaming and deleting saved chats and Live days (D121).
     (method: string, path: string) =>
       ['PATCH', 'DELETE'].includes(method) &&
@@ -416,6 +429,22 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       return error(403, 'mac_only', 'Only the Mac running LoreIQ can do this.')
     }
     if (path === '/api/lan' && method === 'GET') return Response.json(state.lan)
+    if (path === '/api/ollama' && method === 'GET') return Response.json(state.ollama)
+    if (path === '/api/ollama/start' && method === 'POST') {
+      if (state.ollamaStartError) {
+        const { status, code, message } = state.ollamaStartError
+        return error(status, code, message)
+      }
+      if (state.ollama.state === 'stopped') state.ollama = { ...state.ollama, state: 'running', managed: true }
+      return Response.json(state.ollama)
+    }
+    if (path === '/api/ollama/stop' && method === 'POST') {
+      if (!state.ollama.managed || state.ollama.state !== 'running') {
+        return error(409, 'ollama_not_managed', 'Ollama is running outside LoreIQ, so stop it there.')
+      }
+      state.ollama = { ...state.ollama, state: 'stopped', managed: false }
+      return Response.json(state.ollama)
+    }
     if (path === '/api/lan/unpair' && method === 'POST') {
       pairings += 1
       state.lan = {
@@ -570,7 +599,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (path === '/api/status') {
       return Response.json({
         ollama: {
-          reachable: true,
+          reachable: state.ollama.state === 'running',
           url: 'u',
           prep_model: 'fake-model',
           prep_model_installed: true,

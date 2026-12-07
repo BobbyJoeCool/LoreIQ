@@ -445,4 +445,45 @@ describe('Prep actions on an empty chat (step 6.1)', () => {
     expect(dmTurns()).toHaveLength(0)
     expect(await actionGroup()).toBeInTheDocument()
   })
+
+  it('with Ollama down, the banner starts it, and then clears', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.ollama = { ...api.ollama, state: 'stopped' }
+    renderRoute('/campaigns/1/chat')
+
+    const banner = await screen.findByRole('alert')
+    expect(banner).toHaveTextContent("Can't reach Ollama")
+    await userEvent.click(await within(banner).findByRole('button', { name: 'Start Ollama' }))
+
+    await waitFor(() => expect(screen.queryByText(/Can't reach Ollama/)).not.toBeInTheDocument())
+    expect(api.ollama.managed).toBe(true)
+  })
+
+  it('no Start on the banner where LoreIQ can\'t start Ollama', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.ollama = { ...api.ollama, state: 'stopped', can_start: false, control: 'not_installed' }
+    renderRoute('/campaigns/1/chat')
+
+    const banner = await screen.findByRole('alert')
+    expect(banner).toHaveTextContent("Can't reach Ollama")
+    await waitFor(() => expect(api.calls.some((call) => call.path === '/api/ollama')).toBe(true))
+    expect(within(banner).queryByRole('button', { name: 'Start Ollama' })).not.toBeInTheDocument()
+  })
+
+  it('a failed start shows why on the banner', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.ollama = { ...api.ollama, state: 'stopped' }
+    api.ollamaStartError = {
+      status: 502,
+      code: 'ollama_start_failed',
+      message: "Ollama didn't start (it exited with code 1).",
+    }
+    renderRoute('/campaigns/1/chat')
+
+    const banner = await screen.findByRole('alert')
+    await userEvent.click(await within(banner).findByRole('button', { name: 'Start Ollama' }))
+
+    expect(await within(banner).findByText("Ollama didn't start (it exited with code 1).")).toBeInTheDocument()
+    expect(banner).toHaveTextContent("Can't reach Ollama")
+  })
 })

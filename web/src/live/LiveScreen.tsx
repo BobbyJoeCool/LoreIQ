@@ -20,6 +20,7 @@ import { useStatus } from '../chat/useStatus'
 import { Dialog } from '../ui/Dialog'
 import formStyles from '../campaigns/CampaignForm.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
+import { StartOllama } from '../ui/StartOllama'
 import { viewOf } from './cardView'
 import { LiveCard } from './LiveCard'
 import { buttonTitle } from './options'
@@ -196,6 +197,9 @@ export function LiveScreen() {
           <p>{quick.problem?.message ?? warmProblem}</p>
           {(quick.problem?.code === 'model_not_found' || (!quick.problem && warmProblem)) && (
             <Link to="/settings">Open Settings</Link>
+          )}
+          {quick.problem?.code === 'ollama_unavailable' && (
+            <StartOllama onStarted={quick.clearProblem} />
           )}
           <button
             type="button"

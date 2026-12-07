@@ -51,6 +51,7 @@ export type MemoryCheck = Schemas['MemoryCheck']
 export type AccessInfo = Schemas['AccessInfo']
 export type Device = AccessInfo['device']
 export type LanInfo = Schemas['LanInfo']
+export type OllamaState = Schemas['OllamaState']
 export type KeepAlive = ModeSettings['keep_alive']
 export type Mode = 'prep' | 'live'
 export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
@@ -216,6 +217,13 @@ export const getAccess = () => request<AccessInfo>('/api/access')
 export const getLan = () => request<LanInfo>('/api/lan')
 /** A new pairing token: every paired device has to scan the QR code again (Mac only). */
 export const unpairAll = () => request<LanInfo>('/api/lan/unpair', { method: 'POST' })
+
+/** Is Ollama running, did LoreIQ start it, and can LoreIQ start it here (D152)? */
+export const getOllama = () => request<OllamaState>('/api/ollama')
+/** Start Ollama as LoreIQ's own process; resolves once it answers. */
+export const startOllama = () => request<OllamaState>('/api/ollama/start', { method: 'POST' })
+/** Stop the Ollama LoreIQ started (Mac only, D153). */
+export const stopOllama = () => request<OllamaState>('/api/ollama/stop', { method: 'POST' })
 
 const livePath = (campaignId: number) => `/api/campaigns/${campaignId}/live-cards`
 /** A page of the Live feed, newest first; `before` asks for older cards. */

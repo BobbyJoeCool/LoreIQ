@@ -34,4 +34,18 @@ describe('StatusBanner', () => {
     rerender(<StatusBanner banner={banner} checking onRetry={onRetry} />)
     expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled()
   })
+
+  it('shows another way to fix it beside Retry', () => {
+    render(
+      <StatusBanner
+        banner={{ kind: 'ollama-unreachable', text: 'Down.' }}
+        checking={false}
+        onRetry={vi.fn()}
+        action={<button type="button">Start Ollama</button>}
+      />,
+    )
+
+    const buttons = screen.getAllByRole('button').map((item) => item.textContent)
+    expect(buttons).toEqual(['Start Ollama', 'Retry'])
+  })
 })

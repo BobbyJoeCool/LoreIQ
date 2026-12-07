@@ -287,4 +287,31 @@ describe('the Live screen', () => {
     expect(alert).toHaveTextContent(message)
     expect(within(alert).getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings')
   })
+
+  it('a tap that finds Ollama down offers to start it', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.ollama = { ...api.ollama, state: 'stopped' }
+    api.quickError = { status: 503, code: 'ollama_unavailable', message: "Can't reach Ollama." }
+    renderRoute('/campaigns/1/live')
+
+    await userEvent.click(await button('🧑 NPC'))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("Can't reach Ollama.")
+    await userEvent.click(await within(alert).findByRole('button', { name: 'Start Ollama' }))
+
+    await waitFor(() => expect(screen.queryByText("Can't reach Ollama.")).not.toBeInTheDocument())
+    expect(api.ollama.managed).toBe(true)
+  })
+
+  it('other tap failures don\'t offer Start', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    api.ollama = { ...api.ollama, state: 'stopped' }
+    api.quickError = { status: 503, code: 'model_not_found', message: 'The Live model is missing.' }
+    renderRoute('/campaigns/1/live')
+
+    await userEvent.click(await button('🧑 NPC'))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The Live model is missing.')
+    expect(within(alert).queryByRole('button', { name: 'Start Ollama' })).not.toBeInTheDocument()
+  })
 })
