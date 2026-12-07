@@ -30,6 +30,9 @@ Test controls, written anywhere in the last user message:
                "none"), so E2E can prove the retrieved lore reaches the model
 - [fake:model]  reply "Model: <name>", the model the request asked for, so E2E
                 can prove each mode uses its own model
+
+The CoDM pack's title prompt gets '"About <the DM's first message>."', quoted
+and with a period, so tests see LoreIQ clean the model's title up.
 """
 
 import asyncio
@@ -62,6 +65,9 @@ STOPWORDS = frozenset(
 DELAY = float(os.environ.get("FAKE_OLLAMA_DELAY", "0.01"))
 SLOW_DELAY = 0.2
 ERROR_MESSAGE = "fake failure partway through the reply"
+# The CoDM pack's title prompt, and the DM's first message inside it.
+TITLE_PROMPT = "Write a title for this conversation"
+TITLE_ASKED = re.compile(r"The DM asked:\n(.*)")
 
 app = FastAPI(title="Fake Ollama")
 
@@ -93,6 +99,9 @@ LORE_HEADING = re.compile(r"^## (.+?) \(", re.MULTILINE)  # "## Borin Ironhand (
 
 
 def reply_for(prompt: str, system: str = "", model: str = MODEL) -> str:
+    if TITLE_PROMPT in prompt:
+        asked = TITLE_ASKED.search(prompt)
+        return f'"About {asked[1].strip() if asked else "nothing"}."'
     if "[fake:model]" in prompt:
         return f"Model: {model.removesuffix(':latest')}"
     if "[fake:lore]" in prompt:

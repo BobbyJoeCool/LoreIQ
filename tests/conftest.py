@@ -79,6 +79,12 @@ def make_client(settings) -> Iterator[Callable[..., TestClient]]:
         yield make
 
 
+def wait_for_titles(client: TestClient) -> None:
+    """Until the app's background chat titles (titles.py) have all been written."""
+    assert client.portal is not None
+    client.portal.call(client.app.state.title_writer.wait)
+
+
 @pytest.fixture
 def client(make_client) -> TestClient:
     return make_client()

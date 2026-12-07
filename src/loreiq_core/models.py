@@ -27,6 +27,7 @@ class RunOptions:
     num_ctx: int | None = None  # the context window, in tokens
     num_predict: int | None = None  # the most tokens the reply may have
     keep_alive: str | None = None  # how long the model stays loaded after, e.g. "30m"
+    think: bool | None = None  # False turns a thinking model's thinking off
 
 
 @dataclass(frozen=True)
