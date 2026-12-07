@@ -11,55 +11,40 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type FormEvent,
 } from 'react'
-import { Link, useNavigate, useOutletContext } from 'react-router'
-import { ApiError, warmModel, type Campaign, type LiveCard as SavedCard } from '../api/client'
+import { Link, useOutletContext } from 'react-router'
+import { ApiError, warmModel, type Campaign } from '../api/client'
 import { campaignKeys, useClearLiveCards, useLiveCards, useQuickButtons } from '../api/queries'
-import type { TurnSources } from '../chat/chatState'
-import { conversationKey, useChatStore } from '../chat/chatStore'
 import { useStatus } from '../chat/useStatus'
 import { Dialog } from '../ui/Dialog'
 import formStyles from '../campaigns/CampaignForm.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
-import { LiveCard, type CardView } from './LiveCard'
-import { buttonTitle, requestText } from './options'
+import { viewOf } from './cardView'
+import { LiveCard } from './LiveCard'
+import { buttonTitle } from './options'
 import styles from './LiveScreen.module.css'
+import { useExpandCard } from './useExpandCard'
 import { useQuickReply } from './useQuickReply'
 import { useWakeLock, wakeLockNote } from './useWakeLock'
 
 export const MAX_CONTEXT_LENGTH = 200
 
-const sourcesOf = (card: SavedCard): TurnSources => ({
-  entries: card.sources.entries,
-  searchNote: card.sources.search_note ?? null,
-})
 
 // How close to the bottom (px) still counts as reading the newest card, so the
 // feed follows a reply as it streams in.
 const PINNED_SLACK = 48
 
-const viewOf = (card: SavedCard): CardView => ({
-  button: card.button,
-  input: card.input,
-  reply: card.reply,
-  stopped: card.state === 'stopped',
-  sources: sourcesOf(card),
-})
 
 export function LiveScreen() {
   const campaign = useOutletContext<Campaign>()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const chats = useChatStore()
   const status = useStatus()
   const buttons = useQuickButtons()
   const feed = useLiveCards(campaign.id)
   const clear = useClearLiveCards(campaign.id)
   const [context, setContext] = useState('')
   const [clearing, setClearing] = useState(false)
-  const [expanding, setExpanding] = useState<{ card: CardView; option: number } | null>(null)
   const [warmProblem, setWarmProblem] = useState<string | null>(null)
   const contextId = useId()
   const wakeLock = useWakeLock()
@@ -69,17 +54,13 @@ export function LiveScreen() {
   const pinned = useRef(true)
   // The distance from the bottom to keep while older cards load in above.
   const keepFromBottom = useRef<number | null>(null)
-  const chatKey = conversationKey(campaign)
-  const chatHasTurns = useSyncExternalStore(
-    chats.subscribe,
-    () => chats.get(chatKey).turns.length > 0,
-  )
 
   const onFailure = useCallback(() => {
     void status.refresh()
     void queryClient.invalidateQueries({ queryKey: campaignKeys.one(campaign.id) })
   }, [status, queryClient, campaign.id])
   const quick = useQuickReply(campaign.id, { onFailure })
+  const expandCard = useExpandCard(campaign)
 
   // Load the Live model as the screen opens, so the first tap doesn't wait for it
   // (D101). A missing model is worth saying now, before the DM taps; anything
@@ -102,31 +83,6 @@ export function LiveScreen() {
     pinned.current = true
     void quick.tap(button, input.trim())
     setContext('')
-  }
-
-  function expand(card: CardView, option: number) {
-    const quickButton = find(card.button)
-    chats.dispatch(chatKey, {
-      type: 'seed',
-      turns: [
-        { id: chats.nextId(), role: 'user', content: requestText(card, quickButton), state: 'done' },
-        {
-          id: chats.nextId(),
-          role: 'assistant',
-          content: card.reply,
-          state: 'done',
-          ...(card.sources && { sources: card.sources }),
-        },
-      ],
-      draft: `Tell me more about option ${option}.`,
-    })
-    setExpanding(null)
-    navigate(`/campaigns/${campaign.id}/chat`)
-  }
-
-  function askExpand(card: CardView, option: number) {
-    if (chatHasTurns) setExpanding({ card, option })
-    else expand(card, option)
   }
 
   // The API pages newest first; the feed shows oldest first, newest at the bottom.
@@ -220,7 +176,7 @@ export function LiveScreen() {
                 quickButton={find(saved.button)}
                 busy={quick.busy}
                 onAgain={() => tap(saved.button, saved.input)}
-                onExpand={(option) => askExpand(card, option)}
+                onExpand={(option) => expandCard.askExpand(card, option)}
               />
             )
           })
@@ -306,7 +262,7 @@ export function LiveScreen() {
       {clearing && (
         <Dialog title="Clear the Live feed" onClose={() => setClearing(false)}>
           <div className={formStyles.form}>
-            <p>Delete every card in this campaign's Live feed? This can't be undone.</p>
+            <p>Clear every card from the Live screen? They stay in History, where you can still read them.</p>
             {clear.error && (
               <p className={formStyles.error} role="alert">
                 Couldn't clear the feed: {clear.error.message}
@@ -333,25 +289,7 @@ export function LiveScreen() {
         </Dialog>
       )}
 
-      {expanding && (
-        <Dialog title="Start a new conversation?" onClose={() => setExpanding(null)}>
-          <div className={formStyles.form}>
-            <p>Expanding this option starts a new chat conversation. The current one will be cleared.</p>
-            <div className={formStyles.actions}>
-              <button
-                type="button"
-                className={formStyles.secondary}
-                onClick={() => setExpanding(null)}
-              >
-                Cancel
-              </button>
-              <button type="button" onClick={() => expand(expanding.card, expanding.option)}>
-                Start new conversation
-              </button>
-            </div>
-          </div>
-        </Dialog>
-      )}
+      {expandCard.dialog}
     </div>
   )
 }

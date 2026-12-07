@@ -162,6 +162,7 @@ describe('the Live screen', () => {
     await waitFor(() => expect(cards()).toHaveLength(2))
     await userEvent.click(screen.getByRole('button', { name: 'Clear feed' }))
     const dialog = await screen.findByRole('dialog', { name: 'Clear the Live feed' })
+    expect(dialog).toHaveTextContent('They stay in History')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Clear feed' }))
 
     await waitFor(() => expect(cards()).toHaveLength(0))

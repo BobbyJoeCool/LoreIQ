@@ -96,3 +96,17 @@
   border-top: 1px solid var(--border);
   color: var(--text-muted);
 }
+
+.live {
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}

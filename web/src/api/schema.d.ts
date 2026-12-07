@@ -220,16 +220,58 @@ export interface paths {
         };
         /**
          * List Cards
-         * @description The campaign's Live feed, newest first, a page at a time.
+         * @description The campaign's Live feed, newest first, a page at a time. Cleared cards
+         *     aren't in it (they stay in the history).
          */
         get: operations["list_cards_api_campaigns__campaign_id__live_cards_get"];
         put?: never;
         post?: never;
         /**
          * Clear Cards
-         * @description Clear the campaign's Live feed.
+         * @description Clear the campaign's Live feed. The cards stay in the history (D137).
          */
         delete: operations["clear_cards_api_campaigns__campaign_id__live_cards_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/live-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Days
+         * @description The campaign's days of Live play, newest activity first. Finished days
+         *     without a title get one written in the background.
+         */
+        get: operations["list_days_api_campaigns__campaign_id__live_days_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/live-days/{day_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Day
+         * @description One day of Live play with all its cards, oldest first.
+         */
+        get: operations["get_day_api_campaigns__campaign_id__live_days__day_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -896,6 +938,77 @@ export interface components {
              * @description Whether older cards remain (ask with before=)
              */
             more: boolean;
+        };
+        /** LiveDay */
+        LiveDay: {
+            /** Id */
+            id: number;
+            /**
+             * Title
+             * @description Null until the model titles the day, once it's over
+             */
+            title: string | null;
+            /**
+             * Started At
+             * @description Its first card
+             */
+            started_at: string;
+            /**
+             * Updated At
+             * @description Its newest card
+             */
+            updated_at: string;
+            /** Card Count */
+            card_count: number;
+            /**
+             * Cards
+             * @description Oldest first, cleared ones included
+             */
+            cards: components["schemas"]["LiveCard"][];
+        };
+        /** LiveDayErrorDetail */
+        LiveDayErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "campaign_not_found" | "live_day_not_found";
+            /** Message */
+            message: string;
+        };
+        /** LiveDayErrorResponse */
+        LiveDayErrorResponse: {
+            detail: components["schemas"]["LiveDayErrorDetail"];
+        };
+        /** LiveDayList */
+        LiveDayList: {
+            /**
+             * Days
+             * @description Newest activity first
+             */
+            days: components["schemas"]["LiveDaySummary"][];
+        };
+        /** LiveDaySummary */
+        LiveDaySummary: {
+            /** Id */
+            id: number;
+            /**
+             * Title
+             * @description Null until the model titles the day, once it's over
+             */
+            title: string | null;
+            /**
+             * Started At
+             * @description Its first card
+             */
+            started_at: string;
+            /**
+             * Updated At
+             * @description Its newest card
+             */
+            updated_at: string;
+            /** Card Count */
+            card_count: number;
         };
         /** LoreEntry */
         LoreEntry: {
@@ -1959,6 +2072,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_days_api_campaigns__campaign_id__live_days_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveDayList"];
+                };
+            };
+            /** @description No such campaign, or no such day in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveDayErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_day_api_campaigns__campaign_id__live_days__day_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                day_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveDay"];
+                };
+            };
+            /** @description No such campaign, or no such day in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveDayErrorResponse"];
                 };
             };
             /** @description Validation Error */

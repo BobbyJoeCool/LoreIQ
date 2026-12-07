@@ -22,6 +22,7 @@ import {
   getAccess,
   getCampaign,
   getConversation,
+  getLiveDay,
   getLan,
   getLore,
   getModelSettings,
@@ -30,6 +31,7 @@ import {
   hasCode,
   listCampaigns,
   listConversations,
+  listLiveDays,
   listLiveCards,
   listLore,
   listTags,
@@ -193,6 +195,23 @@ export function useConversation(campaignId: number, conversationId: number) {
   return useQuery({
     queryKey: conversationKeys.one(campaignId, conversationId),
     queryFn: () => getConversation(campaignId, conversationId),
+  })
+}
+
+export const liveDayKeys = {
+  list: (campaignId: number) => ['campaigns', campaignId, 'live-days'] as const,
+  one: (campaignId: number, dayId: number) => ['campaigns', campaignId, 'live-days', dayId] as const,
+}
+
+/** The campaign's days of Live play, fetched each time History opens. */
+export function useLiveDays(campaignId: number) {
+  return useQuery({ queryKey: liveDayKeys.list(campaignId), queryFn: () => listLiveDays(campaignId) })
+}
+
+export function useLiveDay(campaignId: number, dayId: number) {
+  return useQuery({
+    queryKey: liveDayKeys.one(campaignId, dayId),
+    queryFn: () => getLiveDay(campaignId, dayId),
   })
 }
 

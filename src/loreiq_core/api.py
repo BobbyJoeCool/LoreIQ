@@ -13,6 +13,7 @@ from loreiq_core import (
     access,
     campaigns,
     conversations,
+    live_days,
     lore,
     model_settings,
     pack_api,
@@ -30,6 +31,7 @@ def build_api_router() -> APIRouter:
     router.include_router(status.router)
     router.include_router(conversations.router)
     router.include_router(quick.router)
+    router.include_router(live_days.router)
     router.include_router(campaigns.router)
     router.include_router(lore.router)
     router.include_router(pack_api.router)
