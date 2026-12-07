@@ -510,6 +510,47 @@ def test_disconnect_before_the_first_token_closes_the_model_stream(settings):
         assert closed.wait(timeout=5), "the model stream was not closed after the disconnect"
 
 
+def test_a_stop_before_any_text_saves_nothing(settings):
+    """Stop after the reply started but before any text: the chat screen puts the
+    message back in the box, so the server keeps nothing, and the new conversation
+    goes too (D127)."""
+    closed = threading.Event()
+
+    class Hesitant(RecordingModel):
+        async def chat_stream(self, model, messages, options=None):
+            try:
+                yield ""
+                await asyncio.sleep(60)
+                yield "too late"
+            finally:
+                closed.set()
+
+    app = create_app(settings, chat_model=Hesitant())
+    with running_server(app) as port:
+        with httpx2.Client(base_url=f"http://127.0.0.1:{port}") as http:
+            path = chat_url(http)
+        with (
+            httpx2.Client() as http,
+            http.stream(
+                "POST", f"http://127.0.0.1:{port}{path}", json={"message": "hi"}
+            ) as response,
+        ):
+            lines = response.iter_lines()
+            conversation = json.loads(next(lines))
+            assert conversation["type"] == "conversation"
+        # Leaving the block drops the connection before any text.
+
+        assert closed.wait(timeout=5)
+        time.sleep(0.3)  # let the stream's clean-up run
+        assert saved_messages(app, conversation["id"]) == []
+        connection = db.connect(app.state.db_path)
+        try:
+            left = connection.execute("SELECT count(*) FROM conversations").fetchone()[0]
+        finally:
+            connection.close()
+        assert left == 0
+
+
 def test_disconnect_while_the_question_is_embedded_cancels_the_embedding(settings):
     """Stop pressed while the lore is still being looked up (the embedding model
     loading) must cancel that request too."""

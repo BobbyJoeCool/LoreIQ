@@ -41,7 +41,7 @@ export type Action =
   | { type: 'idle' }
   | { type: 'seed'; turns: Turn[]; draft: string }
   | { type: 'sending' }
-  | { type: 'conversation'; id: number }
+  | { type: 'conversation'; id: number | null }
   | { type: 'load'; conversationId: number | null; turns: Turn[] }
   | { type: 'loadFailed'; problem: ChatProblem }
   | { type: 'new' }

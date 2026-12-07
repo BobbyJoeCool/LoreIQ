@@ -59,6 +59,7 @@ test("reloading brings back each campaign's own latest chat (Phase 5; was D7)", 
   await page.goto(`/campaigns/${beta.id}/chat`)
   await ask(page, 'a smuggler')
   await expect(replies(page)).toContainText('The wildcard.')
+  await expect(box(page)).toBeEnabled() // the reply finished, so it's saved
 
   await page.reload()
   await expect(replies(page)).toHaveCount(1)

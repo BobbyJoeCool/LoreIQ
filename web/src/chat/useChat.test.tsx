@@ -221,7 +221,7 @@ describe('useChat', () => {
     expect(result.current.problem).toBeNull()
   })
 
-  it('Stop before anything arrived removes the empty reply but keeps the message', async () => {
+  it('Stop before anything arrived puts the message back in the box (D127)', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
     streamChat.mockImplementation(async function* (
@@ -246,7 +246,83 @@ describe('useChat', () => {
     release()
     await act(() => sending)
 
-    expect(result.current.turns.map((turn) => turn.role)).toEqual(['user'])
+    expect(result.current.turns).toEqual([])
+    expect(result.current.draft).toBe('go')
+    expect(result.current.problem).toBeNull()
+  })
+
+  it('a new chat stopped before any text forgets the conversation the server dropped', async () => {
+    streamChat.mockImplementationOnce(async function* (
+      _campaignId: number,
+      _conversationId: number | null,
+      _message: string,
+      given: AbortSignal,
+    ) {
+      yield { type: 'conversation', id: 7 } as ChatEvent
+      await new Promise((resolve) => given.addEventListener('abort', resolve))
+      given.throwIfAborted()
+    })
+    streamChat.mockImplementationOnce(replyWith([{ type: 'done' }]))
+    const { result } = renderHook(() => useChat(c(1)), { wrapper: withStore() })
+    await loaded(result)
+    act(() => result.current.setDraft('go'))
+    let sending!: Promise<void>
+    act(() => {
+      sending = result.current.send()
+    })
+    await waitFor(() => expect(result.current.conversationId).toBe(7))
+
+    act(() => result.current.stop())
+    await act(() => sending)
+
+    expect(result.current.conversationId).toBeNull()
+    await sendText(result, 'again')
+    expect(streamChat.mock.calls[1].slice(1, 3)).toEqual([null, 'again'])
+  })
+
+  it('a new chat that fails before any text forgets the conversation the server dropped', async () => {
+    streamChat
+      .mockImplementationOnce(
+        replyWith([{ type: 'conversation', id: 7 }], new ChatError('ollama_error', 'boom')),
+      )
+      .mockImplementationOnce(replyWith([{ type: 'done' }]))
+    const { result } = renderHook(() => useChat(c(1)), { wrapper: withStore() })
+
+    await sendText(result, 'first')
+
+    expect(result.current.conversationId).toBeNull()
+    expect(result.current.draft).toBe('first')
+    await sendText(result, 'first')
+    expect(streamChat.mock.calls[1][1]).toBeNull()
+  })
+
+  it('an early Stop in a saved conversation keeps that conversation', async () => {
+    streamChat
+      .mockImplementationOnce(replyWith([{ type: 'conversation', id: 4 }, { type: 'token', text: 'ok' }, { type: 'done' }]))
+      .mockImplementationOnce(async function* (
+        _campaignId: number,
+        _conversationId: number | null,
+        _message: string,
+        given: AbortSignal,
+      ) {
+        await new Promise((resolve) => given.addEventListener('abort', resolve))
+        given.throwIfAborted()
+        yield { type: 'done' } as ChatEvent
+      })
+    const { result } = renderHook(() => useChat(c(1)), { wrapper: withStore() })
+    await sendText(result, 'first')
+    act(() => result.current.setDraft('second'))
+    let sending!: Promise<void>
+    act(() => {
+      sending = result.current.send()
+    })
+
+    act(() => result.current.stop())
+    await act(() => sending)
+
+    expect(result.current.conversationId).toBe(4)
+    expect(result.current.turns.map((turn) => turn.content)).toEqual(['first', 'ok'])
+    expect(result.current.draft).toBe('second')
   })
 
   it('leaving the screen mid-reply cancels the request', async () => {

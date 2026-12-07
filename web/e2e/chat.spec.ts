@@ -97,6 +97,7 @@ test.describe('saved chats', () => {
     await box(page).fill('an NPC')
     await box(page).press('Enter')
     await expect(replies(page).last()).toContainText('The wildcard.')
+    await expect(box(page)).toBeEnabled() // the reply finished, so it's saved
 
     await page.reload()
 
@@ -120,7 +121,8 @@ test.describe('saved chats', () => {
     await expect(page.getByText('Ask your Co-DM for an NPC')).toBeVisible()
     await box(page).fill('the second chat')
     await box(page).press('Enter')
-    await expect(replies(page).last()).toContainText('ideas about: the second chat')
+    await expect(replies(page).last()).toContainText('The wildcard.')
+    await expect(box(page)).toBeEnabled() // the reply finished, so it's saved
 
     await page.reload()
 

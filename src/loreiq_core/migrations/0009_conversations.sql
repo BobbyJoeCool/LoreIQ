@@ -9,9 +9,10 @@
 -- saved message; the campaign's "latest" chat is the one with the newest.
 --
 -- Replies are saved when their stream ends, as the chat screen shows them:
--- "done", "stopped" (the DM pressed Stop; the text so far is kept, and a stop
--- before any text saves no reply), or "failed" (the model failed partway). A
--- failed reply is never sent to the model again. `sources` is a JSON snapshot of
+-- "done", "stopped" (the DM pressed Stop; the text so far is kept), or
+-- "failed" (the model failed partway). A stop or failure before any text saves
+-- nothing: the DM's message goes back to the text box. A failed reply is never
+-- sent to the model again. `sources` is a JSON snapshot of
 -- the lore a reply was given, as in live_cards.
 
 CREATE TABLE conversations (

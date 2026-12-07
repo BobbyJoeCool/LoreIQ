@@ -102,8 +102,9 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     dispatch({ type: 'start', text, userId, replyId })
 
     let received = ''
+    const startsNew = state.conversationId === null
     try {
-      const earlier = state.conversationId === null ? earlierTurns(state.turns) : []
+      const earlier = startsNew ? earlierTurns(state.turns) : []
       const events = streamChat(campaignId, state.conversationId, text, abort.signal, earlier)
       for await (const event of events) {
         if (event.type === 'conversation') {
@@ -127,9 +128,15 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
       }
     } catch (error) {
       if (isAbort(error)) {
-        // Stopped by the DM: keep whatever arrived.
-        if (received) dispatch({ type: 'finish', id: replyId, state: 'stopped' })
-        else dispatch({ type: 'remove', ids: [replyId] })
+        // Stopped by the DM: keep whatever arrived. With nothing yet, the server
+        // saved nothing either, so the message goes back in the box (D127).
+        if (received) {
+          dispatch({ type: 'finish', id: replyId, state: 'stopped' })
+        } else {
+          dispatch({ type: 'remove', ids: [userId, replyId] })
+          dispatch({ type: 'draft', text })
+          if (startsNew) dispatch({ type: 'conversation', id: null })
+        }
       } else {
         const problem =
           error instanceof ChatError
@@ -138,9 +145,11 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
         if (received) {
           dispatch({ type: 'finish', id: replyId, state: 'failed' })
         } else {
-          // Nothing arrived: take the message back so the DM can retry it.
+          // Nothing arrived: take the message back so the DM can retry it. A new
+          // conversation the server started is gone again, with nothing in it.
           dispatch({ type: 'remove', ids: [userId, replyId] })
           dispatch({ type: 'draft', text })
+          if (startsNew) dispatch({ type: 'conversation', id: null })
         }
         dispatch({ type: 'problem', problem })
         onFailure?.()

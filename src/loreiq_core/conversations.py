@@ -17,10 +17,10 @@ What gets saved follows what the chat screen shows (D123):
 - A conversation is created once its first reply starts. A reply that never
   starts (Ollama down, the DM pressed Stop first) saves nothing.
 - The DM's message and the reply are saved when the reply's stream ends: "done";
-  "stopped" with the text so far (a stop before any text saves the message
-  alone); or "failed" partway, kept but never sent to the model again. A failure
-  before any text saves nothing, since the chat screen puts the message back in
-  the text box to try again.
+  "stopped" with the text so far; or "failed" partway, kept but never sent to
+  the model again. A stop or a failure before any text saves nothing, since the
+  chat screen puts the message back in the text box to try again (D127).
+  A new conversation left with nothing saved is deleted again.
 - Each conversation's title starts as its first message, shortened.
 
 GET /api/campaigns/{id}/conversations lists a campaign's chats, newest activity
@@ -440,9 +440,10 @@ async def chat(
         if text:
             turn = (text, state, reply.sources)
             save_turn(db_path, conversation_id, body.message, asked_at, turn, earlier)
-        elif state != "failed":
-            # A reply with no text keeps the message alone. A failure before any
-            # text keeps nothing: the chat screen puts the message back in the box.
+        elif state == "done":
+            # A finished reply with no text keeps the message alone. A stop or a
+            # failure before any text keeps nothing: the chat screen puts the
+            # message back in the box (D127).
             save_turn(db_path, conversation_id, body.message, asked_at, None, earlier)
         if body.conversation_id is None:
             drop_if_empty(db_path, conversation_id)
