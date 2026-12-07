@@ -134,9 +134,14 @@ test.describe('saved chats', () => {
     await box(page).press('Enter')
     await expect(replies(page).last()).toContainText('The wildcard.')
 
-    const saved = await (await request.get(`/api/campaigns/${campaign.id}/conversations/latest`)).json()
+    const latest = async () =>
+      (await request.get(`/api/campaigns/${campaign.id}/conversations/latest`)).json()
 
-    expect(saved.title).toBe('a rumor')
-    expect(saved.messages.map((message: { role: string }) => message.role)).toEqual(['user', 'assistant'])
+    expect((await latest()).messages.map((message: { role: string }) => message.role)).toEqual([
+      'user',
+      'assistant',
+    ])
+    // The Prep model titles it a moment later; the fake answers '"About a rumor."'.
+    await expect.poll(async () => (await latest()).title).toBe('About a rumor')
   })
 })

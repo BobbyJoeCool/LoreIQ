@@ -1,12 +1,13 @@
 """Saved Prep chats (step 5.1): what the chat saves, and the routes that read it back."""
 
 import pytest
+from conftest import wait_for_titles
 from test_chat import RecordingModel, all_events, events
 
 import fake_ollama
 from loreiq_core import db
-from loreiq_core.conversations import MAX_TITLE, short_title
 from loreiq_core.models import Message, ModelError
+from loreiq_core.titles import MAX_TITLE, short_title
 
 
 def new_campaign(client, name="Zaonus") -> int:
@@ -61,7 +62,6 @@ def test_a_first_message_starts_a_saved_conversation(client):
     assert response.status_code == 200
     saved = latest(client, campaign)
     assert saved["id"] == conversation_id(response)
-    assert saved["title"] == "a shady innkeeper"
     reply = "".join(e["text"] for e in events(response) if e["type"] == "token")
     assert turns(saved) == [("user", "a shady innkeeper", None), ("assistant", reply, "done")]
     assert saved["messages"][1]["sources"] == {
@@ -95,7 +95,7 @@ def test_without_a_conversation_id_each_message_starts_a_new_conversation(client
     two = conversation_id(chat(client, campaign, "second"))
 
     assert one != two
-    assert [c["title"] for c in listed(client, campaign)] == ["second", "first"]
+    assert [c["id"] for c in listed(client, campaign)] == [two, one]
 
 
 def test_a_reply_that_fails_partway_is_saved_as_failed_and_not_sent_again(make_client):
@@ -216,11 +216,23 @@ def test_a_long_word_is_cut_where_it_has_to_be():
     assert title == "x" * (MAX_TITLE - 1) + "…"
 
 
-def test_the_title_is_the_first_message_not_a_later_one(client):
+class NoTitles(RecordingModel):
+    """Replies, but fails every title request, so the stand-in title stays."""
+
+    async def chat_stream(self, model, messages, options=None):
+        if messages[0].role != "system":
+            raise ModelError("no titles here")
+        async for piece in super().chat_stream(model, messages, options):
+            yield piece
+
+
+def test_the_stand_in_title_is_the_first_message_not_a_later_one(make_client):
+    client = make_client(model=NoTitles())
     campaign = new_campaign(client)
     first = conversation_id(chat(client, campaign, "an NPC"))
 
     chat(client, campaign, "something else", conversation=first)
+    wait_for_titles(client)
 
     assert latest(client, campaign)["title"] == "an NPC"
 
@@ -254,7 +266,7 @@ def test_one_conversation_is_read_by_id(client):
     response = client.get(f"/api/campaigns/{campaign}/conversations/{first}")
 
     assert response.status_code == 200
-    assert response.json()["title"] == "an NPC"
+    assert response.json()["id"] == first
     assert [m["role"] for m in response.json()["messages"]] == ["user", "assistant"]
 
 
@@ -299,7 +311,7 @@ def test_a_paired_phone_can_read_the_history(client, make_device):
     chat(client, campaign, "an NPC")
     phone = make_device()
 
-    assert [c["title"] for c in listed(phone, campaign)] == ["an NPC"]
+    assert len(listed(phone, campaign)) == 1
 
 
 def test_an_unpaired_phone_cant_read_the_history(client, make_device):
@@ -360,7 +372,6 @@ def test_expand_saves_the_card_as_the_conversations_opening_turns(client):
     )
 
     saved = latest(client, campaign)
-    assert saved["title"] == "NPC in Brinemoor"
     assert [(r, c) for r, c, _ in turns(saved)][:3] == [
         ("user", "NPC in Brinemoor"),
         ("assistant", "1. Mara\n2. Tobin\n3. Wex"),

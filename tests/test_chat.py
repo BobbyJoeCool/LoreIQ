@@ -128,6 +128,7 @@ class RecordingModel:
         self.model: str | None = None
         self.options: RunOptions | None = None
         self.loaded: list[tuple[str, RunOptions]] = []
+        self.title_requests: list[tuple[str, list[Message], RunOptions | None]] = []
 
     async def list_models(self) -> list[str]:
         return [model.name for model in await self.installed_models()]
@@ -141,6 +142,11 @@ class RecordingModel:
     async def chat_stream(
         self, model: str, messages: Sequence[Message], options: RunOptions | None = None
     ) -> AsyncIterator[str]:
+        if messages and messages[0].role != "system":
+            # A chat title (titles.py): the only request without a system message.
+            self.title_requests.append((model, list(messages), options))
+            yield "A test title"
+            return
         self.sent = list(messages)
         self.model = model
         self.options = options

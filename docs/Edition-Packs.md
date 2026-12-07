@@ -89,6 +89,8 @@ A template is a Markdown prompt with placeholders that LoreIQ fills in:
 
 A quick button's template is the DM's message; the Live persona, the campaign and the lore go in the system message, as in the chat. A template that uses `{lore}` gets the lore in its own text instead. The CoDM pack's templates use only `{input}`.
 
+A template named `title`, if the pack has one, writes the titles of saved chats: after a new chat's first reply, LoreIQ fills its `{input}` with that first exchange ("The DM asked: … The Co-DM answered: …") and sends it to the Prep model on its own, with no persona. The answer's first line becomes the chat's title, without quotes or ending punctuation. A pack without a `title` template leaves each chat titled by its first message, shortened. The CoDM pack's asks for 3 to 6 words in sentence case.
+
 Any other name in braces stops the pack from loading. So do positional (`{}`, `{0}`) and formatted (`{lore:>10}`) placeholders. Write `{{` and `}}` for a literal brace. Templates hold text, not logic: there are no conditions or loops.
 
 ## Quick buttons

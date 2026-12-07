@@ -12,7 +12,8 @@
     "tavern": "templates/tavern.md",
     "rumor": "templates/rumor.md",
     "complication": "templates/complication.md",
-    "name": "templates/name.md"
+    "name": "templates/name.md",
+    "title": "templates/title.md"
   },
   "quick_buttons": [
     {

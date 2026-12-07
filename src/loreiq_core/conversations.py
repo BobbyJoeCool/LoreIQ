@@ -21,14 +21,14 @@ What gets saved follows what the chat screen shows (D123):
   the model again. A stop or a failure before any text saves nothing, since the
   chat screen puts the message back in the text box to try again (D127).
   A new conversation left with nothing saved is deleted again.
-- Each conversation's title starts as its first message, shortened.
+- Each conversation's title starts as its first message, shortened; once the
+  first reply is saved, the Prep model writes a better one (titles.py).
 
 GET /api/campaigns/{id}/conversations lists a campaign's chats, newest activity
 first; /latest is the one the chat screen continues; /{conversation_id} reads one.
 """
 
 import logging
-import re
 import sqlite3
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -60,15 +60,13 @@ from loreiq_core.db import connect, get_db, utc_now
 from loreiq_core.errors import api_error
 from loreiq_core.model_settings import request_config
 from loreiq_core.models import ChatModel, ModelError, get_chat_model
-from loreiq_core.pack import Mode
+from loreiq_core.pack import Mode, active_pack
+from loreiq_core.titles import short_title, write_title
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
 
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
-
-# A title cut from the first message stops at a word break before this many characters.
-MAX_TITLE = 60
 
 ReplyState = Literal["done", "stopped", "failed"]
 
@@ -118,8 +116,17 @@ class ChatRequest(BaseModel):
             raise ValueError("Earlier turns can only start a new conversation.")
         return self
 
+    def first_exchange(self, reply: str) -> tuple[str, str]:
+        """A new conversation's first message from the DM and the reply to it:
+        an Expand's opening turns, or this message and its reply."""
+        asked = next((t.content for t in self.earlier if t.role == "user"), None)
+        answered = next((t.content for t in self.earlier if t.role == "assistant"), None)
+        if asked is not None and answered is not None:
+            return asked, answered
+        return asked or self.message, reply
+
     def title(self) -> str:
-        """A new conversation's title: its first message from the DM, shortened."""
+        """A new conversation's stand-in title: its first message from the DM, shortened."""
         first = next((turn.content for turn in self.earlier if turn.role == "user"), self.message)
         return short_title(first)
 
@@ -180,18 +187,6 @@ NOT_FOUND = {
 
 
 # --- Queries -----------------------------------------------------------------------------
-
-
-def short_title(message: str) -> str:
-    """The first message as a title: one line, cut at a word break if it's long."""
-    text = re.sub(r"\s+", " ", message).strip()
-    if len(text) <= MAX_TITLE:
-        return text
-    cut = text[: MAX_TITLE - 1]
-    space = cut.rfind(" ")
-    if space > MAX_TITLE // 2:
-        cut = cut[:space]
-    return cut.rstrip(" .,;:-") + "…"
 
 
 def conversation_not_found(conversation_id: int):
@@ -440,6 +435,8 @@ async def chat(
         if text:
             turn = (text, state, reply.sources)
             save_turn(db_path, conversation_id, body.message, asked_at, turn, earlier)
+            if body.conversation_id is None and state != "failed":
+                start_title(request, conversation_id, body, text)
         elif state == "done":
             # A finished reply with no text keeps the message alone. A stop or a
             # failure before any text keeps nothing: the chat screen puts the
@@ -468,6 +465,28 @@ async def chat(
         if not saved:
             save("stopped")
         await reply.rest.aclose()
+
+
+def start_title(request: Request, conversation_id: int, body: ChatRequest, reply: str) -> None:
+    """Have the Prep model title a new conversation, in the background (D128)."""
+    asked, answered = body.first_exchange(reply)
+    try:
+        config = request_config("prep", request)
+    except sqlite3.Error:
+        logger.exception("couldn't read the Prep model's settings for a title")
+        return
+    request.app.state.title_writer.start(
+        write_title(
+            request.app.state.db_path,
+            request.app.state.chat_model,
+            config,
+            active_pack(),
+            conversation_id,
+            body.title(),
+            asked,
+            answered,
+        )
+    )
 
 
 # --- Reading -------------------------------------------------------------------------------

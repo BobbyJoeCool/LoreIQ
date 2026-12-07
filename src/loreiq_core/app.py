@@ -15,6 +15,7 @@ from loreiq_core.ollama import OllamaClient
 from loreiq_core.pack import activate
 from loreiq_core.search_index import Indexer
 from loreiq_core.settings import Settings
+from loreiq_core.titles import TitleWriter
 from loreiq_core.ui import add_ui_routes
 from loreiq_core.vault_import import ImportJobs
 from loreiq_core.vault_watch import VaultWatcher
@@ -47,6 +48,7 @@ def create_app(
     indexer = Indexer(db_path, chat_model, settings.embed_model)
     vault_jobs = ImportJobs(db_path, after_import=indexer.poke)
     vault_watcher = VaultWatcher(db_path, vault_jobs)
+    title_writer = TitleWriter()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -58,6 +60,7 @@ def create_app(
         if watch_vaults:
             vault_watcher.start()  # also imports every vault once, to catch up
         yield
+        await title_writer.stop()
         await vault_watcher.stop()
         vault_jobs.shutdown()
         await indexer.stop()
@@ -71,6 +74,7 @@ def create_app(
     app.state.vault_jobs = vault_jobs
     app.state.indexer = indexer
     app.state.vault_watcher = vault_watcher
+    app.state.title_writer = title_writer
     app.state.access = access = Access(settings, db_path)
     # Before routing: the Host check and pairing cover the UI's pages too.
     app.add_middleware(AccessMiddleware, access=access)
