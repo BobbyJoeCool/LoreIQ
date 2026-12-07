@@ -9,6 +9,9 @@ reply the DM is reading is never held up by it.
 The model's title replaces the stand-in only if the stand-in is still there, so
 a title the DM changed in the meantime stays. If the model fails, or the pack
 has no `title` template, the stand-in stays.
+
+On the Mac, the DM can rename a chat or a Live day (step 5.5): `TitleChange` is
+the body both rename routes take.
 """
 
 import asyncio
@@ -17,6 +20,9 @@ import re
 import sqlite3
 from dataclasses import replace
 from pathlib import Path
+from typing import Annotated
+
+from pydantic import BaseModel, BeforeValidator, StringConstraints
 
 from loreiq_core.db import connect
 from loreiq_core.model_settings import ModeConfig
@@ -32,6 +38,8 @@ TITLE_TOKENS = 24
 # How much of the first reply the model reads: the start says what it's about.
 REPLY_CHARS = 1500
 TEMPLATE = "title"
+# The longest title the DM can give a chat or a Live day.
+MAX_RENAMED_TITLE = 80
 
 
 def short_title(text: str) -> str:
@@ -44,6 +52,25 @@ def short_title(text: str) -> str:
     if space > MAX_TITLE // 2:
         cut = cut[:space]
     return cut.rstrip(" .,;:-") + "…"
+
+
+def one_line(value: object) -> object:
+    """Whitespace runs, line breaks included, as one space, trimmed."""
+    return re.sub(r"\s+", " ", value).strip() if isinstance(value, str) else value
+
+
+RenamedTitle = Annotated[
+    str,
+    BeforeValidator(one_line),
+    StringConstraints(min_length=1, max_length=MAX_RENAMED_TITLE),
+]
+
+
+class TitleChange(BaseModel):
+    """A title the DM gives a chat or a Live day: one line of 1 to 80 characters,
+    trimmed. The model never writes over it."""
+
+    title: RenamedTitle
 
 
 def title_input(asked: str, answered: str) -> str:

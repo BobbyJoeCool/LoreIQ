@@ -85,9 +85,11 @@ Before v2, four smaller releases are planned: an Obsidian plugin (v1.1.0), optio
 
 8. At the table, open the **Live** tab: one tap on **NPC**, **Tavern**, **Rumor**, **Complication** or **Name** gives three short options grounded in your lore, and an optional line of context ("in Brinemoor", "a dwarf") steers the next tap. Results stay in the campaign's Live feed until you clear it, newest at the bottom just above the buttons; **Again** asks once more, and **Expand** on an option carries it into the chat for more detail. On a phone the buttons sit at the bottom of the screen in thumb reach (or in a column on the left with the phone on its side), and the screen stays on where the browser allows it (HTTPS, or the Mac itself).
 
-9. **Settings** (in the header) picks each mode's model from the ones Ollama has installed, and how long each stays loaded after use. Live runs a small model so answers come in seconds, kept loaded for 30 minutes by default, and opening the Live screen loads it ahead of the first tap. The screen warns when the two models may not fit in memory together.
+9. Every chat is saved. The **History** tab lists them newest first, each titled by the model from its first message, along with each day of Live play. Open one to read it back, sources and all; the latest chat continues on the Chat tab, and **New chat** starts another. On the Mac, **Rename** and **Delete** sit beside each title.
 
-10. To use Live from a phone at the table, start LoreIQ with LAN access on, then pair the phone:
+10. **Settings** (in the header) picks each mode's model from the ones Ollama has installed, and how long each stays loaded after use. Live runs a small model so answers come in seconds, kept loaded for 30 minutes by default, and opening the Live screen loads it ahead of the first tap. The screen warns when the two models may not fit in memory together.
+
+11. To use Live from a phone at the table, start LoreIQ with LAN access on, then pair the phone:
 
     ```bash
     uv run loreiq --lan
@@ -95,7 +97,7 @@ Before v2, four smaller releases are planned: an Obsidian plugin (v1.1.0), optio
 
     On the Mac, open **Settings**: under **Phone access** are two QR codes, one for the Mac's IP address (works on every phone) and one for its `.local` name (keeps working when the router gives the Mac a new address, though some Android phones can't open it). Scan one with the phone's camera, on the same Wi-Fi as the Mac; it opens LoreIQ and pairs the phone at that address, which stays paired from then on. **Unpair all devices** cuts off every paired phone (they scan a new code to pair again). macOS may ask whether Python may accept incoming connections the first time: allow it, or the phone can't connect.
 
-    A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair, and LoreIQ refuses changes started by any other website. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; nothing leaves your Wi-Fi.
+    A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign, renaming or deleting saved chats and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair, and LoreIQ refuses changes started by any other website. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; nothing leaves your Wi-Fi.
 
 If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it.
 

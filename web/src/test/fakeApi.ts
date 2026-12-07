@@ -127,6 +127,12 @@ const GB = 1_000_000_000
 
 /** What GET /api/model-settings answers: Live on fake-small, Prep on fake-model. */
 /** A day of Live play with its cards (oldest first). */
+/** A rename's title as the server takes it: one line, 1 to 80 characters; else null. */
+function renamedTitle(body: Record<string, unknown>): string | null {
+  const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim() : ''
+  return title && title.length <= 80 ? title : null
+}
+
 export function liveDay(id: number, title: string | null, startedAt: string, cards: LiveCard[]): LiveDay {
   return {
     id,
@@ -299,9 +305,10 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (!state.liveDays.has(campaignId)) state.liveDays.set(campaignId, [])
     return state.liveDays.get(campaignId)!
   }
-  const handleLiveDays = (method: string, path: string): Response | null => {
+  const handleLiveDays = (method: string, path: string, body: Record<string, unknown>): Response | null => {
     const match = path.match(/^\/api\/campaigns\/(\d+)\/live-days(?:\/(\d+))?$/)
-    if (!match || method !== 'GET') return null
+    if (!match || !['GET', 'PATCH', 'DELETE'].includes(method)) return null
+    if (method !== 'GET' && !match[2]) return null
     const campaignId = Number(match[1])
     if (!state.campaigns.some((item) => item.id === campaignId)) {
       return error(404, 'campaign_not_found', "That campaign doesn't exist.")
@@ -309,7 +316,21 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     const days = daysOf(campaignId)
     if (match[2]) {
       const one = days.find((item) => item.id === Number(match[2]))
-      return one ? Response.json(one) : error(404, 'live_day_not_found', 'No such day.')
+      if (!one) return error(404, 'live_day_not_found', 'No such day.')
+      if (method === 'PATCH') {
+        const title = renamedTitle(body)
+        if (title === null) return error(422, 'validation_error', 'A title is 1 to 80 characters.')
+        one.title = title
+        const { cards: _cards, ...summary } = one
+        return Response.json(summary)
+      }
+      if (method === 'DELETE') {
+        days.splice(days.indexOf(one), 1)
+        const gone = new Set(one.cards.map((card) => card.id))
+        state.cards.set(campaignId, cardsOf(campaignId).filter((card) => !gone.has(card.id)))
+        return new Response(null, { status: 204 })
+      }
+      return Response.json(one)
     }
     const sorted = [...days].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
     return Response.json({ days: sorted.map(({ cards: _cards, ...summary }) => summary) })
@@ -359,6 +380,10 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     (method: string, path: string) => method === 'PUT' && path.startsWith('/api/model-settings/'),
     (method: string, path: string) => method === 'DELETE' && /^\/api\/campaigns\/\d+$/.test(path),
     (_method: string, path: string) => path.startsWith('/api/lan'),
+    // Renaming and deleting saved chats and Live days (D121).
+    (method: string, path: string) =>
+      ['PATCH', 'DELETE'].includes(method) &&
+      /^\/api\/campaigns\/\d+\/(?:conversations|live-days)\/\d+$/.test(path),
   ]
   const handleAccess = (method: string, path: string): Response | null => {
     if (path === '/api/access') return Response.json({ device: state.device, lan: state.lan.enabled })
@@ -500,7 +525,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (vaultResponse) return vaultResponse
     const liveResponse = handleLive(method, path, (body ?? {}) as Record<string, unknown>)
     if (liveResponse) return liveResponse
-    const daysResponse = handleLiveDays(method, path)
+    const daysResponse = handleLiveDays(method, path, body)
     if (daysResponse) return daysResponse
     const accessResponse = handleAccess(method, path)
     if (accessResponse) return accessResponse
@@ -586,6 +611,24 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       })
     }
     const conversations = path.match(/^\/api\/campaigns\/(\d+)\/conversations(?:\/(latest|\d+))?$/)
+    if (conversations && conversations[2] && conversations[2] !== 'latest' && ['PATCH', 'DELETE'].includes(method)) {
+      const campaignId = Number(conversations[1])
+      if (!state.campaigns.some((item) => item.id === campaignId)) {
+        return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+      }
+      const saved = conversationsOf(campaignId)
+      const one = saved.find((item) => item.id === Number(conversations[2]))
+      if (!one) return error(404, 'conversation_not_found', 'No such conversation.')
+      if (method === 'DELETE') {
+        saved.splice(saved.indexOf(one), 1)
+        return new Response(null, { status: 204 })
+      }
+      const title = renamedTitle(body)
+      if (title === null) return error(422, 'validation_error', 'A title is 1 to 80 characters.')
+      one.title = title
+      const { id, created_at, updated_at } = one
+      return Response.json({ id, title, created_at, updated_at })
+    }
     if (conversations && method === 'GET') {
       const campaignId = Number(conversations[1])
       if (!state.campaigns.some((item) => item.id === campaignId)) {

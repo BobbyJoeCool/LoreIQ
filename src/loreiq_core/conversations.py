@@ -26,6 +26,8 @@ What gets saved follows what the chat screen shows (D123):
 
 GET /api/campaigns/{id}/conversations lists a campaign's chats, newest activity
 first; /latest is the one the chat screen continues; /{conversation_id} reads one.
+PATCH /{conversation_id} renames it and DELETE deletes it, on the Mac only (D118,
+D121). A reply still streaming into a deleted conversation is dropped, not saved.
 """
 
 import logging
@@ -35,9 +37,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from loreiq_core.access import MAC_ONLY, require_mac
 from loreiq_core.campaigns import Campaign, fetch
 from loreiq_core.chat import (
     MAX_HISTORY,
@@ -61,7 +64,7 @@ from loreiq_core.errors import api_error
 from loreiq_core.model_settings import request_config
 from loreiq_core.models import ChatModel, ModelError, get_chat_model
 from loreiq_core.pack import Mode, active_pack
-from loreiq_core.titles import short_title, write_title
+from loreiq_core.titles import TitleChange, short_title, write_title
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -514,3 +517,52 @@ def get_conversation(campaign_id: int, conversation_id: int, db: Db) -> Conversa
     fetch(db, campaign_id)
     check_conversation(db, campaign_id, conversation_id)
     return read_conversation(db, conversation_id)
+
+
+# --- Renaming and deleting ---------------------------------------------------------------
+
+
+@router.patch(
+    "/campaigns/{campaign_id}/conversations/{conversation_id}", responses=NOT_FOUND | MAC_ONLY
+)
+def rename_conversation(
+    campaign_id: int, conversation_id: int, body: TitleChange, request: Request, db: Db
+) -> ConversationSummary:
+    """Give a chat the DM's own title; the Prep model's title never replaces it.
+    Its last activity stays as it was, so renaming doesn't make it the current chat."""
+    require_mac(request)
+    fetch(db, campaign_id)
+    cursor = db.execute(
+        "UPDATE conversations SET title = ? WHERE id = ? AND campaign_id = ?",
+        (body.title, conversation_id, campaign_id),
+    )
+    if cursor.rowcount == 0:
+        raise conversation_not_found(conversation_id)
+    db.commit()
+    row = db.execute(
+        "SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?",
+        (conversation_id,),
+    ).fetchone()
+    return ConversationSummary(**dict(row))
+
+
+@router.delete(
+    "/campaigns/{campaign_id}/conversations/{conversation_id}",
+    status_code=204,
+    responses=NOT_FOUND | MAC_ONLY,
+)
+def delete_conversation(
+    campaign_id: int, conversation_id: int, request: Request, db: Db
+) -> Response:
+    """Delete a chat and all its messages. If it was the current chat, the chat
+    screen's next message starts a new one."""
+    require_mac(request)
+    fetch(db, campaign_id)
+    cursor = db.execute(
+        "DELETE FROM conversations WHERE id = ? AND campaign_id = ?",
+        (conversation_id, campaign_id),
+    )
+    if cursor.rowcount == 0:
+        raise conversation_not_found(conversation_id)
+    db.commit()
+    return Response(status_code=204)

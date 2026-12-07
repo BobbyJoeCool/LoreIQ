@@ -422,3 +422,161 @@ def test_invalid_earlier_turns_are_rejected(client, extra):
     response = client.post(f"/api/campaigns/{campaign}/chat", json={"message": "hi", **extra})
 
     assert response.status_code == 422
+
+
+# --- Renaming and deleting (step 5.5) -------------------------------------------------------
+
+
+def conversation_path(campaign: int, conversation: int) -> str:
+    return f"/api/campaigns/{campaign}/conversations/{conversation}"
+
+
+def rename(client, campaign: int, conversation: int, title):
+    return client.patch(conversation_path(campaign, conversation), json={"title": title})
+
+
+def test_a_chat_is_renamed(client):
+    campaign = new_campaign(client)
+    first = conversation_id(chat(client, campaign, "an NPC"))
+    before = latest(client, campaign)
+
+    response = rename(client, campaign, first, "  The   smuggler\nat the docks ")
+    wait_for_titles(client)  # the model's title, if still to come, leaves it alone
+
+    assert response.status_code == 200, response.text
+    assert response.json()["title"] == "The smuggler at the docks"
+    after = latest(client, campaign)
+    assert after["title"] == "The smuggler at the docks"
+    assert after["updated_at"] == before["updated_at"]
+
+
+def test_renaming_an_older_chat_doesnt_make_it_current(client):
+    campaign = new_campaign(client)
+    older = conversation_id(chat(client, campaign, "older"))
+    newer = conversation_id(chat(client, campaign, "newer"))
+
+    rename(client, campaign, older, "Renamed")
+
+    assert latest(client, campaign)["id"] == newer
+    assert [c["id"] for c in listed(client, campaign)] == [newer, older]
+
+
+@pytest.mark.parametrize("title", ["", "   \n ", "x" * 81, None, 7])
+def test_a_title_must_be_1_to_80_characters(client, title):
+    campaign = new_campaign(client)
+    first = conversation_id(chat(client, campaign, "an NPC"))
+    wait_for_titles(client)
+    before = latest(client, campaign)["title"]
+
+    assert rename(client, campaign, first, title).status_code == 422
+    assert latest(client, campaign)["title"] == before
+
+
+def test_an_80_character_title_is_kept_whole(client):
+    campaign = new_campaign(client)
+    first = conversation_id(chat(client, campaign, "an NPC"))
+
+    assert rename(client, campaign, first, "x" * 80).json()["title"] == "x" * 80
+
+
+def test_only_a_chat_in_this_campaign_is_renamed(client):
+    zaonus = new_campaign(client, "Zaonus")
+    other = new_campaign(client, "Tidewatch")
+    theirs = conversation_id(chat(client, other, "hello"))
+    wait_for_titles(client)
+    before = latest(client, other)["title"]
+
+    response = rename(client, zaonus, theirs, "Mine now")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "conversation_not_found"
+    assert latest(client, other)["title"] == before
+
+
+@pytest.mark.parametrize("method", ["patch", "delete"])
+def test_renaming_or_deleting_in_an_unknown_campaign_is_a_404(client, method):
+    response = client.request(method.upper(), conversation_path(999, 1), json={"title": "x"})
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "campaign_not_found"
+
+
+def test_a_chat_is_deleted_with_its_messages(client):
+    campaign = new_campaign(client)
+    older = conversation_id(chat(client, campaign, "older"))
+    newer = conversation_id(chat(client, campaign, "newer"))
+
+    response = client.delete(conversation_path(campaign, newer))
+
+    assert response.status_code == 204
+    assert client.get(conversation_path(campaign, newer)).status_code == 404
+    assert [c["id"] for c in listed(client, campaign)] == [older]
+    assert latest(client, campaign)["id"] == older  # the chat screen continues this one now
+    connection = db.connect(client.app.state.db_path)
+    try:
+        left = connection.execute(
+            "SELECT count(*) FROM conversation_messages WHERE conversation_id = ?", (newer,)
+        ).fetchone()[0]
+    finally:
+        connection.close()
+    assert left == 0
+
+
+def test_a_deleted_chat_cant_be_continued(client):
+    campaign = new_campaign(client)
+    first = conversation_id(chat(client, campaign, "an NPC"))
+    client.delete(conversation_path(campaign, first))
+
+    response = chat(client, campaign, "more", conversation=first)
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "conversation_not_found"
+
+
+def test_a_reply_ending_after_its_chat_was_deleted_saves_nothing(client):
+    from loreiq_core.conversations import NO_SOURCES, save_turn
+
+    campaign = new_campaign(client)
+    first = conversation_id(chat(client, campaign, "an NPC"))
+    client.delete(conversation_path(campaign, first))
+
+    save_turn(
+        client.app.state.db_path,
+        first,
+        "more",
+        "2026-12-06T00:00:00.000Z",
+        ("late reply", "done", NO_SOURCES),
+    )
+
+    connection = db.connect(client.app.state.db_path)
+    try:
+        left = connection.execute("SELECT count(*) FROM conversation_messages").fetchone()[0]
+    finally:
+        connection.close()
+    assert left == 0
+
+
+def test_deleting_an_unknown_chat_is_a_404(client):
+    campaign = new_campaign(client)
+
+    response = client.delete(conversation_path(campaign, 999))
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "conversation_not_found"
+
+
+def test_a_paired_phone_cant_rename_or_delete_a_chat(client, make_device):
+    campaign = new_campaign(client)
+    first = conversation_id(chat(client, campaign, "an NPC"))
+    wait_for_titles(client)
+    title = latest(client, campaign)["title"]
+    phone = make_device()
+
+    renamed = rename(phone, campaign, first, "From the phone")
+    deleted = phone.delete(conversation_path(campaign, first))
+
+    assert renamed.status_code == 403
+    assert renamed.json()["detail"]["code"] == "mac_only"
+    assert deleted.status_code == 403
+    assert deleted.json()["detail"]["code"] == "mac_only"
+    assert latest(client, campaign)["title"] == title

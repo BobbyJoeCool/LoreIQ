@@ -1,6 +1,7 @@
 // /campaigns/:id/history: the campaign's saved chats and days of Live play, newest
-// activity first. The current chat opens on the Chat screen, where it continues;
-// older chats and Live days open read-only (D119, D138).
+// activity first. Each opens read-only on its own page, where the Mac can rename
+// or delete it; the current chat's page links to the Chat screen to continue it
+// (D119, D138, D118).
 import { Link, useOutletContext } from 'react-router'
 import type { Campaign } from '../api/client'
 import { useConversations, useLiveDays } from '../api/queries'
@@ -47,7 +48,7 @@ export function HistoryList() {
         key: `chat-${chat.id}`,
         title: chat.title,
         updatedAt: chat.updated_at,
-        to: current ? `/campaigns/${campaign.id}/chat` : historyPath(campaign.id, chat.id),
+        to: historyPath(campaign.id, chat.id),
         tag: current ? 'Current' : undefined,
       }
     }),

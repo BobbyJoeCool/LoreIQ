@@ -34,7 +34,7 @@ describe('the History list', () => {
     expect(within(rows()[2]).getByText('Nov 2').tagName).toBe('TIME')
   })
 
-  it('tags the newest chat Current and opens it on the Chat screen', async () => {
+  it('tags the newest chat Current; its page leads on to the Chat screen', async () => {
     withChats()
     const { path } = renderRoute('/campaigns/1/history')
 
@@ -43,6 +43,8 @@ describe('the History list', () => {
     expect(within(rows()[1]).queryByText('Current')).not.toBeInTheDocument()
     await userEvent.click(within(first).getByRole('link', { name: 'Newest chat' }))
 
+    expect(path()).toBe('/campaigns/1/history/11')
+    await userEvent.click(await screen.findByRole('link', { name: 'Continue it on the Chat screen' }))
     expect(path()).toBe('/campaigns/1/chat')
   })
 
@@ -275,5 +277,166 @@ describe('Live days in History', () => {
     await userEvent.click(screen.getByRole('link', { name: 'History' }))
     await userEvent.click(await screen.findByRole('link', { name: /^Live — / }))
     expect(await screen.findByRole('article', { name: '🧑 NPC' })).toBeInTheDocument()
+  })
+})
+
+describe('renaming and deleting', () => {
+  function withHistory() {
+    const api = withChats()
+    api.liveDays.set(1, [
+      liveDay(70, null, '2026-11-25T19:00:00.000Z', [liveCard(1, { created_at: '2026-11-25T19:00:00.000Z' })]),
+    ])
+    return api
+  }
+
+  it('renames a chat, trimmed to one line', async () => {
+    const api = withHistory()
+    renderRoute('/campaigns/1/history/10')
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rename chat' })
+    const box = within(dialog).getByRole('textbox', { name: 'Title' })
+    expect(box).toHaveValue('Older rumor')
+    expect(box).toHaveAttribute('maxLength', '80')
+    await userEvent.clear(box)
+    await userEvent.type(box, '  The   smuggler ')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'The smuggler' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.calls.at(-3)).toMatchObject({ method: 'PATCH', path: '/api/campaigns/1/conversations/10', body: { title: 'The smuggler' } })
+    await userEvent.click(screen.getByRole('link', { name: '← All chats' }))
+    expect(await screen.findByRole('link', { name: 'The smuggler' })).toBeInTheDocument()
+  })
+
+  it('refuses an empty title with an error under the field', async () => {
+    const api = withHistory()
+    renderRoute('/campaigns/1/history/10')
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Rename chat' })
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Title' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), '   ')
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(within(dialog).getByText('Enter a title.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-invalid', 'true')
+    expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false)
+  })
+
+  it("shows the server's error when a rename fails", async () => {
+    const api = withHistory()
+    renderRoute('/campaigns/1/history/10')
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }))
+    api.fail = (method) => method === 'PATCH'
+    const dialog = await screen.findByRole('dialog', { name: 'Rename chat' })
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't rename the chat: Boom.")
+  })
+
+  it('deletes an older chat after confirming, back to the list', async () => {
+    withHistory()
+    const { path } = renderRoute('/campaigns/1/history/10')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete chat' })
+    expect(dialog).toHaveTextContent('Delete “Older rumor”? Its messages are deleted too. This can\'t be undone.')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete chat' }))
+
+    await waitFor(() => expect(path()).toBe('/campaigns/1/history'))
+    await screen.findByRole('list', { name: 'Saved chats' })
+    expect(screen.queryByRole('link', { name: 'Older rumor' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Newest chat' })).toBeInTheDocument()
+  })
+
+  it('Cancel keeps the chat', async () => {
+    const api = withHistory()
+    renderRoute('/campaigns/1/history/10')
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete chat' })
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.calls.some((call) => call.method === 'DELETE')).toBe(false)
+  })
+
+  it('deleting the current chat starts a new one on the Chat screen', async () => {
+    const api = withHistory()
+    renderRoute('/campaigns/1/chat')
+    await screen.findByText('A reply about Newest chat.')
+    await userEvent.click(screen.getByRole('link', { name: 'History' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Newest chat' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete chat' })
+    expect(dialog).toHaveTextContent("It's your current chat, so the Chat screen starts a new one.")
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete chat' }))
+    await screen.findByRole('list', { name: 'Saved chats' })
+    expect(screen.queryByText('Current')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: 'Chat' }))
+    const box = await screen.findByRole('textbox')
+    expect(screen.queryByText('A reply about Newest chat.')).not.toBeInTheDocument()
+    await userEvent.type(box, 'A new start{Enter}')
+    await waitFor(() => expect(api.calls.some((call) => call.path === '/api/campaigns/1/chat')).toBe(true))
+    const sent = api.calls.find((call) => call.path === '/api/campaigns/1/chat')
+    expect(sent?.body).not.toHaveProperty('conversation_id', 11)
+  })
+
+  it('renames a Live day', async () => {
+    withHistory()
+    renderRoute('/campaigns/1/history/live/70')
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rename Live day' })
+    expect(within(dialog).getByRole('textbox', { name: 'Title' })).toHaveValue('Live — Nov 25')
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Title' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), 'Ambush at the docks')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Ambush at the docks' })).toBeInTheDocument()
+  })
+
+  it('deletes a Live day, and its cards leave the Live screen', async () => {
+    fakeApi([campaign(1, 'Zaonus')])
+    const { path } = renderRoute('/campaigns/1/live')
+    await userEvent.click(await screen.findByRole('button', { name: '🧑 NPC' }))
+    await screen.findByRole('article', { name: '🧑 NPC' })
+    await userEvent.click(screen.getByRole('link', { name: 'History' }))
+    await userEvent.click(await screen.findByRole('link', { name: /^Live — / }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Live day' })
+    expect(dialog).toHaveTextContent('Its 1 card is deleted too, including any still on the Live screen.')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete Live day' }))
+    await waitFor(() => expect(path()).toBe('/campaigns/1/history'))
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: 'Live' }))
+    await screen.findByRole('button', { name: '🧑 NPC' })
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
+  })
+
+  it('a paired phone sees neither Rename nor Delete', async () => {
+    const api = withHistory()
+    api.device = 'paired'
+    renderRoute('/campaigns/1/history/10')
+    await screen.findByRole('heading', { level: 2, name: 'Older rumor' })
+
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  it('a paired phone sees neither on a Live day', async () => {
+    const api = withHistory()
+    api.device = 'paired'
+    renderRoute('/campaigns/1/history/live/70')
+    await screen.findByRole('heading', { level: 2, name: 'Live — Nov 25' })
+
+    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
   })
 })

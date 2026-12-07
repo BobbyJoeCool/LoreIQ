@@ -269,3 +269,134 @@ def test_a_long_day_keeps_its_first_cards_within_the_limit():
     text = day_title_input(many)
     assert len(text) <= DAY_CHARS
     assert text.count("\n- NPC") >= 3
+
+
+# --- Renaming and deleting (step 5.5) -------------------------------------------------------
+
+
+def day_path(campaign_id, day_id) -> str:
+    return f"/api/campaigns/{campaign_id}/live-days/{day_id}"
+
+
+def rename(client, campaign_id, day_id, title):
+    return client.patch(day_path(campaign_id, day_id), json={"title": title})
+
+
+def test_a_day_is_renamed(client, clock):
+    campaign = new_campaign(client)
+    tap(client, campaign)
+    (before,) = days(client, campaign)
+
+    response = rename(client, campaign, before["id"], "  Ambush at\nthe docks ")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {**before, "title": "Ambush at the docks"}
+    assert days(client, campaign) == [{**before, "title": "Ambush at the docks"}]
+
+
+def test_a_renamed_day_still_going_keeps_going_and_keeps_its_title(client, clock):
+    campaign = new_campaign(client)
+    tap(client, campaign)
+    (renamed,) = days(client, campaign)
+    rename(client, campaign, renamed["id"], "Ambush")
+    clock.now = "2026-12-06T01:00:00.000Z"  # six hours after its last card
+
+    tap(client, campaign, "complication")
+
+    (same,) = days(client, campaign)
+    assert same["id"] == renamed["id"]
+    assert same["card_count"] == 2
+    assert same["title"] == "Ambush"
+
+
+def test_a_renamed_day_is_not_titled_by_the_model(recording, clock):
+    model, client = recording
+    campaign = new_campaign(client)
+    tap(client, campaign)
+    rename(client, campaign, days(client, campaign)[0]["id"], "Ambush")
+    clock.now = "2026-12-07T00:00:00.000Z"
+
+    days(client, campaign)
+    wait_for_titles(client)
+
+    assert model.title_requests == []
+    assert days(client, campaign)[0]["title"] == "Ambush"
+
+
+@pytest.mark.parametrize("title", ["", "  ", "x" * 81])
+def test_a_days_title_must_be_1_to_80_characters(client, clock, title):
+    campaign = new_campaign(client)
+    tap(client, campaign)
+    day_id = days(client, campaign)[0]["id"]
+
+    assert rename(client, campaign, day_id, title).status_code == 422
+    assert days(client, campaign)[0]["title"] is None
+
+
+def test_a_day_is_deleted_with_its_cards(client, clock):
+    campaign = new_campaign(client)
+    tap(client, campaign, "npc", "the first day")
+    clock.now = "2026-12-06T12:00:00.000Z"
+    tap(client, campaign, "complication")
+    newer, older = days(client, campaign)
+
+    response = client.delete(day_path(campaign, newer["id"]))
+
+    assert response.status_code == 204
+    assert days(client, campaign) == [older]
+    assert client.get(day_path(campaign, newer["id"])).status_code == 404
+    # Its card leaves the Live screen too; the other day's stays.
+    assert [c["input"] for c in cards(client, campaign)["cards"]] == ["the first day"]
+
+
+def test_after_deleting_the_day_still_going_the_next_tap_starts_a_new_day(client, clock):
+    campaign = new_campaign(client)
+    tap(client, campaign)
+    (deleted,) = days(client, campaign)
+    client.delete(day_path(campaign, deleted["id"]))
+    clock.now = "2026-12-05T19:05:00.000Z"
+
+    tap(client, campaign, "complication")
+
+    (fresh,) = days(client, campaign)
+    assert fresh["id"] != deleted["id"]
+    assert fresh["card_count"] == 1
+    assert fresh["started_at"] == "2026-12-05T19:05:00.000Z"
+
+
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+def test_renaming_or_deleting_an_unknown_or_another_campaigns_day_is_a_404(client, clock, method):
+    mine, theirs = new_campaign(client), new_campaign(client, "Zaonus")
+    tap(client, theirs)
+    their_day = days(client, theirs)[0]["id"]
+
+    for day_id in (their_day, 999):
+        response = client.request(method, day_path(mine, day_id), json={"title": "Mine"})
+        assert response.status_code == 404
+        assert response.json()["detail"]["code"] == "live_day_not_found"
+    assert days(client, theirs)[0]["title"] is None
+
+
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+def test_renaming_or_deleting_a_day_in_an_unknown_campaign_is_a_404(client, method):
+    response = client.request(method, day_path(999, 1), json={"title": "x"})
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "campaign_not_found"
+
+
+def test_a_paired_phone_cant_rename_or_delete_a_day(client, clock, make_device):
+    campaign = new_campaign(client)
+    tap(client, campaign)
+    day_id = days(client, campaign)[0]["id"]
+    phone = make_device()
+
+    renamed = rename(phone, campaign, day_id, "From the phone")
+    deleted = phone.delete(day_path(campaign, day_id))
+
+    assert renamed.status_code == 403
+    assert renamed.json()["detail"]["code"] == "mac_only"
+    assert deleted.status_code == 403
+    assert deleted.json()["detail"]["code"] == "mac_only"
+    assert days(client, campaign)[0]["title"] is None
+    assert days(phone, campaign)[0]["card_count"] == 1

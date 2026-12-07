@@ -1,9 +1,16 @@
 // /campaigns/:id/history/:conversationId: a saved chat, read-only, with each
-// reply's sources. Continuing an older chat comes in v1.4.0 (D121).
+// reply's sources. Continuing an older chat comes in v1.4.0 (D121). On the Mac
+// it can be renamed or deleted (D118).
 import { useMemo } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { hasCode, type Campaign } from '../api/client'
-import { useConversation, useConversations } from '../api/queries'
+import {
+  useConversation,
+  useConversations,
+  useDeleteConversation,
+  useRenameConversation,
+} from '../api/queries'
+import { conversationKey, useChatStore } from '../chat/chatStore'
 import { MessageList } from '../chat/MessageList'
 import { savedTurns } from '../chat/useChat'
 import { Loading, Page } from '../ui/Page'
@@ -11,6 +18,7 @@ import pageStyles from '../ui/Page.module.css'
 import { parseId } from '../ui/parseId'
 import { QueryProblem } from '../ui/QueryProblem'
 import { useCurrentChatId } from './currentChat'
+import { HistoryActions } from './HistoryActions'
 import styles from './History.module.css'
 import { historyPath } from './historyPath'
 import { lastActive } from './when'
@@ -27,6 +35,17 @@ function SavedChat({ campaign, conversationId }: { campaign: Campaign; conversat
   const chats = useConversations(campaign.id)
   const currentId = useCurrentChatId(campaign, chats.data)
   const turns = useMemo(() => (chat.data ? savedTurns(chat.data, counter()) : []), [chat.data])
+  const rename = useRenameConversation(campaign.id)
+  const remove = useDeleteConversation(campaign.id)
+  const store = useChatStore()
+  const navigate = useNavigate()
+
+  function deleted() {
+    // The chat screen had this chat open: its next message starts a new one.
+    const key = conversationKey(campaign)
+    if (store.get(key).conversationId === conversationId) store.dispatch(key, { type: 'new' })
+    void navigate(historyPath(campaign.id))
+  }
 
   if (chat.isPending) return <Loading what="the chat" />
   if (hasCode(chat.error, 'conversation_not_found')) return <ChatNotFound campaignId={campaign.id} />
@@ -43,7 +62,21 @@ function SavedChat({ campaign, conversationId }: { campaign: Campaign; conversat
       <p className={styles.back}>
         <Link to={historyPath(campaign.id)}>← All chats</Link>
       </p>
-      <h2 className={pageStyles.heading}>{chat.data.title}</h2>
+      <div className={styles.top}>
+        <h2 className={pageStyles.heading}>{chat.data.title}</h2>
+        <HistoryActions
+          what="chat"
+          title={chat.data.title}
+          deleteWarning={
+            conversationId === currentId
+              ? "Its messages are deleted too. It's your current chat, so the Chat screen starts a new one."
+              : 'Its messages are deleted too.'
+          }
+          rename={(title) => rename.mutateAsync({ id: conversationId, title })}
+          remove={() => remove.mutateAsync(conversationId)}
+          onDeleted={deleted}
+        />
+      </div>
       <p className={styles.when}>
         Last active <time dateTime={chat.data.updated_at}>{lastActive(chat.data.updated_at)}</time>
       </p>
