@@ -2918,6 +2918,15 @@ export interface operations {
                     "application/json": components["schemas"]["CampaignErrorResponse"];
                 };
             };
+            /** @description The file is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {

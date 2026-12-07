@@ -548,3 +548,21 @@ def test_times_are_stored_as_the_app_stores_them(client, filled):
     assert again["live_days"][0]["updated_at"] == "2026-12-07T09:30:00.000Z"
     assert again["lore"][0]["created_at"] == "2026-12-07T09:30:00.123Z"
     assert client.get(f"/api/campaigns/{new}/live-days").status_code == 200
+
+
+def test_a_download_import_would_refuse_is_refused_too(client, filled, monkeypatch):
+    """Every file Download makes can be imported (Codex on #94; Bob: 500 MB both ways)."""
+    size = len(client.get(f"/api/campaigns/{filled['cid']}/export").content)
+    monkeypatch.setattr(campaign_transfer, "MAX_BYTES", size - 1)
+
+    response = client.get(f"/api/campaigns/{filled['cid']}/export")
+
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "export_too_large"
+    assert "more than Import can read back" in response.json()["detail"]["message"]
+    monkeypatch.setattr(campaign_transfer, "MAX_BYTES", size)
+    assert client.get(f"/api/campaigns/{filled['cid']}/export").status_code == 200
+
+
+def test_the_limit_is_500_mb():
+    assert campaign_transfer.MAX_BYTES == 500 * 1024 * 1024

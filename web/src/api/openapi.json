@@ -1278,6 +1278,16 @@
               }
             }
           },
+          "413": {
+            "description": "The file is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferErrorResponse"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Only the Mac may do this",
             "content": {

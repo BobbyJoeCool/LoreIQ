@@ -38,7 +38,7 @@ from loreiq_core.quick import CardState
 
 FORMAT = "loreiq-campaign"
 VERSION = 1  # bump when the format changes; older versions must keep importing
-MAX_BYTES = 50 * 1024 * 1024
+MAX_BYTES = 500 * 1024 * 1024  # import and download alike: every download can be imported
 IMPORTED = " (imported)"
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
@@ -503,6 +503,7 @@ def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
     responses={
         200: {"content": {"application/json": {}}, "description": "The campaign, as a file"},
         **NOT_FOUND,
+        **TOO_LARGE,
         **MAC_ONLY,
     },
     dependencies=[Depends(require_mac)],
@@ -512,8 +513,17 @@ def download_campaign(campaign_id: int, db: Db) -> Response:
     export = export_campaign(db, campaign_id)
     today = datetime.now(UTC).date().isoformat()
     name = file_name(export["campaign"]["name"], today)
+    content = json.dumps(export, ensure_ascii=False, indent=1).encode()
+    if len(content) > MAX_BYTES:
+        # Refused rather than offered as a backup that Import would turn away.
+        raise api_error(
+            413,
+            "export_too_large",
+            f"This campaign is over {MAX_BYTES // (1024 * 1024)} MB as a file,"
+            " more than Import can read back.",
+        )
     return Response(
-        content=json.dumps(export, ensure_ascii=False, indent=1),
+        content=content,
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
