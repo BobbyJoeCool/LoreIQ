@@ -25,3 +25,35 @@
   font-size: 0.9rem;
   color: var(--danger);
 }
+
+.muted {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  width: 100%;
+  margin-bottom: 0.35rem;
+  padding: 0;
+}
+
+.choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+}
+
+/* The dialog opens inside the empty chat's centered text: read it from the left. */
+.dialogForm {
+  text-align: left;
+}

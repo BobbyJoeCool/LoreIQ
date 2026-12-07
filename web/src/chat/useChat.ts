@@ -9,10 +9,13 @@ import {
   getLatestConversation,
   isAbort,
   streamChat,
+  streamPrepChat,
   streamQuickChat,
   type ChatEvent,
   type Conversation,
   type EarlierTurn,
+  type PrepAction,
+  type PrepStart,
   type QuickButton,
 } from '../api/client'
 import type { Action, Turn } from './chatState'
@@ -23,6 +26,20 @@ export type { ChatProblem, Turn, TurnState } from './chatState'
 export const MAX_MESSAGE_LENGTH = 4000
 /** A quick button's context is one line, as on the Live screen. */
 export const MAX_QUICK_CONTEXT = 200
+
+/** A Prep action's input is at most this long, as the server allows. */
+export const MAX_ACTION_INPUT = 1000
+
+/** How a Prep action shows as the DM's turn, as the server saves it:
+ *  "🎲 Consequences — they burned it", "✨ Generate — Loot: a crypt". */
+export function actionLabel(action: PrepAction, start: PrepStart, recapName?: string): string {
+  const title = `${action.icon} ${action.label}`.trim()
+  const text = (start.input ?? '').replace(/\s+/g, ' ').trim()
+  let shown = text
+  if (recapName) shown = recapName
+  else if (start.choice) shown = text ? `${start.choice}: ${text}` : start.choice
+  return shown ? `${title} — ${shown}` : title
+}
 
 /** How a tap shows as the DM's turn, as the server saves it: "🧑 NPC — a dwarf smith". */
 export function quickLabel(button: QuickButton, context: string): string {
@@ -199,6 +216,20 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     [state.draft, state.streaming, state.loaded, state.turns.length, run, campaignId],
   )
 
+  /** Start the empty chat from a Prep action, with the answers to its form. If
+   *  the reply never starts, the form's answer goes in the box (which fills the
+   *  form when it's opened again), or the draft when the form had no text. */
+  const runAction = useCallback(
+    async (action: PrepAction, start: PrepStart, recapName?: string) => {
+      if (state.streaming || !state.loaded || state.turns.length > 0) return
+      const putBack = start.input?.trim() ? start.input : state.draft
+      await run(actionLabel(action, start, recapName), putBack, true, (signal) =>
+        streamPrepChat(campaignId, start, signal),
+      )
+    },
+    [state.draft, state.streaming, state.loaded, state.turns.length, run, campaignId],
+  )
+
   // A conversation seeded elsewhere (Expand on a Live card) sends its draft once
   // the chat shows it. Deferred a tick, and the flag re-read from the store then:
   // StrictMode mounts, unmounts (aborting any send) and mounts again, and only the
@@ -221,5 +252,5 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
   }, [state.streaming, dispatch])
   const clearProblem = useCallback(() => dispatch({ type: 'problem', problem: null }), [dispatch])
 
-  return { ...state, setDraft, send, tap, stop, clearProblem, newChat }
+  return { ...state, setDraft, send, tap, runAction, stop, clearProblem, newChat }
 }

@@ -48,7 +48,7 @@ STOPWORDS = frozenset(
     " were what when where which who whom why will with would you your".split()
 )
 
-ReasonKind = Literal["named", "keyword", "meaning", "linked"]
+ReasonKind = Literal["named", "keyword", "meaning", "linked", "recap"]
 
 
 @dataclass(frozen=True)

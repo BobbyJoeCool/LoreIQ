@@ -20,6 +20,9 @@ export type CampaignUpdate = Schemas['CampaignUpdate']
 export type CampaignErrorCode = Schemas['CampaignErrorDetail']['code']
 export type PackInfo = Schemas['PackInfo']
 export type QuickButton = Schemas['QuickButtonInfo']
+export type PrepAction = Schemas['PrepActionInfo']
+export type PrepStart = Schemas['PrepStart']
+export type Recap = Schemas['Recap']
 export type LiveCard = Schemas['LiveCard']
 export type LiveDay = Schemas['LiveDay']
 export type LiveDaySummary = Schemas['LiveDaySummary']
@@ -297,6 +300,23 @@ export function streamQuickChat(
   const body = { quick: { button, input }, mode: 'prep' }
   return streamReply(`/api/campaigns/${campaignId}/chat`, body, signal)
 }
+
+/**
+ * Start a new conversation from a Prep action, with the DM's answers to its form.
+ * The server fills the action's template and saves the turn under its label; the
+ * reply streams as streamChat's does.
+ */
+export function streamPrepChat(
+  campaignId: number,
+  start: PrepStart,
+  signal?: AbortSignal,
+): AsyncGenerator<ChatEvent, void, undefined> {
+  return streamReply(`/api/campaigns/${campaignId}/chat`, { prep: start, mode: 'prep' }, signal)
+}
+
+/** The campaign's session recaps, oldest first (by name, numbers as numbers). */
+export const listRecaps = (campaignId: number) =>
+  request<Schemas['RecapList']>(`/api/campaigns/${campaignId}/recaps`).then((list) => list.recaps)
 
 const conversationsPath = (campaignId: number) => `/api/campaigns/${campaignId}/conversations`
 /** The campaign's chat with the newest message, which the chat screen continues; null if none. */

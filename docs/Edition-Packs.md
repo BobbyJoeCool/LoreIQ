@@ -1,6 +1,6 @@
 # Edition Packs
 
-LoreIQ's core holds no game content. The words it uses come from an **edition pack**: the personas the Co-DM speaks with, the quick buttons and the prompt templates behind them, the labels and suggested fields of each lore type, and how an Obsidian vault's folders and tags map to those types. Swapping the pack changes what LoreIQ says and suggests without touching the core.
+LoreIQ's core holds no game content. The words it uses come from an **edition pack**: the personas the Co-DM speaks with, the quick buttons and Prep actions and the prompt templates behind them, the labels and suggested fields of each lore type, and how an Obsidian vault's folders and tags map to those types. Swapping the pack changes what LoreIQ says and suggests without touching the core.
 
 The CoDM pack, in [`src/loreiq_core/packs/codm/`](../src/loreiq_core/packs/codm/), is the default and the example used below.
 
@@ -70,6 +70,7 @@ codm/
 | `personas` | yes | Mode to file: the persona for each mode. |
 | `templates` | no | Template name to file. |
 | `quick_buttons` | no | The quick buttons, in the order shown. |
+| `prep_actions` | no | The empty chat's Prep actions, in the order shown. |
 | `models` | no | Mode to a list of recommended Ollama models. |
 | `lore_types` | yes | The lore types file. |
 | `vault` | yes | The vault mapping file. |
@@ -91,6 +92,7 @@ A template is a Markdown prompt with placeholders that LoreIQ fills in:
 | `{campaign}` | The campaign's name |
 | `{lore}` | The lore entries found for the request |
 | `{input}` | The DM's one-line context, such as "in the docks", or `nothing` when they gave none |
+| `{choice}` | A Prep action's choice, such as "Encounter" (only in a Prep action's template) |
 
 A quick button's template is the DM's message; the persona (Live's on the Live screen, Prep's at the start of a chat), the campaign and the lore go in the system message, as in the chat. A template that uses `{lore}` gets the lore in its own text instead. The CoDM pack's templates use only `{input}`.
 
@@ -115,6 +117,32 @@ The same buttons also show on the Chat screen while a chat is empty, as a quick 
 The lore for a tap is found from the button's label and the DM's context ("NPC in Brinemoor"). A saved card keeps its button's id; if a later pack drops that button, the card still shows, under the id.
 
 The CoDM pack has five: NPC, Tavern, Rumor, Complication and Name. Each has a Prep template asking for a short paragraph per option: an NPC also gets how they look or sound, a secret and a hook into the campaign; a rumor, who spreads it, how much is true and where it leads.
+
+## Prep actions
+
+Prep actions sit under the quick buttons on an empty chat, for the work between sessions. Each opens a small form, or starts at once when it has nothing to ask. The DM's answers fill its template, which starts the chat under the Prep persona, and the chat shows the action by its icon, label and answer ("🎲 Consequences — they burned the warehouse").
+
+| Key | Required | What it holds |
+| --- | --- | --- |
+| `id` | yes | Lowercase letters, digits and hyphens. |
+| `label` | yes | The action's text, up to 24 characters. |
+| `icon` | no | An emoji shown before the label. |
+| `template` | yes | The name of one of the pack's templates. |
+| `lore` | yes | How its lore is gathered: `search`, `recaps` or `recap` (below). |
+| `input` | no | The text it asks for: `label` (up to 60 characters), `placeholder`, and `required` (default true). Its answer fills `{input}`, up to 1000 characters. |
+| `choices` | no | Up to 8 options, one of which the DM picks; it fills `{choice}`. |
+
+`lore` decides what the model is given:
+
+- `search` finds lore from the DM's answer (and choice), as the chat does from a message.
+- `recaps` reads the campaign's session recaps (lore entries of type `recap`): the newest that fit beside the prompt, oldest first. When even the newest doesn't fit whole, it goes in part, alone.
+- `recap` reads one recap the DM picks, the latest by default.
+
+Recaps are ordered by name, with numbers compared as numbers, so "Session 2" comes before "Session 10". An action that reads recaps waits until the campaign has one.
+
+LoreIQ checks each action against its template when the pack loads: an action has an `input` exactly when its template uses `{input}`, and `choices` exactly when it uses `{choice}`. A `search` action needs one or the other to search with, and the recap actions take no `input`.
+
+The CoDM pack has five: Consequences ("What did the party do?"), Loose threads (reads recaps), Stress test ("What will the party try?"), Generate (NPC, Rumor, Encounter or Loot, with an optional hint) and Recap to prep (one recap into a draft outline for the next session).
 
 ## Recommended models
 

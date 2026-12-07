@@ -12,6 +12,7 @@ import type {
   LoreType,
   LanInfo,
   ModelSettings,
+  PrepAction,
   QuickButton,
   VaultStatus,
 } from '../api/client'
@@ -107,6 +108,27 @@ export const quickButtons: QuickButton[] = [
   { id: 'npc', label: 'NPC', icon: '🧑' },
   { id: 'tavern', label: 'Tavern', icon: '🍺' },
   { id: 'name', label: 'Name', icon: '🏷️' },
+]
+
+export const prepActions: PrepAction[] = [
+  {
+    id: 'consequences',
+    label: 'Consequences',
+    icon: '🎲',
+    lore: 'search',
+    input: { label: 'What did the party do?', placeholder: 'They burned the warehouse', required: true },
+    choices: [],
+  },
+  { id: 'loose-threads', label: 'Loose threads', icon: '🧵', lore: 'recaps', input: null, choices: [] },
+  {
+    id: 'generate',
+    label: 'Generate',
+    icon: '✨',
+    lore: 'search',
+    input: { label: 'Hint', placeholder: '', required: false },
+    choices: ['NPC', 'Loot'],
+  },
+  { id: 'recap-to-prep', label: 'Recap to prep', icon: '📜', lore: 'recap', input: null, choices: [] },
 ]
 
 /** A saved Live card, as GET live-cards returns it. */
@@ -451,7 +473,21 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
         description: '',
         lore_types: loreTypes,
         quick_buttons: quickButtons,
+        prep_actions: prepActions,
       })
+    }
+    const recapsPath = path.match(/^\/api\/campaigns\/(\d+)\/recaps$/)
+    if (recapsPath && method === 'GET') {
+      const campaignId = Number(recapsPath[1])
+      if (!state.campaigns.some((item) => item.id === campaignId)) {
+        return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+      }
+      // Oldest first, by name with numbers as numbers, as the server sorts them.
+      const recaps = state.lore
+        .filter((item) => item.campaign_id === campaignId && item.type === 'recap')
+        .map(({ id, name }) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+      return Response.json({ recaps })
     }
     const url = new URL(path, 'http://test')
     const match = url.pathname.match(/^\/api\/campaigns\/(\d+)\/(lore|tags)(?:\/(\d+))?$/)
@@ -563,6 +599,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
         conversation_id: number | null
         earlier?: { role: 'user' | 'assistant'; content: string }[]
         quick?: { button: string; input: string }
+        prep?: { action: string; input?: string; choice?: string; recap_id?: number }
       }
       // A quick button starts a chat with its Prep request, shown by its label.
       let label: string | null = null
@@ -574,6 +611,21 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
         const title = `${button.icon} ${button.label}`.trim()
         label = input ? `${title} — ${input}` : title
         latest = `Prep request for ${button.label}: ${input || 'nothing'}`
+      }
+      // A Prep action does too: here its request names the action and its answers.
+      if (request.prep) {
+        const { action: id, input = '', choice, recap_id } = request.prep
+        const action = prepActions.find((item) => item.id === id)
+        if (!action) return error(404, 'prep_action_not_found', `There's no Prep action "${id}".`)
+        const recaps = state.lore.filter((item) => item.campaign_id === found.id && item.type === 'recap')
+        if (action.lore !== 'search' && recaps.length === 0) {
+          return error(404, 'recap_not_found', 'This campaign has no session recaps yet.')
+        }
+        const recap = action.lore === 'recap' ? recaps.find((item) => item.id === recap_id) ?? recaps.at(-1) : undefined
+        const shown = recap?.name ?? (choice ? (input ? `${choice}: ${input}` : choice) : input)
+        const title = `${action.icon} ${action.label}`
+        label = shown ? `${title} — ${shown}` : title
+        latest = `Action ${action.label}: ${[choice, input, recap?.name].filter(Boolean).join(', ') || 'nothing'}`
       }
       const text = `${found.name} heard: ${latest}`
       const saved = conversationsOf(found.id)

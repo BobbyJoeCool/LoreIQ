@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from loreiq_core.chat import ChatHistory, ChatMessage
 from loreiq_core.pack import active_pack
+from loreiq_core.prep import MAX_ACTION_INPUT, PrepStart
 from loreiq_core.quick import MAX_INPUT
 
 # One name the reply must contain, or a list of names of which any will do.
@@ -50,13 +51,25 @@ class Case(BaseModel):
     history: list[Turn] = Field(default_factory=list, description="Earlier turns, oldest first")
     # Live, or a Prep chat's start: a quick button, with the DM's optional one-line context.
     button: str = ""
-    input: str = Field(default="", max_length=MAX_INPUT)
+    input: str = Field(default="", max_length=MAX_ACTION_INPUT)
+    # Prep: a Prep action starting a chat, with its choice and the recap it reads.
+    action: str = ""
+    choice: str | None = None
+    recap: str = Field(
+        default="", description="Recap to prep's recap, by name; the latest if empty"
+    )
     checks: Checks
 
     @model_validator(mode="after")
     def check_mode_fields(self) -> "Case":
+        if self.action:
+            return self.check_action()
+        if self.choice is not None or self.recap:
+            raise ValueError("choice and recap go with an action")
         if self.input and not self.button:
-            raise ValueError("input goes with a button")
+            raise ValueError("input goes with a button or an action")
+        if len(self.input) > MAX_INPUT:
+            raise ValueError(f"a button's input is at most {MAX_INPUT} characters")
         if self.mode == "prep":
             if bool(self.message.strip()) == bool(self.button):
                 raise ValueError("a prep case needs a message or a button, not both")
@@ -71,12 +84,31 @@ class Case(BaseModel):
             raise ValueError(f"the active pack has no quick button {self.button!r}")
         return self
 
+    def check_action(self) -> "Case":
+        if self.mode != "prep":
+            raise ValueError("an action is for prep cases")
+        if self.message or self.history or self.button:
+            raise ValueError("an action starts a chat on its own: no message, history or button")
+        action = active_pack().prep_action(self.action)
+        if action is None:
+            raise ValueError(f"the active pack has no Prep action {self.action!r}")
+        if self.recap and action.lore != "recap":
+            raise ValueError(f"{self.action} doesn't read a picked recap")
+        return self
+
+    def start(self) -> PrepStart:
+        return PrepStart(action=self.action, input=self.input, choice=self.choice)
+
     def conversation(self) -> list[ChatMessage]:
         turns = [ChatMessage(role=t.role, content=t.content) for t in self.history]
         return [*turns, ChatMessage(role="user", content=self.message)]
 
     def asked(self) -> str:
         """The request, as the report shows it."""
+        if self.action:
+            label = active_pack().prep_action(self.action).label  # type: ignore[union-attr]
+            shown = [part for part in (self.choice, self.input, self.recap) if part]
+            return f"{label} action" + (": " + ", ".join(f'"{p}"' for p in shown) if shown else "")
         if not self.button:
             return self.message
         label = active_pack().quick_button(self.button).label  # type: ignore[union-attr]
@@ -115,7 +147,7 @@ def load_file(path: Path) -> list[Case]:
         where = f"{path.name}, case {name or number}"
         try:
             case = Case.model_validate(item)
-            if not case.button:
+            if not case.button and not case.action:
                 # The chat's own rules for a conversation (length, last turn the DM's).
                 ChatHistory(messages=case.conversation())
         except ValidationError as error:

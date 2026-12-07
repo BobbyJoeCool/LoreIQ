@@ -245,6 +245,23 @@ def test_the_prep_cases_load():
     assert all(case.mode == "prep" for case in cases["prep"])
 
 
+def test_the_prep_cases_run_every_prep_action():
+    actions = {case.action for case in load_cases(CASES)["prep"] if case.action}
+    assert actions == {"consequences", "loose-threads", "stress-test", "generate", "recap-to-prep"}
+
+
+def test_an_action_case_is_shown_as_its_action_and_answers(tmp_path):
+    write(
+        tmp_path,
+        "prep.yaml",
+        CASE.replace("message: Hi", "action: generate\n  choice: Loot\n  input: a crypt")
+        + CASE.replace("one", "two").replace("message: Hi", "action: loose-threads"),
+    )
+    first, second = load_cases(tmp_path)["prep"]
+    assert first.asked() == 'Generate action: "Loot", "a crypt"'
+    assert second.asked() == "Loose threads action"
+
+
 def test_the_prep_cases_start_a_chat_from_every_button():
     buttons = {case.button for case in load_cases(CASES)["prep"] if case.button}
     assert buttons == {"complication", "name", "npc", "rumor", "tavern"}
@@ -314,7 +331,25 @@ def test_cases_pick_their_groups(tmp_path):
         (CASE.replace("message: Hi", "button: dragon"), "the active pack has no quick button"),
         (LIVE.replace("npc", "dragon"), "the active pack has no quick button 'dragon'"),
         (LIVE + "  message: Hi\n", "message and history are for prep cases"),
-        (LIVE + "  input: " + "x" * 201 + "\n", "case one: input: String should have at most 200"),
+        (LIVE + "  input: " + "x" * 201 + "\n", "a button's input is at most 200 characters"),
+        (CASE + "  choice: NPC\n", "choice and recap go with an action"),
+        (
+            CASE.replace("message: Hi", "action: consequences\n  message: Hi"),
+            "an action starts a chat on its own",
+        ),
+        (
+            CASE.replace("message: Hi", "action: tarot"),
+            "the active pack has no Prep action 'tarot'",
+        ),
+        (LIVE.replace("button: npc", "action: consequences"), "an action is for prep cases"),
+        (
+            CASE.replace("message: Hi", "action: consequences\n  recap: Session 1"),
+            "consequences doesn't read a picked recap",
+        ),
+        (
+            CASE.replace("message: Hi", "action: consequences\n  input: " + "x" * 1001),
+            "case one: input: String should have at most 1000",
+        ),
         (CASE + "  colour: red\n", "case one: colour: Extra inputs are not permitted"),
         (CASE.replace("options: 3", "option: 3"), "case one: checks.option: Extra inputs"),
         (CASE.replace("options: 3", "options: 0"), "case one: checks.options"),
@@ -671,6 +706,32 @@ async def test_a_prep_button_case_is_answered_the_way_a_chat_starts_from_it(
     # The fake answers about the DM's message: here, the rumor's Prep template.
     assert "who's spreading it, and why" in answer.reply
     assert run.model == "fake-model"
+
+
+@pytest.mark.anyio
+async def test_action_cases_are_answered_the_way_the_chat_runs_them(
+    tmp_path, eval_settings, fake_model
+):
+    write(
+        tmp_path / "cases",
+        "prep.yaml",
+        "- id: threads\n  mode: prep\n  action: loose-threads\n  checks: {}\n"
+        "- id: first\n  mode: prep\n  action: recap-to-prep\n"
+        "  recap: Session 01 - Arrival at Brinemoor\n  checks: {}\n",
+    )
+    activate(eval_settings.pack)
+    cases = load_cases(tmp_path / "cases")
+    db_path, campaign = await prepare(
+        eval_settings.data_dir, VAULT, fake_model, eval_settings.embed_model
+    )
+    run = new_run(eval_settings, tmp_path / "cases", cases, repeat=1)
+    await run_cases(cases, campaign, db_path, fake_model, eval_settings, run)
+    threads, first = (result.runs[0] for result in run.results)
+
+    assert threads.lore[:2] == ["Session 01 - Arrival at Brinemoor", "Session 02 - The Guildhall"]
+    assert "most recent session recaps" in threads.reply
+    assert first.lore == ["Session 01 - Arrival at Brinemoor"]
+    assert "draft outline for the next session" in first.reply
 
 
 @pytest.mark.anyio

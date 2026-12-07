@@ -23,6 +23,8 @@ function reasonText(reason: SourceReason): string {
       return 'close in meaning'
     case 'linked':
       return `linked from ${reason.via}`
+    case 'recap':
+      return 'a session recap'
   }
 }
 

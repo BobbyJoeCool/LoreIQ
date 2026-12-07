@@ -64,6 +64,14 @@ from loreiq_core.errors import api_error
 from loreiq_core.model_settings import request_config
 from loreiq_core.models import ChatModel, Message, ModelError, get_chat_model
 from loreiq_core.pack import Mode, active_pack
+from loreiq_core.prep import (
+    PrepStart,
+    action_label,
+    action_lore,
+    action_messages,
+    check_recaps,
+    find_action,
+)
 from loreiq_core.quick import MAX_INPUT, find_button, prep_quick_messages, quick_label, quick_lore
 from loreiq_core.retrieve import Retrieval
 from loreiq_core.titles import TitleChange, short_title, write_title
@@ -124,6 +132,11 @@ class ChatRequest(BaseModel):
         description="Start a new conversation from a quick button instead of a message: the"
         " server sends the button's Prep request, and the chat shows it by its label",
     )
+    prep: PrepStart | None = Field(
+        default=None,
+        description="Start a new conversation from a Prep action instead of a message, shown"
+        " by its label as a quick button is",
+    )
     mode: Mode = Field(
         default="prep",
         description="Whose model and options answer: Prep's (the chat's own) or Live's."
@@ -134,13 +147,15 @@ class ChatRequest(BaseModel):
     def check_request(self) -> "ChatRequest":
         if self.earlier and self.conversation_id is not None:
             raise ValueError("Earlier turns can only start a new conversation.")
-        if self.quick is None:
+        if self.quick is None and self.prep is None:
             check_user_message(self.message)
             return self
+        if self.quick is not None and self.prep is not None:
+            raise ValueError("Start from a quick button or a Prep action, not both.")
         if self.message:
-            raise ValueError("A quick button sends its own message.")
+            raise ValueError("A quick button or Prep action sends its own message.")
         if self.conversation_id is not None or self.earlier:
-            raise ValueError("A quick button can only start an empty conversation.")
+            raise ValueError("A quick button or Prep action can only start an empty conversation.")
         return self
 
     def first_exchange(self, shown: str, reply: str) -> tuple[str, str]:
@@ -219,7 +234,13 @@ NOT_FOUND = {
 
 
 class ChatNotFoundDetail(BaseModel):
-    code: Literal["campaign_not_found", "conversation_not_found", "quick_button_not_found"]
+    code: Literal[
+        "campaign_not_found",
+        "conversation_not_found",
+        "quick_button_not_found",
+        "prep_action_not_found",
+        "recap_not_found",
+    ]
     message: str
 
 
@@ -230,7 +251,7 @@ class ChatNotFoundResponse(BaseModel):
 CHAT_NOT_FOUND = {
     404: {
         "model": ChatNotFoundResponse,
-        "description": "No such campaign, conversation in it, or quick button",
+        "description": "No such campaign, conversation in it, quick button, Prep action or recap",
     }
 }
 
@@ -444,6 +465,8 @@ async def open_chat(
     first piece, before any response is sent."""
     if body.quick is not None:
         return await open_quick_chat(body, body.quick, request, campaign, chat_model)
+    if body.prep is not None:
+        return await open_prep_chat(body, body.prep, request, campaign, chat_model)
     history = [ChatMessage(role=turn.role, content=turn.content) for turn in body.earlier]
     if body.conversation_id is not None:
         # A connection of its own, closed before the reply streams (see chat_campaign).
@@ -462,6 +485,49 @@ async def open_chat(
         lambda retrieval: build_messages(history, campaign, retrieval, config.num_ctx),
     )
     return OpenChat(campaign, body, reply, body.message)
+
+
+async def open_prep_chat(
+    body: ChatRequest,
+    start: PrepStart,
+    request: Request,
+    campaign: Campaign,
+    chat_model: ChatModel,
+) -> OpenChat:
+    """A new conversation started from a Prep action: its template, filled from the
+    DM's answers, as the DM's message, with the action's lore (prep.py)."""
+    pack = active_pack()
+    action = find_action(pack, start)
+    db_path = request.app.state.db_path
+    recap = check_recaps(db_path, campaign.id, action, start)
+    config = request_config(body.mode, request)
+    sent: list[str] = []
+
+    def build(retrieval: Retrieval) -> list[Message]:
+        message, messages = action_messages(
+            pack, action, campaign, start, retrieval, config.num_ctx
+        )
+        sent.append(message)
+        return messages
+
+    reply = await start_reply(
+        request,
+        chat_model,
+        config,
+        lambda: action_lore(
+            db_path,
+            pack,
+            action,
+            campaign,
+            start,
+            recap,
+            chat_model,
+            request.app.state.settings,
+            config.num_ctx,
+        ),
+        build,
+    )
+    return OpenChat(campaign, body, reply, sent[0], action_label(action, start, recap))
 
 
 async def open_quick_chat(
