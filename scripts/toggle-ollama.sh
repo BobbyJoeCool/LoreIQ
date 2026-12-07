@@ -41,6 +41,7 @@ PORT=${ADDRESS##*:}
 KEY=$(printf '%s' "$ADDRESS" | tr -c 'A-Za-z0-9.' '-')
 PID_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.pid"
 LOG_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.log"
+LOCK_DIR="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.lock"
 case "$HOST" in
   127.0.0.1 | "[::1]") ;;
   *)
@@ -132,6 +133,30 @@ wait_for() { # $1: up or down; $2: for "up", the pid that must stay alive
   done
   return 1
 }
+
+# One toggle at a time per address, held from the first check to the end: two at
+# once (a double-tapped Shortcut) would each start an Ollama and lose track of one.
+# mkdir is atomic; a lock whose holder has died is taken over.
+take_lock() {
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    echo $$ >"$LOCK_DIR/pid"
+    return 0
+  fi
+  holder=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+  # No pid yet: another toggle has only just taken it.
+  if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then
+    return 1
+  fi
+  rm -rf "$LOCK_DIR"
+  mkdir "$LOCK_DIR" 2>/dev/null || return 1
+  echo $$ >"$LOCK_DIR/pid"
+}
+if ! take_lock; then
+  echo "Toggle Ollama is already running for $OLLAMA_URL. Try again in a moment."
+  exit 1
+fi
+trap 'rm -rf "$LOCK_DIR"' EXIT
+trap 'exit 130' INT TERM
 
 if ollama_up; then
   if loreiq_ours && loreiq_ollama | grep -q '"managed": *true'; then

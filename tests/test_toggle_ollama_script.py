@@ -475,3 +475,50 @@ def _alive(pid: int) -> bool:
     # A killed child of an exited shell is reaped by init; a zombie counts as gone.
     state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
     return bool(state.stdout.strip()) and not state.stdout.strip().startswith("Z")
+
+
+def lock_dir(env: dict[str, str]) -> Path:
+    port = env["LOREIQ_OLLAMA_URL"].rsplit(":", 1)[1]
+    return Path(env["TMPDIR"]) / f"loreiq-toggle-ollama-127.0.0.1-{port}.lock"
+
+
+def test_a_toggle_already_running_for_the_address_is_not_raced(env, ollama_port, unrelated):
+    """Two toggles at once can't both start one and lose track of it: the second
+    sees the first's lock and stops there (Codex on #93)."""
+    lock = lock_dir(env)
+    lock.mkdir()
+    (lock / "pid").write_text(f"{unrelated.pid}\n")  # held by a live process
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "already running" in result.stdout
+    assert not answers(ollama_port)
+    assert lock.exists()  # still the other one's
+
+
+def test_a_lock_left_by_a_toggle_that_died_is_taken_over(env, ollama_port):
+    lock = lock_dir(env)
+    lock.mkdir()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (lock / "pid").write_text(f"{dead.pid}\n")
+
+    result = toggle(env)
+
+    assert result.stdout.strip() == "Started Ollama."
+    assert not lock.exists()  # released when done
+    assert toggle(env).stdout.strip() == "Stopped Ollama."
+
+
+def test_two_toggles_at_once_leave_one_ollama_the_script_can_stop(env, ollama_port):
+    both = [
+        subprocess.Popen(["sh", str(SCRIPT)], env=env, stdout=subprocess.PIPE, text=True)
+        for _ in range(2)
+    ]
+    outputs = [process.communicate(timeout=60)[0].strip() for process in both]
+
+    assert outputs.count("Started Ollama.") == 1, outputs
+    assert answers(ollama_port)
+    assert toggle(env).stdout.strip() == "Stopped Ollama."
+    assert wait_for(lambda: not answers(ollama_port), 3)
