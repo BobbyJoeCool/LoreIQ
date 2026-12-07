@@ -270,3 +270,35 @@ def test_without_ollama_installed_it_says_so(env, tmp_path):
 
     assert result.returncode == 1
     assert "https://ollama.com" in result.stdout
+
+
+@pytest.fixture
+def unrelated() -> Iterator[subprocess.Popen]:
+    """Some other program, holding whatever PID it got."""
+    process = subprocess.Popen(["sleep", "60"])
+    yield process
+    process.kill()
+    process.wait(5)
+
+
+def test_a_saved_pid_without_its_start_time_is_not_trusted(env, outside, unrelated):
+    """A pid file that names a live process isn't proof the script started it: the
+    PID may have been reused (Codex on #93)."""
+    (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").write_text(f"{unrelated.pid}\n")
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert unrelated.poll() is None  # still running
+    assert "Stop it where it was started" in result.stdout
+
+
+def test_a_saved_pid_whose_start_time_differs_is_not_trusted(env, outside, unrelated):
+    pid_file = Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid"
+    pid_file.write_text(f"{unrelated.pid}\nMon Jan  1 00:00:00 2001\n")
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert unrelated.poll() is None
+    assert not pid_file.exists()

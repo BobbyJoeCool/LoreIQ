@@ -144,6 +144,11 @@ class OllamaControl:
             self._check_can_start()
             if await self._ping():
                 return
+            if self.managed:
+                # Our own child is alive but not answering: stop it first, or the
+                # new one can't take its port and the old one is out of reach.
+                log.info("Ollama, which LoreIQ started, stopped answering: restarting it")
+                await self._end()
             binary = self._find()
             assert binary is not None  # _check_can_start saw it
             self._tail.clear()

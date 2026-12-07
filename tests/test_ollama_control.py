@@ -424,3 +424,35 @@ def test_ollama_stops_when_loreiq_shuts_down(fake_bin, settings, url):
         assert answers(url)
 
     assert not answers(url)
+
+
+@pytest.mark.anyio
+async def test_start_replaces_its_own_child_when_it_stops_answering(fake_bin, url):
+    """A child that's alive but fails the check is stopped before a new one starts,
+    never left running out of LoreIQ's reach (Codex on #93)."""
+    client = OllamaClient(url)
+    real_ping = model_ping(client)
+    fail_next = []
+
+    async def ping() -> bool:
+        if fail_next:
+            fail_next.pop()
+            return False
+        return await real_ping()
+
+    ctl = OllamaControl(url, ping, start_timeout=10)
+    try:
+        await ctl.start()
+        first = ctl._process
+        assert first is not None
+        fail_next.append(True)
+
+        await ctl.start()
+
+        assert first.returncode is not None  # the first child was stopped
+        assert ctl.managed
+        assert ctl._process is not first
+        assert await ctl.running()
+    finally:
+        await ctl.shutdown()
+        await client.aclose()

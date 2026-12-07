@@ -38,11 +38,21 @@ ask_loreiq() {
   return 1
 }
 
-# The `ollama serve` this script started last time, if it's still running.
+# When a process started, as `ps` says it: with its PID, this names one process,
+# since a reused PID has a later start time.
+started_at() { ps -o lstart= -p "$1" 2>/dev/null; }
+
+# The `ollama serve` this script started last time, if it's still running. The
+# pid file holds its PID and start time; a live PID alone isn't proof, because
+# the system may have given it to another program since.
 own_pid() {
   [ -f "$PID_FILE" ] || return 1
-  pid=$(cat "$PID_FILE")
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && { echo "$pid"; return 0; }
+  pid=$(sed -n 1p "$PID_FILE")
+  saved=$(sed -n 2p "$PID_FILE")
+  if [ -n "$pid" ] && [ -n "$saved" ] && [ "$(started_at "$pid")" = "$saved" ]; then
+    echo "$pid"
+    return 0
+  fi
   rm -f "$PID_FILE"
   return 1
 }
@@ -92,7 +102,7 @@ else
     case "$host" in *:*) ;; *) host="$host:11434" ;; esac
     OLLAMA_HOST="$host" nohup ollama serve >"$LOG_FILE" 2>&1 &
     pid=$!
-    echo "$pid" >"$PID_FILE"
+    { echo "$pid"; started_at "$pid"; } >"$PID_FILE"
     if wait_for up "$pid"; then
       echo "Started Ollama."
     elif ! kill -0 "$pid" 2>/dev/null; then
