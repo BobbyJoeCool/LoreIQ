@@ -1,8 +1,10 @@
-"""POST /api/campaigns/{id}/chat: the conversation, sent to the model with the
-persona, the campaign and the lore found for the latest message as its system
-message, and streamed back as events.
+"""The Co-DM's replies: a conversation, sent to the model with the persona, the
+campaign and the lore found for the latest message as its system message, and
+streamed back as events. The chat route itself (POST /api/campaigns/{id}/chat),
+which saves each conversation, is in conversations.py; the quick buttons in
+quick.py share the machinery here.
 
-The reply streams as JSON Lines, one event per line, starting with the lore the
+A reply streams as JSON Lines, one event per line, starting with the lore the
 reply was given (an empty list when none was found):
 
     {"type": "sources", "entries": [{"id": 3, "name": "Borin Ironhand", ...}]}
@@ -25,12 +27,12 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import anyio
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from loreiq_core.campaigns import NOT_FOUND, Campaign, fetch
+from loreiq_core.campaigns import Campaign, fetch
 from loreiq_core.db import connect
-from loreiq_core.model_settings import ModeConfig, missing_message, request_config
+from loreiq_core.model_settings import ModeConfig, missing_message
 from loreiq_core.models import (
     ChatModel,
     EmbedModel,
@@ -38,14 +40,11 @@ from loreiq_core.models import (
     ModelError,
     ModelNotFound,
     ModelUnavailable,
-    get_chat_model,
 )
-from loreiq_core.pack import Mode, active_pack
+from loreiq_core.pack import active_pack
 from loreiq_core.prompt import LORE_INTRO, build_system_prompt
 from loreiq_core.retrieve import LORE_BUDGET, ReasonKind, Retrieval, estimate_tokens, find_lore
 from loreiq_core.settings import Settings
-
-router = APIRouter(tags=["chat"])
 
 MAX_USER_MESSAGE = 4000
 # Only the most recent turns go to the model, and only as many as fit its context
@@ -73,28 +72,31 @@ class ChatMessage(BaseModel):
     content: str
 
 
-class ChatRequest(BaseModel):
+def check_user_message(content: str) -> str:
+    """The chat's rules for a message from the DM."""
+    if not content.strip():
+        raise ValueError("User messages can't be empty.")
+    if len(content) > MAX_USER_MESSAGE:
+        raise ValueError(f"User messages can be at most {MAX_USER_MESSAGE} characters.")
+    return content
+
+
+class ChatHistory(BaseModel):
+    """A whole conversation, checked by the chat's rules. The eval set's Prep cases
+    are checked with it."""
+
     messages: list[ChatMessage] = Field(min_length=1)
-    mode: Mode = Field(
-        default="prep",
-        description="Whose model and options answer: Prep's (the chat's own) or Live's."
-        " The persona is the chat's either way",
-    )
 
     @field_validator("messages")
     @classmethod
     def check_user_messages(cls, messages: list[ChatMessage]) -> list[ChatMessage]:
         for message in messages:
-            if message.role != "user":
-                continue
-            if not message.content.strip():
-                raise ValueError("User messages can't be empty.")
-            if len(message.content) > MAX_USER_MESSAGE:
-                raise ValueError(f"User messages can be at most {MAX_USER_MESSAGE} characters.")
+            if message.role == "user":
+                check_user_message(message.content)
         return messages
 
     @model_validator(mode="after")
-    def check_last_is_user(self) -> "ChatRequest":
+    def check_last_is_user(self) -> "ChatHistory":
         if self.messages[-1].role != "user":
             raise ValueError("The last message has to be from the user.")
         return self
@@ -310,24 +312,6 @@ class OpenReply:
     rest: AsyncIterator[str]
 
 
-async def open_reply(
-    body: ChatRequest,
-    request: Request,
-    campaign: Annotated[Campaign, Depends(chat_campaign)],
-    chat_model: Annotated[ChatModel, Depends(get_chat_model)],
-) -> OpenReply:
-    """Find the lore, start the reply and wait for its first piece, before any
-    response is sent."""
-    config = request_config(body.mode, request)
-    return await start_reply(
-        request,
-        chat_model,
-        config,
-        lambda: lore_for(campaign, body.messages, request, chat_model, config.num_ctx),
-        lambda retrieval: build_messages(body.messages, campaign, retrieval, config.num_ctx),
-    )
-
-
 async def start_reply(
     request: Request,
     chat_model: ChatModel,
@@ -382,24 +366,3 @@ async def start_reply(
     # The browser left before the reply began, so nobody reads this response.
     logger.info("client left before the first token")
     raise HTTPException(status_code=499, detail="Client closed the request")
-
-
-@router.post(
-    "/campaigns/{campaign_id}/chat",
-    responses=NOT_FOUND
-    | {503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"}},
-)
-async def chat(reply: Annotated[OpenReply, Depends(open_reply)]) -> AsyncIterator[ChatEvent]:
-    """Stream the Co-DM's reply. If the client disconnects (the user pressed Stop),
-    the stream is closed, which closes the request to Ollama and stops generation."""
-    try:
-        yield reply.sources
-        if reply.first is not None:
-            yield TokenEvent(text=reply.first)
-        async for piece in reply.rest:
-            yield TokenEvent(text=piece)
-        yield DoneEvent()
-    except ModelError as error:
-        yield ErrorEvent(code=error_code(error), message=str(error))
-    finally:
-        await reply.rest.aclose()

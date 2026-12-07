@@ -101,11 +101,17 @@ describe('the Live screen', () => {
     await waitFor(() => expect(app.path()).toBe('/campaigns/1/chat'))
     expect(await screen.findByText('Alpha heard: Tell me more about option 2.')).toBeInTheDocument()
     const chat = api.calls.find((call) => call.path === '/api/campaigns/1/chat')
+    // A new conversation, opening with the card (D95; saved with it, Phase 5).
     expect(chat?.body).toEqual({
-      messages: [
+      conversation_id: null,
+      message: 'Tell me more about option 2.',
+      earlier: [
         { role: 'user', content: 'NPC: a dwarf' },
-        { role: 'assistant', content: '1. Mara\n2. Tobin\n3. Wex' },
-        { role: 'user', content: 'Tell me more about option 2.' },
+        {
+          role: 'assistant',
+          content: '1. Mara\n2. Tobin\n3. Wex',
+          sources: { type: 'sources', entries: [], search_note: null },
+        },
       ],
       mode: 'prep',
     })

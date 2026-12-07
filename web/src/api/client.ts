@@ -6,8 +6,8 @@ import type { components } from './schema'
 type Schemas = components['schemas']
 
 export type Status = Schemas['Status']
-export type ChatMessage = Schemas['ChatMessage']
 export type ChatEvent =
+  | Schemas['ConversationEvent']
   | Schemas['SourcesEvent']
   | Schemas['TokenEvent']
   | Schemas['DoneEvent']
@@ -22,6 +22,9 @@ export type PackInfo = Schemas['PackInfo']
 export type QuickButton = Schemas['QuickButtonInfo']
 export type LiveCard = Schemas['LiveCard']
 export type LiveCardPage = Schemas['LiveCardPage']
+export type Conversation = Schemas['Conversation']
+export type SavedMessage = Schemas['SavedMessage']
+export type EarlierTurn = Schemas['EarlierTurn']
 export type LoreType = Schemas['LoreType']
 export type LoreTypeName = LoreType['type']
 export type LoreEntry = Schemas['LoreEntry']
@@ -50,9 +53,11 @@ export type LoreFilters = { type?: LoreTypeName; tag?: string; q?: string }
 export type ChatErrorCode =
   | Schemas['ErrorDetail']['code']
   | 'campaign_not_found'
+  | 'conversation_not_found'
   | 'quick_button_not_found'
   | 'api_unreachable'
   | 'api_error'
+  | 'history_unavailable'
   | 'invalid_request'
   | 'bad_response'
 
@@ -214,7 +219,7 @@ export function listLiveCards(campaignId: number, before?: number) {
 export const clearLiveCards = (campaignId: number) =>
   request<void>(livePath(campaignId), { method: 'DELETE' })
 
-const EVENT_TYPES = new Set(['sources', 'token', 'done', 'error'])
+const EVENT_TYPES = new Set(['conversation', 'sources', 'token', 'done', 'error'])
 
 function isChatEvent(value: unknown): value is ChatEvent {
   return (
@@ -229,6 +234,9 @@ async function failure(response: Response): Promise<ChatError> {
     const body = (await response.json().catch(() => null)) as { detail?: { code?: string } } | null
     if (body?.detail?.code === 'campaign_not_found') {
       return new ChatError('campaign_not_found', "This campaign doesn't exist any more.")
+    }
+    if (body?.detail?.code === 'conversation_not_found') {
+      return new ChatError('conversation_not_found', 'This chat was deleted. Start a new chat.')
     }
     if (body?.detail?.code === 'quick_button_not_found') {
       return new ChatError('quick_button_not_found', 'That quick button no longer exists.')
@@ -250,17 +258,32 @@ async function failure(response: Response): Promise<ChatError> {
 }
 
 /**
- * Send the conversation in a campaign and stream the Co-DM's reply as events.
- * Aborting the signal (the Stop button) cancels the request, which stops
- * generation in Ollama.
+ * Send a message in a campaign's chat and stream the Co-DM's reply as events.
+ * The server holds the conversation: `conversationId` continues a saved one,
+ * null starts a new one, and the stream's first event names it. Aborting the
+ * signal (the Stop button) cancels the request, which stops generation in Ollama.
+ * A new conversation can open with `earlier` turns (Expand on a Live card).
  */
 export function streamChat(
   campaignId: number,
-  messages: ChatMessage[],
+  conversationId: number | null,
+  message: string,
   signal?: AbortSignal,
+  earlier: EarlierTurn[] = [],
 ): AsyncGenerator<ChatEvent, void, undefined> {
-  return streamReply(`/api/campaigns/${campaignId}/chat`, { messages, mode: 'prep' }, signal)
+  const body = {
+    conversation_id: conversationId,
+    message,
+    mode: 'prep',
+    ...(conversationId === null && earlier.length > 0 && { earlier }),
+  }
+  return streamReply(`/api/campaigns/${campaignId}/chat`, body, signal)
 }
+
+const conversationsPath = (campaignId: number) => `/api/campaigns/${campaignId}/conversations`
+/** The campaign's chat with the newest message, which the chat screen continues; null if none. */
+export const getLatestConversation = (campaignId: number) =>
+  request<Conversation | null>(`${conversationsPath(campaignId)}/latest`)
 
 /**
  * Tap a quick button and stream its reply, as streamChat does. The server saves

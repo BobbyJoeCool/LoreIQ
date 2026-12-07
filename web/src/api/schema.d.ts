@@ -118,10 +118,72 @@ export interface paths {
         put?: never;
         /**
          * Chat
-         * @description Stream the Co-DM's reply. If the client disconnects (the user pressed Stop),
-         *     the stream is closed, which closes the request to Ollama and stops generation.
+         * @description Stream the Co-DM's reply and save the turn when it ends. If the client
+         *     disconnects (the user pressed Stop), the stream is closed, which closes the
+         *     request to Ollama and stops generation; the reply so far is saved as stopped.
          */
         post: operations["chat_api_campaigns__campaign_id__chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conversations
+         * @description The campaign's saved chats, newest activity first.
+         */
+        get: operations["list_conversations_api_campaigns__campaign_id__conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/conversations/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest Conversation
+         * @description The chat with the newest message, which the chat screen continues; null
+         *     when the campaign has none.
+         */
+        get: operations["latest_conversation_api_campaigns__campaign_id__conversations_latest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Conversation
+         * @description One saved chat with all its messages.
+         */
+        get: operations["get_conversation_api_campaigns__campaign_id__conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -527,20 +589,23 @@ export interface components {
             /** Description */
             description?: string | null;
         };
-        /** ChatMessage */
-        ChatMessage: {
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "user" | "assistant";
-            /** Content */
-            content: string;
-        };
         /** ChatRequest */
         ChatRequest: {
-            /** Messages */
-            messages: components["schemas"]["ChatMessage"][];
+            /**
+             * Conversation Id
+             * @description The conversation to continue; none starts a new one
+             */
+            conversation_id?: number | null;
+            /**
+             * Earlier
+             * @description Turns a new conversation opens with, before the message (Expand on a Live card); only without conversation_id
+             */
+            earlier?: components["schemas"]["EarlierTurn"][];
+            /**
+             * Message
+             * @description The DM's message, at most 4000 characters
+             */
+            message: string;
             /**
              * Mode
              * @description Whose model and options answer: Prep's (the chat's own) or Live's. The persona is the chat's either way
@@ -549,6 +614,74 @@ export interface components {
              */
             mode?: "prep" | "live";
         };
+        /** Conversation */
+        Conversation: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Created At */
+            created_at: string;
+            /**
+             * Updated At
+             * @description When its newest message was saved
+             */
+            updated_at: string;
+            /**
+             * Messages
+             * @description Oldest first
+             */
+            messages: components["schemas"]["SavedMessage"][];
+        };
+        /** ConversationErrorDetail */
+        ConversationErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "campaign_not_found" | "conversation_not_found";
+            /** Message */
+            message: string;
+        };
+        /** ConversationErrorResponse */
+        ConversationErrorResponse: {
+            detail: components["schemas"]["ConversationErrorDetail"];
+        };
+        /** ConversationEvent */
+        ConversationEvent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "conversation";
+            /**
+             * Id
+             * @description The conversation this reply is saved in
+             */
+            id: number;
+        };
+        /** ConversationList */
+        ConversationList: {
+            /**
+             * Conversations
+             * @description Newest activity first
+             */
+            conversations: components["schemas"]["ConversationSummary"][];
+        };
+        /** ConversationSummary */
+        ConversationSummary: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Created At */
+            created_at: string;
+            /**
+             * Updated At
+             * @description When its newest message was saved
+             */
+            updated_at: string;
+        };
         /** DoneEvent */
         DoneEvent: {
             /**
@@ -556,6 +689,18 @@ export interface components {
              * @enum {string}
              */
             type: "done";
+        };
+        /** EarlierTurn */
+        EarlierTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
+            /** @description A reply's lore, kept with it in the saved chat */
+            sources?: components["schemas"]["SourcesEvent"] | null;
         };
         /** ErrorDetail */
         ErrorDetail: {
@@ -1174,6 +1319,27 @@ export interface components {
              */
             mode?: "prep" | "live";
         };
+        /** SavedMessage */
+        SavedMessage: {
+            /** Id */
+            id: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
+            /**
+             * State
+             * @description Replies only: how the reply ended
+             */
+            state: ("done" | "stopped" | "failed") | null;
+            /** @description Replies only: the lore it was given */
+            sources: components["schemas"]["SourcesEvent"] | null;
+            /** Created At */
+            created_at: string;
+        };
         /** SearchStatus */
         SearchStatus: {
             /**
@@ -1520,13 +1686,13 @@ export interface operations {
                     "application/jsonl": unknown;
                 };
             };
-            /** @description No such campaign */
+            /** @description No such campaign, or no such conversation in it */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CampaignErrorResponse"];
+                    "application/json": components["schemas"]["ConversationErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1545,6 +1711,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_conversations_api_campaigns__campaign_id__conversations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationList"];
+                };
+            };
+            /** @description No such campaign, or no such conversation in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_conversation_api_campaigns__campaign_id__conversations_latest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"] | null;
+                };
+            };
+            /** @description No such campaign, or no such conversation in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_api_campaigns__campaign_id__conversations__conversation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+                conversation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            /** @description No such campaign, or no such conversation in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -2,6 +2,8 @@ erDiagram
     campaigns ||--o{ lore_entries : "holds"
     campaigns ||--o{ tags : "defines"
     campaigns ||--o{ live_cards : "keeps the Live feed of"
+    campaigns ||--o{ conversations : "keeps the chats of"
+    conversations ||--o{ conversation_messages : "is made of"
     lore_entries ||--o{ lore_aliases : "is also called"
     lore_entries ||--o{ lore_entry_tags : "is tagged with"
     tags ||--o{ lore_entry_tags : "is applied by"
@@ -108,6 +110,24 @@ erDiagram
         TEXT reply "the options, as the model wrote them"
         TEXT state "done or stopped"
         TEXT sources "JSON snapshot of the lore it was given"
+        TEXT created_at "UTC, ISO 8601"
+    }
+
+    conversations {
+        INTEGER id PK "never reused"
+        INTEGER campaign_id FK
+        TEXT title "the first message, shortened"
+        TEXT created_at "UTC, ISO 8601"
+        TEXT updated_at "its newest message"
+    }
+
+    conversation_messages {
+        INTEGER id PK "never reused; the order"
+        INTEGER conversation_id FK
+        TEXT role "user or assistant"
+        TEXT content
+        TEXT state "replies: done, stopped or failed"
+        TEXT sources "replies: JSON snapshot of the lore"
         TEXT created_at "UTC, ISO 8601"
     }
 

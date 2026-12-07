@@ -13,10 +13,13 @@ export function MessageList({
   campaignId,
   turns,
   streaming,
+  loading = false,
 }: {
   campaignId: number
   turns: Turn[]
   streaming: boolean
+  /** The campaign's last chat is still being fetched. */
+  loading?: boolean
 }) {
   const end = useRef<HTMLDivElement>(null)
   const last = turns.at(-1)
@@ -25,6 +28,14 @@ export function MessageList({
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: 'end' })
   }, [turns.length, last?.content])
+
+  if (turns.length === 0 && loading) {
+    return (
+      <div className={styles.empty} role="status">
+        <p>Loading your last chat…</p>
+      </div>
+    )
+  }
 
   if (turns.length === 0) {
     return (

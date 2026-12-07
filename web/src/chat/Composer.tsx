@@ -8,13 +8,15 @@ const COUNTER_FROM = MAX_MESSAGE_LENGTH - 500
 type Props = {
   draft: string
   streaming: boolean
+  /** Sending waits until the campaign's last chat has loaded. */
+  loading?: boolean
   onChange: (text: string) => void
   onSend: () => void
   onStop: () => void
 }
 
-export function Composer({ draft, streaming, onChange, onSend, onStop }: Props) {
-  const canSend = draft.trim().length > 0 && !streaming
+export function Composer({ draft, streaming, loading = false, onChange, onSend, onStop }: Props) {
+  const canSend = draft.trim().length > 0 && !streaming && !loading
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter sends; Shift+Enter is a new line. Never send mid-composition (IME).
@@ -39,7 +41,7 @@ export function Composer({ draft, streaming, onChange, onSend, onStop }: Props) 
         rows={2}
         maxLength={MAX_MESSAGE_LENGTH}
         value={draft}
-        disabled={streaming}
+        disabled={streaming || loading}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
       />

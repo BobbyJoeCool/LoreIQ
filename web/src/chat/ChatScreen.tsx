@@ -33,12 +33,28 @@ export function ChatScreen() {
   return (
     <div className={styles.screen}>
       <StatusBanner banner={banner} checking={status.checking} onRetry={retry} />
+      <div className={styles.toolbar}>
+        <button
+          type="button"
+          className={styles.newChat}
+          onClick={chat.newChat}
+          disabled={chat.streaming || chat.turns.length === 0}
+        >
+          New chat
+        </button>
+      </div>
       <div className={styles.messages}>
-        <MessageList campaignId={campaign.id} turns={chat.turns} streaming={chat.streaming} />
+        <MessageList
+          campaignId={campaign.id}
+          turns={chat.turns}
+          streaming={chat.streaming}
+          loading={!chat.loaded}
+        />
       </div>
       <Composer
         draft={chat.draft}
         streaming={chat.streaming}
+        loading={!chat.loaded}
         onChange={chat.setDraft}
         onSend={() => void chat.send()}
         onStop={chat.stop}

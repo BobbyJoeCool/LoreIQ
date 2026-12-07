@@ -73,4 +73,70 @@ test.describe('chat', () => {
       'The reply stopped early: fake failure partway through the reply. Try sending again.',
     )
   })
+
+  test('a stopped reply is saved: a reload shows it marked Stopped', async ({ page }) => {
+    await box(page).fill('a long story [fake:slow]')
+    await box(page).press('Enter')
+    await expect(replies(page).last()).toContainText('Here are')
+    await page.getByRole('button', { name: 'Stop' }).click()
+    await expect(replies(page).last()).toContainText('Stopped')
+
+    await page.reload()
+
+    await expect(page.getByRole('article', { name: 'You' })).toHaveText('a long story [fake:slow]')
+    await expect(replies(page).last()).toContainText('Stopped')
+  })
+})
+
+test.describe('saved chats', () => {
+  test.beforeEach(async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+  })
+
+  test('a reload brings back the chat, and it carries on where it left off', async ({ page }) => {
+    await box(page).fill('an NPC')
+    await box(page).press('Enter')
+    await expect(replies(page).last()).toContainText('The wildcard.')
+    await expect(box(page)).toBeEnabled() // the reply finished, so it's saved
+
+    await page.reload()
+
+    await expect(page.getByRole('article', { name: 'You' })).toHaveText('an NPC')
+    await expect(replies(page)).toHaveCount(1)
+    await box(page).fill('make it spookier')
+    await box(page).press('Enter')
+    await expect(replies(page)).toHaveCount(2)
+    await expect(replies(page).last()).toContainText('ideas about: make it spookier')
+  })
+
+  test('New chat starts fresh, and a reload opens the newest chat', async ({ page }) => {
+    const newChat = page.getByRole('button', { name: 'New chat' })
+    await expect(newChat).toBeDisabled()
+    await box(page).fill('the first chat')
+    await box(page).press('Enter')
+    await expect(replies(page).last()).toContainText('The wildcard.')
+
+    await newChat.click()
+    await expect(replies(page)).toHaveCount(0)
+    await expect(page.getByText('Ask your Co-DM for an NPC')).toBeVisible()
+    await box(page).fill('the second chat')
+    await box(page).press('Enter')
+    await expect(replies(page).last()).toContainText('The wildcard.')
+    await expect(box(page)).toBeEnabled() // the reply finished, so it's saved
+
+    await page.reload()
+
+    await expect(page.getByRole('article', { name: 'You' })).toHaveText('the second chat')
+  })
+
+  test('the chat is saved on the server, where another device picks it up', async ({ page, request, campaign }) => {
+    await box(page).fill('a rumor')
+    await box(page).press('Enter')
+    await expect(replies(page).last()).toContainText('The wildcard.')
+
+    const saved = await (await request.get(`/api/campaigns/${campaign.id}/conversations/latest`)).json()
+
+    expect(saved.title).toBe('a rumor')
+    expect(saved.messages.map((message: { role: string }) => message.role)).toEqual(['user', 'assistant'])
+  })
 })

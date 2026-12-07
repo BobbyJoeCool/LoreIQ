@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 8** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, then `0008_app_settings.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
+**Schema version 9** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, `0008_app_settings.sql`, then `0009_conversations.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -23,6 +23,8 @@ erDiagram
     campaigns ||--o{ lore_entries : "holds"
     campaigns ||--o{ tags : "defines"
     campaigns ||--o{ live_cards : "keeps the Live feed of"
+    campaigns ||--o{ conversations : "keeps the chats of"
+    conversations ||--o{ conversation_messages : "is made of"
     lore_entries ||--o{ lore_aliases : "is also called"
     lore_entries ||--o{ lore_entry_tags : "is tagged with"
     tags ||--o{ lore_entry_tags : "is applied by"
@@ -132,6 +134,24 @@ erDiagram
         TEXT created_at "UTC, ISO 8601"
     }
 
+    conversations {
+        INTEGER id PK "never reused"
+        INTEGER campaign_id FK
+        TEXT title "the first message, shortened"
+        TEXT created_at "UTC, ISO 8601"
+        TEXT updated_at "its newest message"
+    }
+
+    conversation_messages {
+        INTEGER id PK "never reused; the order"
+        INTEGER conversation_id FK
+        TEXT role "user or assistant"
+        TEXT content
+        TEXT state "replies: done, stopped or failed"
+        TEXT sources "replies: JSON snapshot of the lore"
+        TEXT created_at "UTC, ISO 8601"
+    }
+
     app_settings {
         TEXT key PK "e.g. live.model, lan.pairing_token"
         TEXT value
@@ -237,6 +257,12 @@ Embedding happens in the background, after every import and save, a batch at a t
 
 The Live feed: one card per quick-button reply. The API pages them newest first; the Live screen shows them like a chat, newest at the bottom. The server saves a card when its reply stream ends, `done` when the reply finished and `stopped` when the DM pressed Stop partway (the text so far is kept); a reply that fails with a model error isn't saved. `button` is the edition pack's button id, and the screen shows the active pack's label for it. `sources` is a JSON snapshot of the lore the reply was given, so a card keeps its sources after a reload even if an entry is later renamed or deleted. Cards stay until the DM clears the feed or deletes the campaign.
 
+### `conversations` and `conversation_messages`
+
+Every Prep chat, saved so the DM can look back on it. The server holds the conversation: each chat message names its conversation, and the server reads the earlier turns from here to send to the model. A conversation is created once its first reply starts, so a reply that never starts (Ollama down, Stop pressed first) leaves nothing behind. `title` starts as the first message, shortened to about 60 characters at a word break. `updated_at` moves with every saved message, and the chat screen continues the conversation with the newest one.
+
+A message is the DM's (`user`) or a reply (`assistant`), in the order of its `id`. Replies are saved when their stream ends, the way the chat screen shows them: `done`; `stopped` with the text so far when the DM pressed Stop; or `failed` when the model failed partway, kept to read but never sent to the model again. A stop or a failure before any text saves neither the message nor the reply, because the chat screen puts the message back in the text box to try again. A reply's `sources` is a JSON snapshot of the lore it was given, as in `live_cards`. A `CHECK` keeps `state` and `sources` on replies only.
+
 ### `app_settings`
 
 Settings the DM changes on the Settings screen: today each mode's model and keep-alive (`prep.model`, `live.keep_alive`...), plus `lan.pairing_token`, the secret a phone's QR code carries to pair it for LAN access. The token's row is made the first time a phone could pair, and "Unpair all devices" replaces its value, which cuts off every paired phone at once. Only a changed setting has a row; one without uses its default from the environment (`.env`) or LoreIQ's built-in default, and "Reset to default" deletes the row, so a later change to `.env` takes effect again. It's a key/value table rather than one column per setting so that a new setting needs no migration; LoreIQ checks each key and value before saving, and ignores a stored value it doesn't recognize (one another version saved) in favor of the default. It belongs to no campaign: the models are the same whichever campaign is open.
@@ -248,6 +274,8 @@ Settings the DM changes on the Settings screen: today each mode's model and keep
 | `lore_entries.campaign_id` | `campaigns.id` | many to one | Deleting a campaign deletes its entries |
 | `tags.campaign_id` | `campaigns.id` | many to one | ...and its tags |
 | `live_cards.campaign_id` | `campaigns.id` | many to one | ...and its Live feed |
+| `conversations.campaign_id` | `campaigns.id` | many to one | ...and its saved chats |
+| `conversation_messages.conversation_id` | `conversations.id` | many to one | Deleting a conversation deletes its messages |
 | `lore_aliases.entry_id` | `lore_entries.id` | many to one | Deleting an entry deletes its aliases |
 | `lore_entry_tags.entry_id` | `lore_entries.id` | many to many (with `tag_id`) | ...and its tag links |
 | `lore_entry_tags.tag_id` | `tags.id` | many to many (with `entry_id`) | Deleting a tag removes it from every entry |
@@ -270,7 +298,7 @@ Every foreign key but `lore_links.to_entry` is `ON DELETE CASCADE`, so deleting 
 
 **Integer ids.** One user, one database file. Integers keep URLs short (`/campaigns/3/lore/41`) and tests readable. A globally unique id can be added as a column if sync or sharing ever needs one.
 
-**Campaign and entry ids are never reused** (`AUTOINCREMENT`, migration 2; migration 3 rebuilds `lore_entries` again and carries its counter over). A plain `INTEGER PRIMARY KEY` gives a new row the highest id plus one, so deleting the newest campaign or entry let the next one take its id. An old link or an editor still open in another tab then reached a different row, and saving that editor overwrote an entry it never loaded. Tags and the link tables keep plain keys: nothing outside the database holds their ids.
+**Campaign and entry ids are never reused** (`AUTOINCREMENT`, migration 2; migration 3 rebuilds `lore_entries` again and carries its counter over). A plain `INTEGER PRIMARY KEY` gives a new row the highest id plus one, so deleting the newest campaign or entry let the next one take its id. An old link or an editor still open in another tab then reached a different row, and saving that editor overwrote an entry it never loaded. Live cards and saved chats (migration 9) never reuse ids either: a chat screen open on another device holds its conversation's id. Tags and the link tables keep plain keys: nothing outside the database holds their ids.
 
 **Text timestamps in UTC.** `2026-12-04T14:03:22Z` is readable when inspecting the database, sorts correctly as text, and goes straight into JSON.
 
@@ -278,7 +306,7 @@ Every foreign key but `lore_links.to_entry` is `ON DELETE CASCADE`, so deleting 
 
 **Validation in the API, with the database as a backstop.** Length limits and "not blank" are checked by the API, which answers with a message naming the field. The database's `CHECK` constraints (allowed types and sources, `dm_only` being 0 or 1, `fields` being a JSON list) catch bugs, not user mistakes.
 
-**Indexes for the lookups that happen.** Entries are listed per campaign, grouped by type and sorted by name (`lore_entries_by_campaign`); vault entries are found by file (`lore_entries_vault_file`, which also keeps a file to one entry per campaign); aliases are looked up by text (`lore_aliases_by_alias`); entries are found by tag (`lore_entry_tags_by_tag`); links by their target (`lore_links_to_entry`); an entry's chunks in order (`lore_chunks_entry`).
+**Indexes for the lookups that happen.** Entries are listed per campaign, grouped by type and sorted by name (`lore_entries_by_campaign`); vault entries are found by file (`lore_entries_vault_file`, which also keeps a file to one entry per campaign); aliases are looked up by text (`lore_aliases_by_alias`); entries are found by tag (`lore_entry_tags_by_tag`); links by their target (`lore_links_to_entry`); an entry's chunks in order (`lore_chunks_entry`); a campaign's chats by latest activity (`conversations_campaign`) and a chat's messages in order (`conversation_messages_conversation`).
 
 ## Where the Database Lives
 
@@ -318,5 +346,5 @@ Two LoreIQ processes starting at once (as the end-to-end tests do) are safe: eac
 
 Planned, not built yet:
 
-- **Chat history (v1.0):** saved conversations and their messages, with a title per conversation, so past chats can be listed and read.
+- **Chat history, the rest of Phase 5:** titles written by the model, Live cards kept for the history after the feed is cleared, renaming and deleting chats.
 - **Session log (v1.3):** sessions and their timestamped events, linked to the entries they mention; recaps saved as lore entries (`source = 'recap'`).

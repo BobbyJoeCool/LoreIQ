@@ -11,6 +11,7 @@ def test_schema_describes_the_streamed_chat_events():
     stream = chat["responses"]["200"]["content"]["application/jsonl"]
     refs = {item["$ref"] for item in stream["itemSchema"]["oneOf"]}
     assert refs == {
+        "#/components/schemas/ConversationEvent",
         "#/components/schemas/SourcesEvent",
         "#/components/schemas/TokenEvent",
         "#/components/schemas/DoneEvent",

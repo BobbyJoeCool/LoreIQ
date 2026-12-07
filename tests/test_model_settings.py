@@ -307,7 +307,7 @@ def test_the_quick_buttons_use_the_live_model_and_the_chat_the_prep_model(client
     live = client.post(f"/api/campaigns/{campaign}/quick/npc", json={"input": "[fake:model]"})
     chat = client.post(
         f"/api/campaigns/{campaign}/chat",
-        json={"messages": [{"role": "user", "content": "[fake:model]"}]},
+        json={"message": "[fake:model]"},
     )
 
     assert reply_text(live) == "Model: fake-small"
@@ -323,9 +323,7 @@ def test_live_and_prep_requests_carry_their_options(recording):
     assert model.model == "fake-small"
     assert model.options == RunOptions(num_ctx=4096, num_predict=LIVE_NUM_PREDICT, keep_alive="1h")
 
-    client.post(
-        f"/api/campaigns/{campaign}/chat", json={"messages": [{"role": "user", "content": "hi"}]}
-    )
+    client.post(f"/api/campaigns/{campaign}/chat", json={"message": "hi"})
     assert model.model == "fake-model"
     assert model.options == RunOptions(num_ctx=8192, num_predict=None, keep_alive="5m")
 
@@ -356,7 +354,7 @@ def test_the_live_context_window_sizes_the_lore(make_client):
     live_prompt = len(model.sent[0].content)
     client.post(
         f"/api/campaigns/{campaign}/chat",
-        json={"messages": [{"role": "user", "content": "Borin Ironhand"}]},
+        json={"message": "Borin Ironhand"},
     )
 
     assert live_prompt < len(model.sent[0].content)
@@ -421,7 +419,7 @@ def test_a_chat_asked_in_live_mode_runs_on_lives_model_with_the_prep_persona(rec
 
     client.post(
         f"/api/campaigns/{campaign}/chat",
-        json={"mode": "live", "messages": [{"role": "user", "content": "hi"}]},
+        json={"mode": "live", "message": "hi"},
     )
 
     assert model.model == "fake-small"
@@ -432,5 +430,5 @@ def test_a_chat_asked_in_live_mode_runs_on_lives_model_with_the_prep_persona(rec
 @pytest.mark.parametrize("path", ["chat", "quick/npc"])
 def test_an_unknown_mode_is_refused(client, path):
     campaign = new_campaign(client)
-    body = {"mode": "recap", "messages": [{"role": "user", "content": "hi"}]}
+    body = {"mode": "recap", "message": "hi"}
     assert client.post(f"/api/campaigns/{campaign}/{path}", json=body).status_code == 422
