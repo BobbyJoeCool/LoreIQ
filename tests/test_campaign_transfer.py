@@ -13,9 +13,9 @@ from test_vault_import import by_file, set_vault
 
 from fixtures import vault_expected
 from loreiq_core import campaign_transfer
-from loreiq_core.campaign_transfer import file_name, free_name
+from loreiq_core.campaign_transfer import export_campaign, file_name, free_name
 from loreiq_core.campaigns import MAX_NAME
-from loreiq_core.db import connect
+from loreiq_core.db import connect, utc_now
 
 
 @pytest.fixture
@@ -448,3 +448,54 @@ def test_a_file_over_the_limit_is_refused(client, good, monkeypatch):
     monkeypatch.setattr(campaign_transfer, "MAX_BYTES", 100)
     assert "over" in refused(client, json.dumps(good).encode(), 413, "export_too_large")
     assert campaign_names(client) == ["Zaonus"]
+
+
+@pytest.mark.parametrize("fields", [[{}], [{"key": "Role"}], [{"key": 1, "value": "x"}], ["Role"]])
+def test_a_field_without_a_key_and_value_writes_nothing(client, filled, fields):
+    data = export(client, filled["cid"])
+    data["lore"][0]["fields"] = fields
+    before = campaign_names(client)
+    assert "damaged: lore.0.fields.0" in refused(client, json.dumps(data).encode())
+    assert campaign_names(client) == before
+
+
+# --- A consistent download -------------------------------------------------------------
+
+
+class WritesMidway:
+    """A connection that, right after the aliases are read, lets another
+    connection add an entry with an alias and commit, as a vault import might."""
+
+    def __init__(self, db, path, campaign_id):
+        self.db, self.path, self.campaign_id, self.done = db, path, campaign_id, False
+
+    def execute(self, sql, *args):
+        cursor = self.db.execute(sql, *args)
+        if "lore_aliases" in sql and not self.done:
+            self.done = True
+            other = connect(self.path)
+            entry = other.execute(
+                "INSERT INTO lore_entries (campaign_id, type, name, created_at, updated_at)"
+                " VALUES (?, 'npc', 'Late', ?, ?)",
+                (self.campaign_id, utc_now(), utc_now()),
+            ).lastrowid
+            other.execute(
+                "INSERT INTO lore_aliases (entry_id, alias) VALUES (?, 'Tardy')", (entry,)
+            )
+            other.commit()
+            other.close()
+        return cursor
+
+    def __getattr__(self, name):
+        return getattr(self.db, name)
+
+
+def test_the_download_is_read_in_one_snapshot(client, filled):
+    path = client.app.state.db_path
+    db = connect(path)
+    try:
+        data = export_campaign(WritesMidway(db, path, filled["cid"]), filled["cid"])
+    finally:
+        db.close()
+    assert "Late" not in [e["name"] for e in data["lore"]]
+    assert "Late" in [e["name"] for e in export(client, filled["cid"])["lore"]]

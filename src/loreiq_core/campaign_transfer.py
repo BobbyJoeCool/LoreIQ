@@ -31,6 +31,7 @@ from loreiq_core.access import MAC_ONLY, require_mac
 from loreiq_core.campaigns import MAX_NAME, NOT_FOUND, Campaign, fetch
 from loreiq_core.db import connect, get_db, utc_now
 from loreiq_core.errors import api_error
+from loreiq_core.lore import StoredField
 
 FORMAT = "loreiq-campaign"
 VERSION = 1  # bump when the format changes; older versions must keep importing
@@ -75,7 +76,7 @@ class ExportEntry(BaseModel):
     type: str
     name: str
     body: str = ""
-    fields: list[dict[str, Any]] = []
+    fields: list[StoredField] = []  # the indexer and the lore pages read key and value
     dm_only: bool = False
     source: Literal["manual", "vault"] = "manual"
     vault_file: str | None = None
@@ -144,6 +145,16 @@ class ExportFile(BaseModel):
 
 
 def export_campaign(db: sqlite3.Connection, campaign_id: int) -> dict[str, Any]:
+    """The campaign as the file holds it, read in one snapshot: a vault import or
+    an edit committing meanwhile can't leave the file half old, half new."""
+    db.execute("BEGIN DEFERRED")
+    try:
+        return read_campaign(db, campaign_id)
+    finally:
+        db.rollback()
+
+
+def read_campaign(db: sqlite3.Connection, campaign_id: int) -> dict[str, Any]:
     fetch(db, campaign_id)  # raises the 404
     row = db.execute(
         "SELECT name, description, created_at, updated_at, vault_excludes"
@@ -378,7 +389,7 @@ def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
                 entry.type,
                 entry.name,
                 entry.body,
-                json.dumps(entry.fields),
+                json.dumps([field.model_dump() for field in entry.fields]),
                 int(entry.dm_only),
                 entry.source,
                 entry.vault_file,
