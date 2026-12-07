@@ -377,6 +377,47 @@ export interface paths {
         patch: operations["rename_day_api_campaigns__campaign_id__live_days__day_id__patch"];
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Campaign
+         * @description The whole campaign as one JSON file, offered as a download (D157). Mac only.
+         */
+        get: operations["download_campaign_api_campaigns__campaign_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Campaign
+         * @description Import an exported file as a new campaign, in one transaction (D159). A name
+         *     clash gets " (imported)" added. Mac only.
+         */
+        post: operations["upload_campaign_api_campaigns_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns": {
         parameters: {
             query?: never;
@@ -534,7 +575,9 @@ export interface paths {
         /**
          * Set Vault
          * @description Set the vault folder (and extra excludes), then import it in the background.
-         *     A different folder replaces the old vault's entries.
+         *     A different folder replaces the old vault's entries. With no folder before (an
+         *     imported campaign, D158), vault entries already there are kept for the import
+         *     to match by their path inside the vault.
          */
         put: operations["set_vault_api_campaigns__campaign_id__vault_put"];
         post?: never;
@@ -1871,6 +1914,20 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** TransferErrorDetail */
+        TransferErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "invalid_export" | "export_too_large";
+            /** Message */
+            message: string;
+        };
+        /** TransferErrorResponse */
+        TransferErrorResponse: {
+            detail: components["schemas"]["TransferErrorDetail"];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -2819,6 +2876,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_campaign_api_campaigns__campaign_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The campaign, as a file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignErrorResponse"];
+                };
+            };
+            /** @description The file is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_campaign_api_campaigns_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The exported file's contents, as sent */
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description Only the Mac may do this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+            /** @description The file is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferErrorResponse"];
+                };
+            };
+            /** @description Not a file LoreIQ can import */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferErrorResponse"];
                 };
             };
         };

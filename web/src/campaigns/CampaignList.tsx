@@ -1,9 +1,15 @@
-// /campaigns: every campaign, with open, rename and delete (on the Mac only), and
-// "New campaign".
-import { useState } from 'react'
+// /campaigns: every campaign, with open and rename; download and delete (on the
+// Mac only); "New campaign", and "Import campaign" from a downloaded file (Mac only).
+import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
-import type { Campaign } from '../api/client'
-import { useCampaigns, useCreateCampaign, useDevice, useUpdateCampaign } from '../api/queries'
+import { ApiUnreachableError, campaignExportUrl, type Campaign } from '../api/client'
+import {
+  useCampaigns,
+  useCreateCampaign,
+  useDevice,
+  useImportCampaign,
+  useUpdateCampaign,
+} from '../api/queries'
 import { Dialog } from '../ui/Dialog'
 import { Loading, Page } from '../ui/Page'
 import pageStyles from '../ui/Page.module.css'
@@ -23,6 +29,28 @@ export function CampaignList() {
   const device = useDevice()
   const [editing, setEditing] = useState<Editing>(null)
   const close = () => setEditing(null)
+  const importFile = useImportCampaign()
+  const picker = useRef<HTMLInputElement>(null)
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function onPicked(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = '' // so the same file can be picked again
+    if (!file) return
+    setNotice(null)
+    try {
+      const campaign = await importFile.mutateAsync(await file.text())
+      setNotice({ ok: true, text: `Imported “${campaign.name}”.` })
+    } catch (failure) {
+      setNotice({
+        ok: false,
+        text:
+          failure instanceof ApiUnreachableError
+            ? "Can't reach the LoreIQ server. Make sure it's running, then try again."
+            : `Couldn't import ${file.name}: ${(failure as Error).message}`,
+      })
+    }
+  }
 
   if (campaigns.isPending) return <Loading what="campaigns" />
 
@@ -30,10 +58,35 @@ export function CampaignList() {
     <Page>
       <div className={styles.top}>
         <h2 className={pageStyles.heading}>Campaigns</h2>
-        <button type="button" onClick={() => setEditing({ kind: 'new' })}>
-          New campaign
-        </button>
+        <div className={styles.topActions}>
+          {device === 'mac' && (
+            <>
+              <button type="button" disabled={importFile.isPending} onClick={() => picker.current?.click()}>
+                {importFile.isPending ? 'Importing…' : 'Import campaign'}
+              </button>
+              <input
+                ref={picker}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                aria-label="Campaign file to import"
+                onChange={(event) => void onPicked(event)}
+              />
+            </>
+          )}
+          <button type="button" onClick={() => setEditing({ kind: 'new' })}>
+            New campaign
+          </button>
+        </div>
       </div>
+      {notice && (
+        <p
+          className={`${styles.notice} ${notice.ok ? pageStyles.muted : styles.problem}`}
+          role={notice.ok ? 'status' : 'alert'}
+        >
+          {notice.text}
+        </p>
+      )}
 
       {campaigns.isError ? (
         <QueryProblem
@@ -68,6 +121,16 @@ export function CampaignList() {
                 >
                   Rename
                 </button>
+                {device === 'mac' && (
+                  <a
+                    className={styles.buttonLink}
+                    href={campaignExportUrl(campaign.id)}
+                    download
+                    aria-label={`Download ${campaign.name}`}
+                  >
+                    Download
+                  </a>
+                )}
                 {device === 'mac' && (
                   <button
                     type="button"

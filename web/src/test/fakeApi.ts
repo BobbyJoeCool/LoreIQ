@@ -395,7 +395,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       if (folder === MISSING_FOLDER) {
         return error(400, 'vault_folder_not_found', `There's no folder at ${folder}.`)
       }
-      if (vault.path !== folder) {
+      // An imported campaign's vault notes (no folder yet) are kept for matching (D158).
+      if (vault.path !== null && vault.path !== folder) {
         dropVaultEntries(campaignId)
         Object.assign(vault, { entry_count: 0, last_import: null })
       }
@@ -413,6 +414,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const MAC_ONLY = [
     (method: string, path: string) => method === 'PUT' && path.startsWith('/api/model-settings/'),
     (method: string, path: string) => method === 'DELETE' && /^\/api\/campaigns\/\d+$/.test(path),
+    // Downloading and importing a whole campaign (D159).
+    (_method: string, path: string) => /^\/api\/campaigns\/(?:\d+\/export|import)$/.test(path),
     (_method: string, path: string) => path.startsWith('/api/lan'),
     (method: string, path: string) => method === 'POST' && path === '/api/ollama/stop',
     // Renaming and deleting saved chats and Live days (D121).
@@ -619,6 +622,19 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       state.campaigns.unshift(created)
       return Response.json(created, { status: 201 })
     }
+    if (path === '/api/campaigns/import' && method === 'POST') {
+      const file = body as unknown as { format?: string; campaign?: { name: string; description?: string } }
+      if (typeof file !== 'object' || file.format !== 'loreiq-campaign' || !file.campaign) {
+        return error(422, 'invalid_export', "That file isn't a LoreIQ campaign export.")
+      }
+      let name = file.campaign.name
+      for (let number = 1; taken(name); number++) {
+        name = `${file.campaign.name} (imported${number === 1 ? '' : ` ${number}`})`
+      }
+      const created = campaign(nextId++, name, { description: file.campaign.description ?? '' })
+      state.campaigns.unshift(created)
+      return Response.json(created, { status: 201 })
+    }
     const chat = path.match(/^\/api\/campaigns\/(\d+)\/chat$/)
     if (chat && method === 'POST') {
       const found = state.campaigns.find((item) => item.id === Number(chat[1]))
@@ -755,11 +771,20 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     return new Response(null, { status: 405 })
   }
 
+  // An imported campaign file need not be JSON; the route says so.
+  const parseBody = (text: string) => {
+    try {
+      return JSON.parse(text)
+    } catch {
+      return text
+    }
+  }
+
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string, init: RequestInit = {}) => {
       const method = init.method ?? 'GET'
-      const body = init.body ? JSON.parse(init.body as string) : undefined
+      const body = init.body ? parseBody(init.body as string) : undefined
       state.calls.push({ method, path: input, body })
       if (state.hold && (!state.holdOnly || state.holdOnly(method, input))) await state.hold
       if (state.fail?.(method, input)) {

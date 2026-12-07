@@ -20,7 +20,7 @@ test.describe('campaigns', () => {
     await expect(item).toContainText('A port city on the edge of the map.')
     await expect(item).toContainText('0 lore entries')
 
-    await item.getByRole('link', { name }).click()
+    await item.getByRole('link', { name, exact: true }).click()
 
     await expect(page).toHaveURL(/\/campaigns\/\d+\/chat$/)
     await expect(switcher(page, name)).toBeVisible()
@@ -81,10 +81,10 @@ test.describe('campaigns', () => {
     await dialog.getByRole('button', { name: 'Save' }).click()
 
     await expect(dialog).toBeHidden()
-    await expect(page.getByRole('link', { name: renamed })).toBeVisible()
+    await expect(page.getByRole('link', { name: renamed, exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: campaign.name, exact: true })).toHaveCount(0)
 
-    await page.getByRole('link', { name: renamed }).click()
+    await page.getByRole('link', { name: renamed, exact: true }).click()
     await expect(switcher(page, renamed)).toBeVisible()
   })
 
@@ -158,7 +158,7 @@ test.describe('campaigns', () => {
     await page.getByRole('button', { name: 'Retry' }).click()
 
     await expect(page.getByRole('alert')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: campaign.name })).toBeVisible()
+    await expect(page.getByRole('link', { name: campaign.name, exact: true })).toBeVisible()
   })
 
   test('an unknown page says so', async ({ page }) => {

@@ -1240,6 +1240,140 @@
         }
       }
     },
+    "/api/campaigns/{campaign_id}/export": {
+      "get": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Download Campaign",
+        "description": "The whole campaign as one JSON file, offered as a download (D157). Mac only.",
+        "operationId": "download_campaign_api_campaigns__campaign_id__export_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The campaign, as a file",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Mac may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/import": {
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "Upload Campaign",
+        "description": "Import an exported file as a new campaign, in one transaction (D159). A name\nclash gets \" (imported)\" added. Mac only.",
+        "operationId": "upload_campaign_api_campaigns_import_post",
+        "requestBody": {
+          "description": "The exported file's contents, as sent",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Campaign"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a file LoreIQ can import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Mac may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns": {
       "get": {
         "tags": [
@@ -2058,7 +2192,7 @@
           "vault"
         ],
         "summary": "Set Vault",
-        "description": "Set the vault folder (and extra excludes), then import it in the background.\nA different folder replaces the old vault's entries.",
+        "description": "Set the vault folder (and extra excludes), then import it in the background.\nA different folder replaces the old vault's entries. With no folder before (an\nimported campaign, D158), vault entries already there are kept for the import\nto match by their path inside the vault.",
         "operationId": "set_vault_api_campaigns__campaign_id__vault_put",
         "parameters": [
           {
@@ -5152,6 +5286,40 @@
           "text"
         ],
         "title": "TokenEvent"
+      },
+      "TransferErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_export",
+              "export_too_large"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "TransferErrorDetail"
+      },
+      "TransferErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/TransferErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "TransferErrorResponse"
       },
       "ValidationError": {
         "properties": {

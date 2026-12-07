@@ -31,6 +31,7 @@ import {
   getOllama,
   getPack,
   getVault,
+  importCampaign,
   hasCode,
   listCampaigns,
   listConversations,
@@ -164,6 +165,11 @@ function useInvalidateCampaigns() {
 export function useCreateCampaign() {
   const invalidate = useInvalidateCampaigns()
   return useMutation({ mutationFn: createCampaign, onSuccess: invalidate })
+}
+
+export function useImportCampaign() {
+  const invalidate = useInvalidateCampaigns()
+  return useMutation({ mutationFn: importCampaign, onSuccess: invalidate })
 }
 
 export function useUpdateCampaign() {

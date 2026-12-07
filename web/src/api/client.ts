@@ -168,6 +168,11 @@ export const openCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}/open`, { method: 'POST' })
 export const deleteCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}`, { method: 'DELETE' })
+/** Where the campaign downloads as one file (Mac only); the server names the file. */
+export const campaignExportUrl = (id: number) => `/api/campaigns/${id}/export`
+/** Import an exported file's text as a new campaign (Mac only). */
+export const importCampaign = (fileText: string) =>
+  request<Campaign>('/api/campaigns/import', { method: 'POST', body: fileText })
 
 /** The active edition pack: its name, lore types and quick buttons. */
 export const getPack = () => request<PackInfo>('/api/pack')

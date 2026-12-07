@@ -8,7 +8,9 @@ test.describe('chat with Ollama down', () => {
   test('the banner says Ollama is unreachable as soon as the page loads', async ({ page, campaign }) => {
     await page.goto(`/campaigns/${campaign.id}/chat`)
 
-    await expect(page.getByRole('alert')).toHaveText(`${ollamaDown}Retry`)
+    // Start Ollama joins Retry only where Ollama is installed, so it isn't checked here.
+    await expect(page.getByRole('alert')).toContainText(ollamaDown)
+    await expect(page.getByRole('alert').getByRole('button', { name: 'Retry' })).toBeVisible()
     await expect(page.getByRole('alert').locator('code')).toHaveText('ollama serve')
   })
 

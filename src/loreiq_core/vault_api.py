@@ -336,15 +336,18 @@ def get_vault(campaign_id: int, request: Request, db: Db) -> VaultStatus:
 @router.put("", responses=NOT_FOUND | LOCAL_ONLY | BAD_PATH)
 def set_vault(campaign_id: int, body: VaultSettings, request: Request, db: Db) -> VaultStatus:
     """Set the vault folder (and extra excludes), then import it in the background.
-    A different folder replaces the old vault's entries."""
+    A different folder replaces the old vault's entries. With no folder before (an
+    imported campaign, D158), vault entries already there are kept for the import
+    to match by their path inside the vault."""
     require_local(request)
     folder = vault_folder(body.path)
     with jobs_of(request).settings_lock:
         same_folder_sql(db)
         deleted = db.execute(
             "DELETE FROM lore_entries WHERE campaign_id = ? AND source = 'vault'"
+            " AND (SELECT vault_path FROM campaigns WHERE id = ?) IS NOT NULL"
             " AND nfc((SELECT vault_path FROM campaigns WHERE id = ?)) IS NOT nfc(?)",
-            (campaign_id, campaign_id, folder),
+            (campaign_id, campaign_id, campaign_id, folder),
         ).rowcount
         same = "nfc(vault_path) IS nfc(?)"
         cursor = db.execute(
