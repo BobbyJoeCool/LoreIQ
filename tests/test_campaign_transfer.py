@@ -526,3 +526,25 @@ def test_damaged_sources_or_states_write_nothing(client, filled, damage, where):
     before = campaign_names(client)
     assert f"damaged: {where}" in refused(client, json.dumps(data).encode())
     assert campaign_names(client) == before
+
+
+@pytest.mark.parametrize("when", ["not-a-date", "2026-12-07T09:00:00", "2026-12-07"])
+def test_a_time_without_a_timezone_writes_nothing(client, filled, when):
+    """Live days and day titles do arithmetic on these times (Codex on #94)."""
+    data = export(client, filled["cid"])
+    data["live_days"][0]["updated_at"] = when
+    before = campaign_names(client)
+    assert "damaged: live_days.0.updated_at" in refused(client, json.dumps(data).encode())
+    assert campaign_names(client) == before
+
+
+def test_times_are_stored_as_the_app_stores_them(client, filled):
+    data = export(client, filled["cid"])
+    data["live_days"][0]["updated_at"] = "2026-12-07T11:30:00+02:00"
+    data["lore"][0]["created_at"] = "2026-12-07T09:30:00.123456Z"
+    new = upload(client, data)["id"]
+
+    again = export(client, new)
+    assert again["live_days"][0]["updated_at"] == "2026-12-07T09:30:00.000Z"
+    assert again["lore"][0]["created_at"] == "2026-12-07T09:30:00.123Z"
+    assert client.get(f"/api/campaigns/{new}/live-days").status_code == 200

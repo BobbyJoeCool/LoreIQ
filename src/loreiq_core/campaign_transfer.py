@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from loreiq_core import __version__
@@ -65,6 +65,18 @@ TOO_LARGE = {413: {"model": TransferErrorResponse, "description": "The file is t
 # instead of half an import. The database's own checks catch the rest.
 
 
+def stored_time(value: str) -> str:
+    """A time with its timezone, rewritten as the database stores times (UTC,
+    milliseconds, Z). Live days and titles do arithmetic on them."""
+    moment = datetime.fromisoformat(value)
+    if moment.tzinfo is None:
+        raise ValueError("a time needs its timezone")
+    return moment.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+Time = Annotated[str, AfterValidator(stored_time)]
+
+
 class ExportLink(BaseModel):
     position: int
     target: str
@@ -84,9 +96,9 @@ class ExportEntry(BaseModel):
     source: Literal["manual", "vault"] = "manual"
     vault_file: str | None = None
     content_hash: str | None = None
-    file_modified_at: str | None = None
-    created_at: str
-    updated_at: str
+    file_modified_at: Time | None = None
+    created_at: Time
+    updated_at: Time
     aliases: list[str] = []
     tags: list[str] = []
     links: list[ExportLink] = []
@@ -98,13 +110,13 @@ class ExportMessage(BaseModel):
     label: str | None = None
     state: ReplyState | None = None
     sources: SourcesEvent | None = None  # as the chat history reads it back
-    created_at: str
+    created_at: Time
 
 
 class ExportChat(BaseModel):
     title: str
-    created_at: str
-    updated_at: str
+    created_at: Time
+    updated_at: Time
     messages: list[ExportMessage] = []
 
 
@@ -114,29 +126,29 @@ class ExportCard(BaseModel):
     reply: str
     state: CardState
     sources: SourcesEvent = SourcesEvent(entries=[])  # as the Live feed reads it back
-    created_at: str
-    cleared_at: str | None = None
+    created_at: Time
+    cleared_at: Time | None = None
 
 
 class ExportDay(BaseModel):
     title: str | None = None
-    started_at: str
-    updated_at: str
+    started_at: Time
+    updated_at: Time
     cards: list[ExportCard] = []
 
 
 class ExportCampaign(BaseModel):
     name: str
     description: str = ""
-    created_at: str
-    updated_at: str
+    created_at: Time
+    updated_at: Time
     vault_excludes: list[str] = []
 
 
 class ExportFile(BaseModel):
     format: Literal["loreiq-campaign"]
     version: int
-    exported_at: str
+    exported_at: Time
     app_version: str
     campaign: ExportCampaign
     lore: list[ExportEntry] = []
@@ -442,11 +454,7 @@ def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
             (campaign_id, chat.title, chat.created_at, chat.updated_at),
         ).lastrowid
         for message in chat.messages:
-            sources = (
-                remap_sources(message.sources, ids)
-                if message.sources is not None
-                else None
-            )
+            sources = remap_sources(message.sources, ids) if message.sources is not None else None
             db.execute(
                 "INSERT INTO conversation_messages"
                 " (conversation_id, role, content, label, state, sources, created_at)"
