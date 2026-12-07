@@ -203,7 +203,7 @@
             }
           },
           "404": {
-            "description": "No such campaign, conversation in it, or quick button",
+            "description": "No such campaign, conversation in it, quick button, Prep action or recap",
             "content": {
               "application/json": {
                 "schema": {
@@ -769,6 +769,59 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such campaign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/recaps": {
+      "get": {
+        "tags": [
+          "prep"
+        ],
+        "summary": "List Recaps",
+        "description": "The campaign's session recaps, for Recap to prep's picker.",
+        "operationId": "list_recaps_api_campaigns__campaign_id__recaps_get",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecapList"
+                }
+              }
+            }
           },
           "404": {
             "description": "No such campaign",
@@ -2462,7 +2515,9 @@
             "enum": [
               "campaign_not_found",
               "conversation_not_found",
-              "quick_button_not_found"
+              "quick_button_not_found",
+              "prep_action_not_found",
+              "recap_not_found"
             ],
             "title": "Code"
           },
@@ -2529,6 +2584,17 @@
               }
             ],
             "description": "Start a new conversation from a quick button instead of a message: the server sends the button's Prep request, and the chat shows it by its label"
+          },
+          "prep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrepStart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start a new conversation from a Prep action instead of a message, shown by its label as a quick button is"
           },
           "mode": {
             "type": "string",
@@ -4210,7 +4276,15 @@
             },
             "type": "array",
             "title": "Quick Buttons",
-            "description": "Live mode's buttons, in order"
+            "description": "The quick buttons, in order (Live, and the empty chat)"
+          },
+          "prep_actions": {
+            "items": {
+              "$ref": "#/components/schemas/PrepActionInfo"
+            },
+            "type": "array",
+            "title": "Prep Actions",
+            "description": "The empty chat's Prep actions"
           }
         },
         "type": "object",
@@ -4220,9 +4294,141 @@
           "version",
           "description",
           "lore_types",
-          "quick_buttons"
+          "quick_buttons",
+          "prep_actions"
         ],
         "title": "PackInfo"
+      },
+      "PrepActionInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "description": "An emoji, or empty"
+          },
+          "lore": {
+            "type": "string",
+            "enum": [
+              "search",
+              "recaps",
+              "recap"
+            ],
+            "title": "Lore",
+            "description": "\"recaps\" and \"recap\" need a session recap in the lore"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrepInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The text it asks for, if any"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Choices",
+            "description": "Options for its choice, in order; empty for none"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "icon",
+          "lore",
+          "input",
+          "choices"
+        ],
+        "title": "PrepActionInfo"
+      },
+      "PrepInput": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "description": "Its field's label, e.g. \"What did the party do?\""
+          },
+          "placeholder": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Placeholder",
+            "default": ""
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "PrepInput",
+        "description": "The text a Prep action asks the DM for."
+      },
+      "PrepStart": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "title": "Action",
+            "description": "The pack's action id, as GET /api/pack lists it"
+          },
+          "input": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Input",
+            "description": "The DM's answer to the action's input, if it has one",
+            "default": ""
+          },
+          "choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Choice",
+            "description": "One of the action's choices"
+          },
+          "recap_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recap Id",
+            "description": "For a \"recap\" action: the recap; the latest if left out"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "PrepStart",
+        "description": "A chat started from a Prep action, with the DM's answers to its form."
       },
       "QuickButtonInfo": {
         "properties": {
@@ -4323,6 +4529,41 @@
         ],
         "title": "QuickStart",
         "description": "A chat started from a quick button: the button's Prep request, with the\nDM's optional one-line context."
+      },
+      "Recap": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Recap"
+      },
+      "RecapList": {
+        "properties": {
+          "recaps": {
+            "items": {
+              "$ref": "#/components/schemas/Recap"
+            },
+            "type": "array",
+            "title": "Recaps",
+            "description": "Oldest first: by name, numbers as numbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recaps"
+        ],
+        "title": "RecapList"
       },
       "SavedMessage": {
         "properties": {
@@ -4547,7 +4788,8 @@
               "named",
               "keyword",
               "meaning",
-              "linked"
+              "linked",
+              "recap"
             ],
             "title": "Kind"
           },

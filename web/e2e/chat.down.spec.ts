@@ -37,6 +37,19 @@ test.describe('chat with Ollama down', () => {
     await expect(page.getByRole('group', { name: 'Quick buttons' })).toBeVisible()
   })
 
+  test('a Prep action gives the draft back so it can be retried', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+    const box = page.getByRole('textbox', { name: 'Message the Co-DM' })
+    await box.fill('They burned the warehouse')
+
+    await page.getByRole('group', { name: 'Prep actions' }).getByRole('button', { name: '🎲 Consequences' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start' }).click()
+
+    await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")
+    await expect(box).toHaveValue('They burned the warehouse')
+    await expect(page.getByRole('article')).toHaveCount(0)
+  })
+
   test('Retry checks again', async ({ page, campaign }) => {
     await page.goto(`/campaigns/${campaign.id}/chat`)
     await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")

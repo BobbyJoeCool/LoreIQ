@@ -18,7 +18,12 @@
     "tavern-prep": "templates/tavern-prep.md",
     "rumor-prep": "templates/rumor-prep.md",
     "complication-prep": "templates/complication-prep.md",
-    "name-prep": "templates/name-prep.md"
+    "name-prep": "templates/name-prep.md",
+    "consequences": "templates/consequences.md",
+    "loose-threads": "templates/loose-threads.md",
+    "stress-test": "templates/stress-test.md",
+    "generate": "templates/generate.md",
+    "recap-to-prep": "templates/recap-to-prep.md"
   },
   "quick_buttons": [
     {
@@ -55,6 +60,62 @@
       "icon": "🏷️",
       "template": "name",
       "prep_template": "name-prep"
+    }
+  ],
+  "prep_actions": [
+    {
+      "id": "consequences",
+      "label": "Consequences",
+      "icon": "🎲",
+      "template": "consequences",
+      "lore": "search",
+      "input": {
+        "label": "What did the party do?",
+        "placeholder": "They burned the guild's warehouse"
+      }
+    },
+    {
+      "id": "loose-threads",
+      "label": "Loose threads",
+      "icon": "🧵",
+      "template": "loose-threads",
+      "lore": "recaps"
+    },
+    {
+      "id": "stress-test",
+      "label": "Stress test",
+      "icon": "🔨",
+      "template": "stress-test",
+      "lore": "search",
+      "input": {
+        "label": "What will the party try?",
+        "placeholder": "They'll sneak into the guildhall at night"
+      }
+    },
+    {
+      "id": "generate",
+      "label": "Generate",
+      "icon": "✨",
+      "template": "generate",
+      "lore": "search",
+      "choices": [
+        "NPC",
+        "Rumor",
+        "Encounter",
+        "Loot"
+      ],
+      "input": {
+        "label": "Hint",
+        "placeholder": "in the Southmarch marshes",
+        "required": false
+      }
+    },
+    {
+      "id": "recap-to-prep",
+      "label": "Recap to prep",
+      "icon": "📜",
+      "template": "recap-to-prep",
+      "lore": "recap"
     }
   ],
   "models": {

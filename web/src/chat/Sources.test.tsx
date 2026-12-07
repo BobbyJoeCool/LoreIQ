@@ -57,6 +57,14 @@ describe('Sources', () => {
     expect(screen.getByText(/Searched by names and keywords only: Can't reach Ollama\./)).toBeVisible()
   })
 
+  it('says a recap read by a Prep action is a session recap', async () => {
+    show([source(5, 'Session 2', [{ kind: 'recap', via: null }])])
+
+    await userEvent.click(screen.getByText('Why these notes'))
+
+    expect(screen.getByRole('listitem')).toHaveTextContent('Session 2: a session recap')
+  })
+
   it('says so when no notes were used', () => {
     show([])
 

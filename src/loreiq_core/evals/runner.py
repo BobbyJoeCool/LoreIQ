@@ -12,11 +12,13 @@ from typing import Protocol
 
 from loreiq_core.campaigns import Campaign
 from loreiq_core.chat import build_messages, chat_lore
+from loreiq_core.db import connect
 from loreiq_core.evals.cases import Case
 from loreiq_core.evals.checks import CheckResult, run_checks
 from loreiq_core.model_settings import ModeConfig, config_from
 from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, is_installed
 from loreiq_core.pack import Mode, active_pack
+from loreiq_core.prep import Recap, action_lore, action_messages, find_action, recaps
 from loreiq_core.quick import prep_quick_messages, quick_lore, quick_messages
 from loreiq_core.retrieve import estimate_tokens
 from loreiq_core.settings import Settings
@@ -114,12 +116,40 @@ async def warm_up(model: Model, configs: dict[Mode, ModeConfig]) -> float:
     return time.monotonic() - started
 
 
+def picked_recap_named(db_path: Path, campaign_id: int, lore: str, name: str) -> Recap | None:
+    """The recap a Recap to prep case reads: the one named, or the latest."""
+    if lore != "recap":
+        return None
+    connection = connect(db_path)
+    try:
+        found = recaps(connection, campaign_id)
+    finally:
+        connection.close()
+    match = (
+        next((r for r in found if r.name == name), None) if name else found[-1] if found else None
+    )
+    if match is None:
+        raise ValueError(f"the test vault has no recap {name!r}" if name else "no recaps")
+    return match
+
+
 async def run_case(
     case: Case, campaign: Campaign, db_path: Path, model: Model, settings: Settings
 ) -> RunResult:
     config = config_from(case.mode, settings, {})
     started = time.monotonic()
-    if case.button:
+    if case.action:
+        # A Prep action starting a chat, checked and answered as the chat does it.
+        pack = active_pack()
+        start = case.start()
+        action = find_action(pack, start)
+        recap = picked_recap_named(db_path, campaign.id, action.lore, case.recap)
+        retrieval = await action_lore(
+            db_path, pack, action, campaign, start, recap, model, settings, config.num_ctx
+        )
+        lore_seconds = time.monotonic() - started
+        _, messages = action_messages(pack, action, campaign, start, retrieval, config.num_ctx)
+    elif case.button:
         # A quick button: on the Live screen, or starting a chat (Prep).
         pack = active_pack()
         button = pack.quick_button(case.button)

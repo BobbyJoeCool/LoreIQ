@@ -7,6 +7,7 @@ import { bannerMessage } from './bannerMessage'
 import styles from './ChatScreen.module.css'
 import { Composer } from './Composer'
 import { MessageList } from './MessageList'
+import { PrepActions } from './PrepActions'
 import { QuickStart } from './QuickStart'
 import { StatusBanner } from '../ui/StatusBanner'
 import { useChat } from './useChat'
@@ -55,6 +56,12 @@ export function ChatScreen() {
             context={chat.draft}
             disabled={chat.streaming || !chat.loaded}
             onTap={(button) => void chat.tap(button)}
+          />
+          <PrepActions
+            campaignId={campaign.id}
+            draft={chat.draft}
+            disabled={chat.streaming || !chat.loaded}
+            onRun={(action, start, recapName) => void chat.runAction(action, start, recapName)}
           />
         </MessageList>
       </div>

@@ -303,3 +303,129 @@ describe('quick buttons at the start of a chat (#75)', () => {
     expect(screen.queryByRole('group', { name: 'Quick buttons' })).not.toBeInTheDocument()
   })
 })
+
+describe('Prep actions on an empty chat (step 6.1)', () => {
+  const actionGroup = () => screen.findByRole('group', { name: 'Prep actions' })
+  const dmTurns = () => screen.queryAllByRole('article', { name: 'You' })
+  const chatBody = (api: ReturnType<typeof fakeApi>) =>
+    api.calls.find((call) => call.path === '/api/campaigns/1/chat')?.body
+  const recap = (id: number, name: string) => entry(id, 1, name, { type: 'recap' })
+
+  it('lists the pack\'s actions; those reading recaps wait for one', async () => {
+    fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await actionGroup()
+
+    expect(within(group).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      '🎲 Consequences',
+      '🧵 Loose threads',
+      '✨ Generate',
+      '📜 Recap to prep',
+    ])
+    expect(await screen.findByText('Loose threads and Recap to prep need a session recap in the lore.')).toBeInTheDocument()
+    expect(within(group).getByRole('button', { name: '🧵 Loose threads' })).toBeDisabled()
+    expect(within(group).getByRole('button', { name: '📜 Recap to prep' })).toBeDisabled()
+    expect(within(group).getByRole('button', { name: '🎲 Consequences' })).toBeEnabled()
+  })
+
+  it('Consequences asks what the party did, starting from what is typed', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await actionGroup()
+    await userEvent.type(box(), 'They burned')
+
+    await userEvent.click(within(group).getByRole('button', { name: '🎲 Consequences' }))
+    const dialog = await screen.findByRole('dialog', { name: '🎲 Consequences' })
+    const answer = within(dialog).getByRole('textbox', { name: 'What did the party do?' })
+    expect(answer).toHaveValue('They burned')
+    await userEvent.clear(answer)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Answer “What did the party do?”.')
+
+    await userEvent.type(answer, '  the warehouse ')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
+
+    expect(await screen.findByText('Alpha heard: Action Consequences: the warehouse')).toBeInTheDocument()
+    expect(dmTurns().map((turn) => turn.textContent)).toEqual(['🎲 Consequences — the warehouse'])
+    expect(chatBody(api)).toEqual({ prep: { action: 'consequences', input: 'the warehouse' }, mode: 'prep' })
+    expect(box()).toHaveValue('')
+    expect(screen.queryByRole('group', { name: 'Prep actions' })).not.toBeInTheDocument()
+  })
+
+  it('Loose threads starts at once when the campaign has a recap', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')], [recap(5, 'Session 1')])
+    renderRoute('/campaigns/1/chat')
+    const button = within(await actionGroup()).getByRole('button', { name: '🧵 Loose threads' })
+    await waitFor(() => expect(button).toBeEnabled())
+
+    await userEvent.click(button)
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await screen.findByText('Alpha heard: Action Loose threads: nothing')
+    expect(dmTurns().map((turn) => turn.textContent)).toEqual(['🧵 Loose threads'])
+    expect(chatBody(api)).toEqual({ prep: { action: 'loose-threads' }, mode: 'prep' })
+  })
+
+  it('Generate needs a choice; its hint is optional', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    await userEvent.click(within(await actionGroup()).getByRole('button', { name: '✨ Generate' }))
+    const dialog = await screen.findByRole('dialog', { name: '✨ Generate' })
+    expect(within(dialog).getByRole('textbox', { name: 'Hint (optional)' })).toBeInTheDocument()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose what to generate.')
+
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'Loot' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
+
+    await screen.findByText('Alpha heard: Action Generate: Loot')
+    expect(dmTurns().map((turn) => turn.textContent)).toEqual(['✨ Generate — Loot'])
+    expect(chatBody(api)).toEqual({ prep: { action: 'generate', input: '', choice: 'Loot' }, mode: 'prep' })
+  })
+
+  it('Recap to prep picks the latest recap, numbers sorted as numbers, or another', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')], [recap(5, 'Session 10'), recap(6, 'Session 2')])
+    renderRoute('/campaigns/1/chat')
+    const button = within(await actionGroup()).getByRole('button', { name: '📜 Recap to prep' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    const dialog = await screen.findByRole('dialog', { name: '📜 Recap to prep' })
+    const picker = within(dialog).getByRole('combobox', { name: 'Recap' })
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Session 2', 'Session 10'])
+    expect(picker).toHaveValue('5')
+
+    await userEvent.selectOptions(picker, 'Session 2')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
+
+    await screen.findByText('Alpha heard: Action Recap to prep: Session 2')
+    expect(dmTurns().map((turn) => turn.textContent)).toEqual(['📜 Recap to prep — Session 2'])
+    expect(chatBody(api)).toEqual({ prep: { action: 'recap-to-prep', recap_id: 6 }, mode: 'prep' })
+  })
+
+  it('Cancel closes the form and sends nothing', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    await userEvent.click(within(await actionGroup()).getByRole('button', { name: '🎲 Consequences' }))
+    const dialog = await screen.findByRole('dialog', { name: '🎲 Consequences' })
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(chatBody(api)).toBeUndefined()
+  })
+
+  it('an action that fails before any reply puts the draft back', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await actionGroup()
+    await userEvent.type(box(), 'They burned it')
+    api.fail = (method, path) => method === 'POST' && path === '/api/campaigns/1/chat'
+    await userEvent.click(within(group).getByRole('button', { name: '🎲 Consequences' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start' }))
+
+    await waitFor(() => expect(box()).toHaveValue('They burned it'))
+    expect(dmTurns()).toHaveLength(0)
+    expect(await actionGroup()).toBeInTheDocument()
+  })
+})

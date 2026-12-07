@@ -19,9 +19,9 @@ from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from importlib.resources import files
 from importlib.resources.abc import Traversable
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ MODES: tuple[str, ...] = get_args(Mode)
 REQUIRED_PERSONAS: tuple[str, ...] = ("prep", "live")
 
 # The placeholders a template may use: filled by the core, never by the pack.
-SLOTS = frozenset({"campaign", "lore", "input"})
+SLOTS = frozenset({"campaign", "lore", "input", "choice"})
 
 # The database fixes the lore types (a CHECK on lore_entries.type); a pack labels,
 # orders and suggests fields for these, and can't add its own.
@@ -73,6 +73,40 @@ class QuickButton(BaseModel):
     def template_for(self, mode: Mode) -> str:
         """The template a tap sends in this mode."""
         return (self.prep_template or self.template) if mode == "prep" else self.template
+
+
+# How a Prep action's lore is gathered: searched from the DM's input, the
+# campaign's newest session recaps that fit, or one recap the DM picks.
+PrepLore = Literal["search", "recaps", "recap"]
+
+
+class PrepInput(BaseModel):
+    """The text a Prep action asks the DM for."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(
+        min_length=1, max_length=60, description='Its field\'s label, e.g. "What did the party do?"'
+    )
+    placeholder: str = Field(default="", max_length=120)
+    required: bool = True
+
+
+class PrepAction(BaseModel):
+    """A Prep action on the empty chat: a small form whose answer fills its template,
+    which starts the chat under the Prep persona."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    label: str = Field(min_length=1, max_length=24)
+    icon: str = Field(default="", max_length=8, description="An emoji, or empty")
+    template: str = Field(description="The template it sends")
+    lore: PrepLore = Field(description="How its lore is gathered")
+    input: PrepInput | None = Field(default=None, description="The text it asks for, if any")
+    choices: list[Annotated[str, StringConstraints(min_length=1, max_length=24)]] = Field(
+        default_factory=list, max_length=8, description="Options for its {choice}, in order"
+    )
 
 
 class VaultMapping(BaseModel):
@@ -144,6 +178,7 @@ class Pack:
     lore_types: tuple[LoreType, ...]
     vault: Mapping[str, Any] = field(repr=False)
     quick_buttons: tuple[QuickButton, ...] = ()
+    prep_actions: tuple[PrepAction, ...] = ()
     # Model names the pack recommends per mode, best first; the model picker marks
     # them. Only advice: the DM can pick any installed model.
     recommended_models: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
@@ -159,6 +194,9 @@ class Pack:
 
     def quick_button(self, button_id: str) -> QuickButton | None:
         return next((b for b in self.quick_buttons if b.id == button_id), None)
+
+    def prep_action(self, action_id: str) -> PrepAction | None:
+        return next((a for a in self.prep_actions if a.id == action_id), None)
 
     def recommends(self, mode: Mode) -> tuple[str, ...]:
         return self.recommended_models.get(mode, ())
@@ -217,6 +255,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
         raise PackError(f"{where}: {error}") from None
 
     quick_buttons = check_quick_buttons(manifest.get("quick_buttons", []), templates, where)
+    prep_actions = check_prep_actions(manifest.get("prep_actions", []), templates, where)
     recommended = check_models(manifest.get("models", {}), where)
     lore_types = check_lore_types(read_json(folder, text("lore_types"), where), where)
     vault = read_json(folder, text("vault"), where)
@@ -232,6 +271,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
         lore_types=lore_types,
         vault=vault,
         quick_buttons=quick_buttons,
+        prep_actions=prep_actions,
         recommended_models=recommended,
         vault_fingerprint=fingerprint(vault),
         index_fingerprint=fingerprint({"labels": lore_type_labels(lore_types), "vault": vault}),
@@ -280,6 +320,46 @@ def read_json(folder: Traversable, path: str, where: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise PackError(f"{where}: {path} must hold a JSON object")
     return data
+
+
+def check_prep_actions(
+    items: Any, templates: Mapping[str, Template], where: str
+) -> tuple[PrepAction, ...]:
+    if not isinstance(items, list):
+        raise PackError(f"{where}: {MANIFEST}'s 'prep_actions' must be a list")
+    actions: list[PrepAction] = []
+    for number, item in enumerate(items, start=1):
+        name = item.get("id") if isinstance(item, dict) else None
+        try:
+            action = PrepAction.model_validate(item)
+        except ValidationError as error:
+            first = error.errors()[0]
+            place = ".".join(str(part) for part in first["loc"]) or "the action"
+            message = "missing" if first["type"] == "missing" else first["msg"]
+            raise PackError(f"{where}: prep action {name or number}: {place}: {message}") from None
+        problem = prep_action_problem(action, templates)
+        if problem:
+            raise PackError(f"{where}: prep action {action.id} {problem}")
+        if any(a.id == action.id for a in actions):
+            raise PackError(f"{where}: prep action {action.id} is listed twice")
+        actions.append(action)
+    return tuple(actions)
+
+
+def prep_action_problem(action: PrepAction, templates: Mapping[str, Template]) -> str | None:
+    """Why a Prep action can't work with its template, or None."""
+    template = templates.get(action.template)
+    if template is None:
+        return f"uses template {action.template!r}, which the pack doesn't have"
+    if ("choice" in template.slots) != bool(action.choices):
+        return "needs choices exactly when its template uses {choice}"
+    if ("input" in template.slots) != (action.input is not None):
+        return "needs an input exactly when its template uses {input}"
+    if action.lore == "search" and action.input is None and not action.choices:
+        return "searches its lore, so it needs an input or choices to search with"
+    if action.lore != "search" and action.input is not None:
+        return f"reads {action.lore}, so it takes no input"
+    return None
 
 
 def check_quick_buttons(

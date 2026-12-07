@@ -188,3 +188,50 @@
   checks:
     options: 3
     max_words_per_option: 80
+
+# --- Prep actions starting a chat -----------------------------------------------
+# The empty chat's Prep actions (step 6.1): each fills its template from the
+# DM's answers and gathers its lore its own way (search, recaps, or one recap).
+
+- id: action-consequences-warehouse
+  mode: prep
+  action: consequences
+  input: The party burned the Saltwick Guild's warehouse on the Brinemoor docks.
+  checks:
+    options: 3
+    max_words_per_option: 130
+    mentions: [[Saltwick Guild, the Guild, the guild]]
+
+- id: action-stress-test-guildhall
+  mode: prep
+  action: stress-test
+  input: They'll sneak into the Saltwick Guildhall at night to find the Lantern.
+  checks:
+    options: 3
+    max_words_per_option: 130
+    mentions: [[Guild, Guildhall], [Lantern]]
+
+- id: action-generate-encounter
+  mode: prep
+  action: generate
+  choice: Encounter
+  input: in the Southmarch marshes
+  checks:
+    options: 3
+    max_words_per_option: 130
+    mentions: [[Southmarch, marsh, mire, bridge]]
+
+- id: action-loose-threads
+  mode: prep
+  action: loose-threads
+  checks:
+    max_words: 300
+    # The recaps' open threads: the sealed letter, and the stolen Lantern or the lost day.
+    mentions: [[letter], [Lantern of Still Water, Lantern, lost a day]]
+
+- id: action-recap-to-prep
+  mode: prep
+  action: recap-to-prep
+  checks:
+    max_words: 400
+    mentions: [[Lantern, Guildhall, Kestrel]]

@@ -499,3 +499,54 @@ def test_the_same_pack_doesnt_rechunk_at_startup(make_client, caplog):
     assert second.app.state.indexer.settled.wait(30)
 
     assert "chunked again" not in caplog.text
+
+
+# --- Prep actions (step 6.1) --------------------------------------------------------------
+
+ASK = {"label": "What happened?"}
+GOSSIP = {"id": "gossip", "label": "Gossip", "template": "rumor", "lore": "search", "input": ASK}
+
+
+def test_the_codm_pack_has_the_five_prep_actions():
+    codm = pack.load_installed("codm")
+    assert [(a.id, a.label, a.lore) for a in codm.prep_actions] == [
+        ("consequences", "Consequences", "search"),
+        ("loose-threads", "Loose threads", "recaps"),
+        ("stress-test", "Stress test", "search"),
+        ("generate", "Generate", "search"),
+        ("recap-to-prep", "Recap to prep", "recap"),
+    ]
+    assert codm.prep_action("generate").choices == ["NPC", "Rumor", "Encounter", "Loot"]
+    assert codm.prep_action("nope") is None
+
+
+def test_prep_actions_are_optional():
+    assert load(MINIMAL).prep_actions == ()
+
+
+def test_a_good_prep_action_loads(broken):
+    (gossip,) = load(broken(prep_actions=[GOSSIP])).prep_actions
+    assert (gossip.id, gossip.lore, gossip.input.required, gossip.choices) == (
+        "gossip",
+        "search",
+        True,
+        [],
+    )
+
+
+@pytest.mark.parametrize(
+    ("actions", "expected"),
+    [
+        ({"id": "gossip"}, "'prep_actions' must be a list"),
+        ([{**GOSSIP, "template": "tavern"}], "prep action gossip uses template 'tavern'"),
+        ([GOSSIP, GOSSIP], "prep action gossip is listed twice"),
+        ([{**GOSSIP, "lore": "dreams"}], "prep action gossip: lore: Input should be"),
+        ([{k: v for k, v in GOSSIP.items() if k != "input"}], "needs an input exactly when"),
+        ([{**GOSSIP, "choices": ["A"]}], "needs choices exactly when its template uses {choice}"),
+        ([{**GOSSIP, "lore": "recaps"}], "reads recaps, so it takes no input"),
+        ([{**GOSSIP, "input": {"label": ""}}], "prep action gossip: input.label"),
+        ([{**GOSSIP, "colour": "red"}], "prep action gossip: colour: Extra inputs"),
+    ],
+)
+def test_a_bad_prep_action_is_refused(broken, actions, expected):
+    assert expected in error_of(broken(prep_actions=actions))

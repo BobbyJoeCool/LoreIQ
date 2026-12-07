@@ -36,6 +36,7 @@ import {
   listLiveDays,
   listLiveCards,
   listLore,
+  listRecaps,
   listTags,
   openCampaign,
   renameConversation,
@@ -254,6 +255,24 @@ export function useLoreTypes() {
 }
 
 /** Live mode's quick buttons, in the pack's order. */
+/** The empty chat's Prep actions, from the pack. */
+export function usePrepActions() {
+  return useQuery({
+    queryKey: packKey,
+    queryFn: getPack,
+    staleTime: Infinity,
+    select: (pack) => pack.prep_actions,
+  })
+}
+
+/** The campaign's session recaps, oldest first; fetched fresh each time it's shown. */
+export function useRecaps(campaignId: number) {
+  return useQuery({
+    queryKey: [...campaignKeys.one(campaignId), 'recaps'] as const,
+    queryFn: () => listRecaps(campaignId),
+  })
+}
+
 export function useQuickButtons() {
   return useQuery({
     queryKey: packKey,

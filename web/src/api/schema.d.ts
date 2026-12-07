@@ -246,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/recaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recaps
+         * @description The campaign's session recaps, for Recap to prep's picker.
+         */
+        get: operations["list_recaps_api_campaigns__campaign_id__recaps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/live-days": {
         parameters: {
             query?: never;
@@ -657,7 +677,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "campaign_not_found" | "conversation_not_found" | "quick_button_not_found";
+            code: "campaign_not_found" | "conversation_not_found" | "quick_button_not_found" | "prep_action_not_found" | "recap_not_found";
             /** Message */
             message: string;
         };
@@ -685,6 +705,8 @@ export interface components {
             message?: string;
             /** @description Start a new conversation from a quick button instead of a message: the server sends the button's Prep request, and the chat shows it by its label */
             quick?: components["schemas"]["QuickStart"] | null;
+            /** @description Start a new conversation from a Prep action instead of a message, shown by its label as a quick button is */
+            prep?: components["schemas"]["PrepStart"] | null;
             /**
              * Mode
              * @description Whose model and options answer: Prep's (the chat's own) or Live's. The persona is the chat's either way
@@ -1423,9 +1445,87 @@ export interface components {
             lore_types: components["schemas"]["LoreType"][];
             /**
              * Quick Buttons
-             * @description Live mode's buttons, in order
+             * @description The quick buttons, in order (Live, and the empty chat)
              */
             quick_buttons: components["schemas"]["QuickButtonInfo"][];
+            /**
+             * Prep Actions
+             * @description The empty chat's Prep actions
+             */
+            prep_actions: components["schemas"]["PrepActionInfo"][];
+        };
+        /** PrepActionInfo */
+        PrepActionInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Icon
+             * @description An emoji, or empty
+             */
+            icon: string;
+            /**
+             * Lore
+             * @description "recaps" and "recap" need a session recap in the lore
+             * @enum {string}
+             */
+            lore: "search" | "recaps" | "recap";
+            /** @description The text it asks for, if any */
+            input: components["schemas"]["PrepInput"] | null;
+            /**
+             * Choices
+             * @description Options for its choice, in order; empty for none
+             */
+            choices: string[];
+        };
+        /**
+         * PrepInput
+         * @description The text a Prep action asks the DM for.
+         */
+        PrepInput: {
+            /**
+             * Label
+             * @description Its field's label, e.g. "What did the party do?"
+             */
+            label: string;
+            /**
+             * Placeholder
+             * @default
+             */
+            placeholder?: string;
+            /**
+             * Required
+             * @default true
+             */
+            required?: boolean;
+        };
+        /**
+         * PrepStart
+         * @description A chat started from a Prep action, with the DM's answers to its form.
+         */
+        PrepStart: {
+            /**
+             * Action
+             * @description The pack's action id, as GET /api/pack lists it
+             */
+            action: string;
+            /**
+             * Input
+             * @description The DM's answer to the action's input, if it has one
+             * @default
+             */
+            input?: string;
+            /**
+             * Choice
+             * @description One of the action's choices
+             */
+            choice?: string | null;
+            /**
+             * Recap Id
+             * @description For a "recap" action: the recap; the latest if left out
+             */
+            recap_id?: number | null;
         };
         /** QuickButtonInfo */
         QuickButtonInfo: {
@@ -1486,6 +1586,21 @@ export interface components {
              * @default
              */
             input?: string;
+        };
+        /** Recap */
+        Recap: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** RecapList */
+        RecapList: {
+            /**
+             * Recaps
+             * @description Oldest first: by name, numbers as numbers
+             */
+            recaps: components["schemas"]["Recap"][];
         };
         /** SavedMessage */
         SavedMessage: {
@@ -1585,7 +1700,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "named" | "keyword" | "meaning" | "linked";
+            kind: "named" | "keyword" | "meaning" | "linked" | "recap";
             /**
              * Via
              * @description For "linked": the entry linking here
@@ -1871,7 +1986,7 @@ export interface operations {
                     "application/jsonl": unknown;
                 };
             };
-            /** @description No such campaign, conversation in it, or quick button */
+            /** @description No such campaign, conversation in it, quick button, Prep action or recap */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2238,6 +2353,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description No such campaign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_recaps_api_campaigns__campaign_id__recaps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecapList"];
+                };
             };
             /** @description No such campaign */
             404: {
