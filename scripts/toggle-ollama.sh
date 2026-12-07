@@ -7,7 +7,10 @@
 # then offers Stop, and Ollama quits with LoreIQ. Without LoreIQ, it starts
 # `ollama serve` in the background itself, and stops that one again next time.
 # An Ollama started some other way is stopped the way it was started (the Ollama
-# app, or `brew services`); anything else is left alone, with a message.
+# app, or `brew services`); anything else is left alone, with a message. It acts
+# only on the Ollama at LOREIQ_OLLAMA_URL, which must be on this Mac: LoreIQ is
+# asked only when it uses that URL too, the pid file only counts for the address
+# it was started on, and brew and the app only for Ollama's default port.
 #
 # Settings, from the environment (the same names as LoreIQ's):
 #   LOREIQ_PORT        LoreIQ's port (default 8000)
@@ -17,8 +20,30 @@ LOREIQ_URL="http://127.0.0.1:${LOREIQ_PORT:-8000}"
 OLLAMA_URL="${LOREIQ_OLLAMA_URL:-http://localhost:11434}"
 OLLAMA_URL="${OLLAMA_URL%/}"
 PID_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama.pid"
-# Seconds to wait for Ollama to exit after SIGTERM, before SIGKILL.
+# Seconds to wait for a started Ollama to answer, and for one to exit after
+# SIGTERM before SIGKILL. The TOGGLE_OLLAMA_* names are for the tests.
+START_WAIT="${TOGGLE_OLLAMA_START_WAIT:-15}"
 STOP_WAIT="${TOGGLE_OLLAMA_STOP_WAIT:-5}"
+# The port brew services and the Ollama app listen on.
+DEFAULT_PORT="${TOGGLE_OLLAMA_DEFAULT_PORT:-11434}"
+
+# host:port of OLLAMA_URL, as OLLAMA_HOST wants it; localhost spelled 127.0.0.1.
+ADDRESS=$(printf '%s' "$OLLAMA_URL" | sed -e 's|^[a-z]*://||' -e 's|/.*$||' -e 's|^localhost|127.0.0.1|')
+case "$ADDRESS" in
+  \[*\]:*) ;;
+  \[*\]) ADDRESS="$ADDRESS:11434" ;;
+  *:*) ;;
+  *) ADDRESS="$ADDRESS:11434" ;;
+esac
+HOST=${ADDRESS%:*}
+PORT=${ADDRESS##*:}
+case "$HOST" in
+  127.0.0.1 | "[::1]") ;;
+  *)
+    echo "Ollama is set to run on another machine ($OLLAMA_URL), so start and stop it there."
+    exit 1
+    ;;
+esac
 LOG_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama.log"
 # Shortcuts runs scripts with a bare PATH: add Homebrew's, after what's there.
 # (TOGGLE_OLLAMA_EXTRA_PATH replaces these folders; the tests set it empty.)
@@ -27,6 +52,13 @@ PATH="$PATH:${TOGGLE_OLLAMA_EXTRA_PATH-/opt/homebrew/bin:/usr/local/bin}"
 ollama_up() { curl -fsS -m 2 "$OLLAMA_URL/api/version" >/dev/null 2>&1; }
 loreiq_up() { curl -fsS -m 2 "$LOREIQ_URL/api/health" >/dev/null 2>&1; }
 loreiq_ollama() { curl -fsS -m 3 "$LOREIQ_URL/api/ollama" 2>/dev/null; }
+# LoreIQ is running and set to this same Ollama URL, so it may be asked.
+loreiq_ours() {
+  loreiq_up || return 1
+  url=$(curl -fsS -m 3 "$LOREIQ_URL/api/status" 2>/dev/null |
+    sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' | head -n 1)
+  [ "${url%/}" = "$OLLAMA_URL" ]
+}
 
 # POST to LoreIQ; print its message on failure. $1: start or stop.
 ask_loreiq() {
@@ -44,19 +76,35 @@ ask_loreiq() {
 # since a reused PID has a later start time.
 started_at() { ps -o lstart= -p "$1" 2>/dev/null; }
 
-# The `ollama serve` this script started last time, if it's still running. The
-# pid file holds its PID and start time; a live PID alone isn't proof, because
-# the system may have given it to another program since.
+# The `ollama serve` this script started last time at this address, if it's still
+# running. The pid file holds its PID, start time and address; a live PID alone
+# isn't proof, because the system may have given it to another program since. A
+# file for another address is kept: that Ollama isn't the one asked about.
 own_pid() {
   [ -f "$PID_FILE" ] || return 1
   pid=$(sed -n 1p "$PID_FILE")
   saved=$(sed -n 2p "$PID_FILE")
+  address=$(sed -n 3p "$PID_FILE")
   if [ -n "$pid" ] && [ -n "$saved" ] && [ "$(started_at "$pid")" = "$saved" ]; then
-    echo "$pid"
-    return 0
+    if [ "$address" = "$ADDRESS" ]; then
+      echo "$pid"
+      return 0
+    fi
+    return 1
   fi
   rm -f "$PID_FILE"
   return 1
+}
+
+# Stop the script's own Ollama, $1: SIGTERM, then SIGKILL. The pid file goes only
+# once it has exited, so a failed stop can be retried.
+stop_own() {
+  kill "$1" 2>/dev/null
+  if ! wait_exit "$1" "$STOP_WAIT"; then
+    kill -9 "$1" 2>/dev/null
+    wait_exit "$1" 5 || return 1
+  fi
+  rm -f "$PID_FILE"
 }
 
 # Until process $1 has exited, for up to $2 seconds.
@@ -72,7 +120,7 @@ wait_exit() {
 
 wait_for() { # $1: up or down; $2: for "up", the pid that must stay alive
   i=0
-  while [ $i -lt 60 ]; do
+  while [ $i -lt $((START_WAIT * 4)) ]; do
     if [ "$1" = up ] && ollama_up; then return 0; fi
     if [ -n "$2" ] && ! kill -0 "$2" 2>/dev/null; then return 1; fi
     if [ "$1" = down ] && ! ollama_up; then return 0; fi
@@ -83,27 +131,21 @@ wait_for() { # $1: up or down; $2: for "up", the pid that must stay alive
 }
 
 if ollama_up; then
-  if loreiq_up && loreiq_ollama | grep -q '"managed": *true'; then
+  if loreiq_ours && loreiq_ollama | grep -q '"managed": *true'; then
     ask_loreiq stop || exit 1
     echo "Stopped Ollama."
   elif pid=$(own_pid); then
-    # The pid file goes only once Ollama has exited, so a failed stop can be retried.
-    kill "$pid" 2>/dev/null
-    if ! wait_exit "$pid" "$STOP_WAIT"; then
-      kill -9 "$pid" 2>/dev/null
-      if ! wait_exit "$pid" 5; then
-        echo "Couldn't stop Ollama (pid $pid)."
-        exit 1
-      fi
+    if ! stop_own "$pid"; then
+      echo "Couldn't stop Ollama (pid $pid)."
+      exit 1
     fi
-    rm -f "$PID_FILE"
     wait_for down
     echo "Stopped Ollama."
-  elif command -v brew >/dev/null 2>&1 &&
+  elif [ "$PORT" = "$DEFAULT_PORT" ] && command -v brew >/dev/null 2>&1 &&
     brew services list 2>/dev/null | awk '$1 == "ollama" && $2 == "started" { found = 1 } END { exit !found }'; then
     brew services stop ollama >/dev/null && wait_for down
     echo "Stopped Ollama (brew services)."
-  elif pgrep -x Ollama >/dev/null 2>&1; then
+  elif [ "$PORT" = "$DEFAULT_PORT" ] && pgrep -x Ollama >/dev/null 2>&1; then
     osascript -e 'quit app "Ollama"' && wait_for down
     echo "Quit the Ollama app."
   else
@@ -111,7 +153,7 @@ if ollama_up; then
     exit 1
   fi
 else
-  if loreiq_up; then
+  if loreiq_ours; then
     ask_loreiq start || exit 1
     echo "Started Ollama (LoreIQ runs it, and stops it when LoreIQ quits)."
   else
@@ -119,21 +161,20 @@ else
       echo "Can't find Ollama. Install it from https://ollama.com."
       exit 1
     fi
-    host=$(printf '%s' "$OLLAMA_URL" | sed -e 's|^[a-z]*://||' -e 's|/.*$||' -e 's|^localhost|127.0.0.1|')
-    case "$host" in *:*) ;; *) host="$host:11434" ;; esac
-    OLLAMA_HOST="$host" nohup ollama serve >"$LOG_FILE" 2>&1 &
+    OLLAMA_HOST="$ADDRESS" nohup ollama serve >"$LOG_FILE" 2>&1 &
     pid=$!
-    { echo "$pid"; started_at "$pid"; } >"$PID_FILE"
+    { echo "$pid"; started_at "$pid"; echo "$ADDRESS"; } >"$PID_FILE"
     if wait_for up "$pid"; then
       echo "Started Ollama."
     elif ! kill -0 "$pid" 2>/dev/null; then
       rm -f "$PID_FILE"
       echo "Ollama didn't start. Its output is in $LOG_FILE: $(tail -n 1 "$LOG_FILE")"
       exit 1
+    elif stop_own "$pid"; then
+      echo "Ollama didn't answer within $START_WAIT seconds, so it was stopped. Its output is in $LOG_FILE."
+      exit 1
     else
-      kill "$pid"
-      rm -f "$PID_FILE"
-      echo "Ollama didn't answer within 15 seconds, so it was stopped. Its output is in $LOG_FILE."
+      echo "Ollama didn't answer within $START_WAIT seconds, and couldn't be stopped (pid $pid). Its output is in $LOG_FILE."
       exit 1
     fi
   fi

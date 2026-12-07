@@ -12,6 +12,8 @@ FAKE_OLLAMA_SERVE picks how it behaves:
 - "exit": print an error and exit with code 1 (a start that fails).
 - "stubborn": like "ok", but ignore SIGTERM, so only SIGKILL stops it.
 - "mute": accept connections but never answer them (a hung Ollama).
+
+FAKE_OLLAMA_IGNORE_TERM=1 makes any mode ignore SIGTERM too.
 """
 
 import json
@@ -43,6 +45,8 @@ def main() -> None:
     mode = os.environ.get("FAKE_OLLAMA_SERVE", "ok")
     address = os.environ.get("OLLAMA_HOST", "127.0.0.1:11434")
     print(f"fake ollama: starting on {address}", flush=True)
+    if os.environ.get("FAKE_OLLAMA_IGNORE_TERM"):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
     if mode == "hang":
         while True:
             time.sleep(1)

@@ -58,6 +58,7 @@ class FakeLoreIQ:
     def __init__(self) -> None:
         self.port = free_port()
         self.managed = False
+        self.url = ""  # the Ollama URL it's set to; the loreiq fixture fills it in
         self.start_error: tuple[int, str] | None = None
         self.posts: list[str] = []
         fake = self
@@ -75,6 +76,8 @@ class FakeLoreIQ:
             def do_GET(self) -> None:
                 if self.path == "/api/health":
                     self.reply(200, {"status": "ok", "version": "test"})
+                elif self.path == "/api/status":
+                    self.reply(200, {"ollama": {"reachable": True, "url": fake.url}})
                 elif self.path == "/api/ollama":
                     self.reply(200, self.state())
                 else:
@@ -153,6 +156,7 @@ def calls(tmp_path) -> Path:
 @pytest.fixture
 def loreiq(env) -> Iterator[FakeLoreIQ]:
     fake = FakeLoreIQ()
+    fake.url = env["LOREIQ_OLLAMA_URL"]
     env["LOREIQ_PORT"] = str(fake.port)
     yield fake
     fake.close()
@@ -219,6 +223,7 @@ def test_an_ollama_loreiq_started_is_stopped_through_loreiq(env, loreiq, outside
 
 def test_a_brew_service_is_stopped_with_brew(env, outside, calls, ollama_port):
     env["BREW_OLLAMA"] = "started"
+    env["TOGGLE_OLLAMA_DEFAULT_PORT"] = str(ollama_port)
     env["OUTSIDE_PID"] = str(outside.pid)
 
     result = toggle(env)
@@ -231,6 +236,7 @@ def test_a_brew_service_is_stopped_with_brew(env, outside, calls, ollama_port):
 
 def test_the_ollama_app_is_quit(env, outside, calls, ollama_port):
     env["OLLAMA_APP"] = "1"
+    env["TOGGLE_OLLAMA_DEFAULT_PORT"] = str(ollama_port)
     env["OUTSIDE_PID"] = str(outside.pid)
 
     result = toggle(env)
@@ -248,7 +254,7 @@ def test_an_ollama_started_elsewhere_is_left_alone(env, outside, ollama_port, ca
     assert result.returncode == 1
     assert "Stop it where it was started" in result.stdout
     assert answers(ollama_port)
-    assert "osascript" not in calls.read_text()
+    assert "osascript" not in (calls.read_text() if calls.exists() else "")
 
 
 def test_an_ollama_that_exits_at_once_is_reported_without_waiting(env, ollama_port):
@@ -318,3 +324,96 @@ def test_its_own_ollama_that_ignores_sigterm_is_killed(env, ollama_port):
     assert result.stdout.strip() == "Stopped Ollama."
     assert wait_for(lambda: not answers(ollama_port), 3)
     assert not (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").exists()
+
+
+def test_a_start_that_times_out_kills_an_ollama_ignoring_sigterm(env, ollama_port):
+    """Stopping after a failed start confirms the exit too (Codex on #93)."""
+    env["FAKE_OLLAMA_SERVE"] = "mute"
+    env["FAKE_OLLAMA_IGNORE_TERM"] = "1"
+    env["TOGGLE_OLLAMA_START_WAIT"] = "1"
+    env["TOGGLE_OLLAMA_STOP_WAIT"] = "1"
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "didn't answer" in result.stdout
+    assert wait_for(lambda: not answers(ollama_port), 3)  # the process is gone
+    assert not (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").exists()
+
+
+def test_an_ollama_on_another_machine_is_never_touched(env, calls):
+    """The script starts and stops only an Ollama on this Mac (Codex on #93)."""
+    env["LOREIQ_OLLAMA_URL"] = "http://192.0.2.50:11434"
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "another machine" in result.stdout
+    assert not (Path(env["TMPDIR"]) / "loreiq-toggle-ollama.pid").exists()
+    assert not calls.exists()
+
+
+def test_its_own_ollama_on_another_port_is_left_alone(env, ollama_port, outside_on):
+    """The pid file belongs to the address it was started on: after LOREIQ_OLLAMA_URL
+    moves to another port, that Ollama isn't stopped in its place (Codex on #93)."""
+    assert toggle(env).returncode == 0
+    other = outside_on(free_port())
+    env["LOREIQ_OLLAMA_URL"] = f"http://localhost:{other}"
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "Stop it where it was started" in result.stdout
+    assert answers(ollama_port)  # the script's own, still running
+    env["LOREIQ_OLLAMA_URL"] = f"http://localhost:{ollama_port}"
+    assert toggle(env).stdout.strip() == "Stopped Ollama."
+
+
+def test_loreiq_set_to_another_ollama_is_not_asked(env, loreiq, ollama_port):
+    loreiq.url = "http://localhost:1"
+
+    result = toggle(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert loreiq.posts == []
+    assert result.stdout.strip() == "Started Ollama."
+    assert answers(ollama_port)
+    assert toggle(env).stdout.strip() == "Stopped Ollama."
+
+
+def test_brew_and_the_app_are_only_for_the_default_port(env, outside, calls, ollama_port):
+    """brew services and the Ollama app listen on Ollama's default port; on another
+    port they aren't the Ollama the script was asked about (Codex on #93)."""
+    env["BREW_OLLAMA"] = "started"
+    env["OLLAMA_APP"] = "1"
+    env["OUTSIDE_PID"] = str(outside.pid)
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "Stop it where it was started" in result.stdout
+    logged = calls.read_text() if calls.exists() else ""
+    assert "brew services stop" not in logged
+    assert "osascript" not in logged
+    assert answers(ollama_port)
+
+
+@pytest.fixture
+def outside_on() -> Iterator:
+    started: list[subprocess.Popen] = []
+
+    def start(port: int) -> int:
+        process = subprocess.Popen(
+            [sys.executable, str(SERVE), "serve"],
+            env={**os.environ, "OLLAMA_HOST": f"127.0.0.1:{port}"},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        started.append(process)
+        assert wait_for(lambda: answers(port))
+        return port
+
+    yield start
+    for process in started:
+        process.terminate()
+        process.wait(5)

@@ -112,7 +112,7 @@ To turn Ollama on and off without opening LoreIQ, make a macOS Shortcut from `sc
 3. Optionally, add **Show Notification** after it with the shell script's result, so you see what happened.
 4. In the shortcut's details, turn on **Pin in Menu Bar**, or add a keyboard shortcut.
 
-Each run starts Ollama if it's stopped and stops it if it's running. While LoreIQ is open, the script asks LoreIQ to do it, so Settings can still stop that Ollama later. Without LoreIQ, it runs `ollama serve` in the background, and the next run stops it. It also stops a `brew services` Ollama or quits the Ollama app. The first run may ask for permission to run scripts: allow it under **Shortcuts › Settings › Advanced**. If LoreIQ runs on another port, or Ollama somewhere else on this Mac, set `LOREIQ_PORT` or `LOREIQ_OLLAMA_URL` at the start of the action's text, for example `LOREIQ_PORT=8100 /Users/you/LoreIQ/scripts/toggle-ollama.sh`.
+Each run starts Ollama if it's stopped and stops it if it's running. While LoreIQ is open, the script asks LoreIQ to do it, so Settings can still stop that Ollama later. Without LoreIQ, it runs `ollama serve` in the background, and the next run stops it. It also stops a `brew services` Ollama or quits the Ollama app, when Ollama is on its usual port (11434). It only acts on the Ollama at `LOREIQ_OLLAMA_URL`, which must be on this Mac. The first run may ask for permission to run scripts: allow it under **Shortcuts › Settings › Advanced**. If LoreIQ runs on another port, or Ollama somewhere else on this Mac, set `LOREIQ_PORT` or `LOREIQ_OLLAMA_URL` at the start of the action's text, for example `LOREIQ_PORT=8100 /Users/you/LoreIQ/scripts/toggle-ollama.sh`.
 
 ### Settings
 
