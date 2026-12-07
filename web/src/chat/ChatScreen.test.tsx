@@ -415,6 +415,23 @@ describe('Prep actions on an empty chat (step 6.1)', () => {
     expect(chatBody(api)).toBeUndefined()
   })
 
+  it('an action that fails before any reply keeps the answer typed in its form', async () => {
+    const api = fakeApi([campaign(1, 'Alpha')])
+    renderRoute('/campaigns/1/chat')
+    const group = await actionGroup()
+    api.fail = (method, path) => method === 'POST' && path === '/api/campaigns/1/chat'
+    await userEvent.click(within(group).getByRole('button', { name: '🎲 Consequences' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'What did the party do?' }), 'They freed Borin')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start' }))
+
+    await waitFor(() => expect(box()).toHaveValue('They freed Borin'))
+    await userEvent.click(within(await actionGroup()).getByRole('button', { name: '🎲 Consequences' }))
+    expect(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'What did the party do?' })).toHaveValue(
+      'They freed Borin',
+    )
+  })
+
   it('an action that fails before any reply puts the draft back', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
     renderRoute('/campaigns/1/chat')

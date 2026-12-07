@@ -216,12 +216,13 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     [state.draft, state.streaming, state.loaded, state.turns.length, run, campaignId],
   )
 
-  /** Start the empty chat from a Prep action, with the answers to its form. The
-   *  draft goes back in the box if the reply never starts. */
+  /** Start the empty chat from a Prep action, with the answers to its form. If
+   *  the reply never starts, the form's answer goes in the box (which fills the
+   *  form when it's opened again), or the draft when the form had no text. */
   const runAction = useCallback(
     async (action: PrepAction, start: PrepStart, recapName?: string) => {
       if (state.streaming || !state.loaded || state.turns.length > 0) return
-      const putBack = state.draft
+      const putBack = start.input?.trim() ? start.input : state.draft
       await run(actionLabel(action, start, recapName), putBack, true, (signal) =>
         streamPrepChat(campaignId, start, signal),
       )
