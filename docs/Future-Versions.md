@@ -6,6 +6,8 @@ What comes after v1.0.0. These plans are agreed in outline. Details get settled 
 
 - [v1.1.0 — Obsidian plugin](#v110--obsidian-plugin)
 - [v1.2.0 — Cloud model providers](#v120--cloud-model-providers)
+- [v1.3.0 — Session log and recaps](#v130--session-log-and-recaps)
+- [v1.4.0 — A fuller chat history](#v140--a-fuller-chat-history)
 - [Why this order](#why-this-order)
 
 ## v1.1.0 — Obsidian plugin
@@ -29,7 +31,7 @@ flowchart LR
     S --> O
     S --> DB
     S -- "watches and reads notes" --> V
-    P -- "writes notes through Obsidian<br/>(recaps)" --> V
+    P -- "inserts replies through Obsidian" --> V
 ```
 
 ### What v1.1.0 adds
@@ -37,20 +39,19 @@ flowchart LR
 - **A chat panel** in Obsidian's sidebar. Replies stream in, and each one lists the notes it drew on. Clicking a source opens that note.
 - **The open note as context:** a toggle, on by default, that puts the note being edited first in the lore the Co-DM sees.
 - **Editor commands**, each bindable to a hotkey: ask about the selected text, continue writing at the cursor, and the quick buttons (NPC, Tavern, Rumor, Complication, Name) with the result inserted where the cursor is. Nothing runs while typing; every request starts from a command.
-- **Recaps saved into the vault:** a session recap becomes a real note, written through Obsidian and never overwriting an existing file. LoreIQ's vault watcher then imports it like any other note.
 
 ### How v1.1.0 fits the design
 
 - The server stays read-only toward the vault. Anything the plugin writes goes through Obsidian's own API.
 - The server allows requests from Obsidian's desktop app and nothing else new. It still listens only on the Mac unless LAN access is turned on.
 - Desktop only. At the table, the phone uses LoreIQ's mobile Live screen.
-- Groundwork is built into v1 so the plugin needs no server rework later: chat sources carry each note's path in the vault, requests name their mode (Prep or Live), and recaps are rendered as Markdown on the server.
+- Groundwork is built into v1 so the plugin needs no server rework later: chat sources carry each note's path in the vault and requests name their mode (Prep or Live).
 
 ### Still to decide for v1.1.0
 
 - Whether the plugin's code lives in this repository or its own.
 - How it's installed: from a GitHub release at first, and possibly Obsidian's community plugin directory later.
-- Whether, after recaps, the Co-DM may propose edits to notes that Bob approves from a diff.
+- Whether the Co-DM may propose edits to notes that Bob approves from a diff.
 
 ## v1.2.0 — Cloud model providers
 
@@ -76,6 +77,46 @@ flowchart LR
 - Whether DM-only notes are left out of prompts sent to a cloud provider (the planned default) or included when the DM allows it.
 - Whether fallback happens silently with a notice, or asks first.
 
+## v1.3.0 — Session log and recaps
+
+**Goal:** keep a running log during play, and turn it into a recap that becomes part of the campaign's lore.
+
+### What v1.3.0 adds
+
+- **A session log:** start a session, then add short timestamped lines as things happen, with fast entry from the Live screen so logging doesn't slow the table down. Lines can link to the lore entries they mention.
+- **A recap draft** at the end of a session, shaped like the vault's Session Recap template. The DM edits it before anything is saved.
+- **Recaps as lore:** a saved recap becomes a lore entry (`type = 'recap'`), so search, Prep and Live all draw on it like any other note.
+- **Recaps saved into the vault** by the Obsidian plugin: a recap becomes a real note, written through Obsidian and never overwriting an existing file. LoreIQ's vault watcher then imports it like any other note.
+
+### How v1.3.0 fits the design
+
+- The server renders each recap as Markdown, so the web app's copy button and the Obsidian plugin produce the same note.
+- The server stays read-only toward the vault; only the plugin writes, through Obsidian's own API.
+
+### Still to decide for v1.3.0
+
+- Whether the latest log lines feed into Live prompts, so the Co-DM knows what just happened at the table.
+- How a recap reaches Obsidian from the web app: a copy-as-Markdown button, the plugin, or both.
+
+## v1.4.0 — A fuller chat history
+
+**Goal:** make the saved chats from v1 easy to find and pick up again.
+
+v1 saves every conversation, titles it from the first prompt and lists it on a History screen, where older chats can be read but not continued. v1.4.0 builds on that.
+
+### What v1.4.0 adds
+
+- **Search** across a campaign's saved chats.
+- **Folders** to group chats.
+- **Continuing an older chat** where it left off.
+- **Branching a new chat:** LoreIQ summarizes a long conversation and starts a fresh one from that summary, so a small model's context window doesn't fill up.
+
+### Still to decide for v1.4.0
+
+- Whether search covers titles only or the full text of every message.
+- Whether a branched chat links back to the one it came from.
+- Whether the Obsidian plugin's conversations are saved to the same history.
+
 ## Why this order
 
-The plugin comes first because it needs no new model features: it works on v1's local setup. Cloud providers then plug in behind the server, so the plugin gets them with no change beyond showing the provider badge, and the DM-only rule for cloud prompts covers both clients from one place.
+The plugin comes first because it needs no new model features: it works on v1's local setup. Cloud providers then plug in behind the server, so the plugin gets them with no change beyond showing the provider badge, and the DM-only rule for cloud prompts covers both clients from one place. Session logs and recaps come last: they build on the Live screen at the table and on the plugin for saving recaps into the vault, so both are in place first. The fuller chat history then builds on the saved chats v1 already keeps.

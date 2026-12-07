@@ -13,7 +13,8 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 - **At the table (Live mode):** one tap for an NPC, a tavern, a rumor, a complication or a name. Three short options in a few seconds, from a phone behind the DM screen.
 - **Between sessions (Prep mode):** consequences of what the party did, loose threads they never followed up, and ways the next session's plan could go sideways.
 - **Knows your world:** points at your Obsidian vault and reads your notes, infoboxes and `[[wikilinks]]`, so suggestions fit your setting instead of generic fantasy.
-- **Session recaps:** turns a session log into a recap that becomes part of the campaign's lore.
+- **Chat history:** every conversation is saved with a short title, so past prep is there to look back on.
+- **Session recaps (coming in v1.3):** turns a session log into a recap that becomes part of the campaign's lore.
 - **System-agnostic:** it never touches rules, so it works for D&D, Pathfinder or any other system.
 - **Private and free:** everything runs locally. No subscriptions, no API keys, and your notes never leave your computer.
 
@@ -21,12 +22,12 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 
 | Version | Headline |
 | --- | --- |
-| v1 | CoDM core: campaigns, Obsidian import, lore search, Prep and Live modes, session recaps |
+| v1 | CoDM core: campaigns, Obsidian import, lore search, Prep and Live modes, chat history, phone access on home Wi-Fi |
 | v2 | Session recorder: record a session, get a transcript, DM and player-safe recaps, and auto-tracked NPCs, places and items |
 | v3 | NPC voices: type a line and hear it in that NPC's voice; narrated recaps |
 | v4 | Scene art and NPC portraits; write-back to the Obsidian vault |
 
-Before v2, two smaller releases are planned: an Obsidian plugin (v1.1.0) and optional cloud model providers with a local fallback (v1.2.0). See [Future Versions](docs/Future-Versions.md).
+Before v2, four smaller releases are planned: an Obsidian plugin (v1.1.0), optional cloud model providers with a local fallback (v1.2.0), a session log that turns into recaps (v1.3.0), and a fuller chat history with search, folders and continuing past chats (v1.4.0). See [Future Versions](docs/Future-Versions.md).
 
 ## Tech stack
 
