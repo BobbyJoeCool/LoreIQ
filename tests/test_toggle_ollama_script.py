@@ -535,6 +535,35 @@ def test_a_lock_left_by_a_toggle_that_died_is_taken_over(env, ollama_port):
     assert toggle(env).stdout.strip() == "Stopped Ollama."
 
 
+def test_a_lock_folder_left_by_the_earlier_script_is_taken_over(env, ollama_port):
+    """The script's earlier version locked with a folder holding a pid file; one
+    left by a toggle that died mustn't block every toggle after an update (Codex on #96)."""
+    lock = lock_file(env)
+    lock.mkdir()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (lock / "pid").write_text(f"{dead.pid}\n")
+
+    result = toggle(env)
+
+    assert result.stdout.strip() == "Started Ollama."
+    assert not lock.exists()  # released when done
+    assert toggle(env).stdout.strip() == "Stopped Ollama."
+
+
+def test_a_lock_folder_held_by_a_live_earlier_toggle_is_respected(env, ollama_port, unrelated):
+    lock = lock_file(env)
+    lock.mkdir()
+    (lock / "pid").write_text(f"{unrelated.pid}\n")
+
+    result = toggle(env)
+
+    assert result.returncode == 1
+    assert "already running" in result.stdout
+    assert not answers(ollama_port)
+    assert (lock / "pid").exists()
+
+
 def test_two_toggles_at_once_leave_one_ollama_the_script_can_stop(env, ollama_port):
     # Each trace line carries the shell's pid. Not the time: a $(date) in PS4
     # resets $? after an assignment like pid=$(own_pid) and changes the run (#95).

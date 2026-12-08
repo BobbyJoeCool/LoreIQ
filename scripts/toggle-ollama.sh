@@ -147,12 +147,17 @@ take_lock() {
   if (set -C; echo $$ >"$LOCK_FILE") 2>/dev/null; then
     return 0
   fi
-  holder=$(cat "$LOCK_FILE" 2>/dev/null)
+  if [ -d "$LOCK_FILE" ]; then
+    # A folder: the lock as the script's earlier version made it, with a pid file inside.
+    holder=$(cat "$LOCK_FILE/pid" 2>/dev/null)
+  else
+    holder=$(cat "$LOCK_FILE" 2>/dev/null)
+  fi
   # No pid yet: another toggle has only just taken it.
   if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then
     return 1
   fi
-  rm -f "$LOCK_FILE"
+  rm -rf "$LOCK_FILE"
   (set -C; echo $$ >"$LOCK_FILE") 2>/dev/null
 }
 if ! take_lock; then
