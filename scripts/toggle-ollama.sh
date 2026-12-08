@@ -41,7 +41,7 @@ PORT=${ADDRESS##*:}
 KEY=$(printf '%s' "$ADDRESS" | tr -c 'A-Za-z0-9.' '-')
 PID_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.pid"
 LOG_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.log"
-LOCK_DIR="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.lock"
+LOCK_FILE="${TMPDIR:-/tmp}/loreiq-toggle-ollama-$KEY.lock"
 case "$HOST" in
   127.0.0.1 | "[::1]") ;;
   *)
@@ -139,26 +139,32 @@ wait_for() { # $1: up or down; $2: for "up", the pid that must stay alive
 
 # One toggle at a time per address, held from the first check to the end: two at
 # once (a double-tapped Shortcut) would each start an Ollama and lose track of one.
-# mkdir is atomic; a lock whose holder has died is taken over.
+# The lock is a file the shell itself creates with noclobber (set -C), which fails
+# when the file exists: the open is exclusive. Not mkdir: some mkdir programs
+# (uutils coreutils, on newer Ubuntu) can report success to both of two racing
+# calls. A lock whose holder has died is taken over.
 take_lock() {
-  if mkdir "$LOCK_DIR" 2>/dev/null; then
-    echo $$ >"$LOCK_DIR/pid"
+  if (set -C; echo $$ >"$LOCK_FILE") 2>/dev/null; then
     return 0
   fi
-  holder=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+  if [ -d "$LOCK_FILE" ]; then
+    # A folder: the lock as the script's earlier version made it, with a pid file inside.
+    holder=$(cat "$LOCK_FILE/pid" 2>/dev/null)
+  else
+    holder=$(cat "$LOCK_FILE" 2>/dev/null)
+  fi
   # No pid yet: another toggle has only just taken it.
   if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then
     return 1
   fi
-  rm -rf "$LOCK_DIR"
-  mkdir "$LOCK_DIR" 2>/dev/null || return 1
-  echo $$ >"$LOCK_DIR/pid"
+  rm -rf "$LOCK_FILE"
+  (set -C; echo $$ >"$LOCK_FILE") 2>/dev/null
 }
 if ! take_lock; then
   echo "Toggle Ollama is already running for $OLLAMA_URL. Try again in a moment."
   exit 1
 fi
-trap 'rm -rf "$LOCK_DIR"' EXIT
+trap 'rm -f "$LOCK_FILE"' EXIT
 trap 'exit 130' INT TERM
 
 if ollama_up; then
