@@ -11,6 +11,7 @@ from test_chat import RecordingModel, running_server
 from test_pack import MINIMAL
 
 import fake_ollama
+from loreiq_core import quick
 from loreiq_core.app import create_app
 from loreiq_core.campaigns import Campaign
 from loreiq_core.chat import OpenReply, SourcesEvent
@@ -66,7 +67,7 @@ def test_a_tap_streams_sources_then_the_reply_then_done(client):
     assert stream[0] == {"type": "sources", "entries": [], "search_note": None}
     assert stream[-1] == {"type": "done"}
     text = "".join(e["text"] for e in stream if e["type"] == "token")
-    assert text.startswith("Here are three ideas about: Three NPCs")
+    assert text.startswith("Here are three ideas about: Three new NPCs")
     assert "1. **The obvious choice.**" in text
 
 
@@ -97,6 +98,48 @@ def test_the_lore_is_found_from_the_label_and_the_context(recording):
     stream = events(tap(client, campaign, "npc", "the smith"))
     assert [e["name"] for e in stream[0]["entries"]][:1] == ["Borin Ironhand"]
     assert "## Borin Ironhand (NPC)" in model.sent[0].content
+
+
+def test_npc_and_name_list_the_names_already_in_use(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+    add_entry(client, campaign, "Ysolde Venn", "A harbor pilot.", aliases=["The Pilot"])
+    add_entry(client, campaign, "Borin Ironhand", "The smith.", dm_only=True, aliases=["the pilot"])
+    add_entry(client, campaign, "Ælfric Thane", "A lord.")
+    for button in ("npc", "name"):
+        tap(client, campaign, button)
+        assert (
+            "Names already in use: Borin Ironhand, Ysolde Venn, Ælfric Thane, The Pilot"
+            in model.sent[1].content
+        ), button
+
+
+def test_names_in_use_are_none_yet_in_an_empty_campaign(recording):
+    model, client = recording
+    tap(client, new_campaign(client), "name", "a ship")
+    assert "Names already in use: (none yet)" in model.sent[1].content
+
+
+def test_other_buttons_dont_read_the_names(recording, monkeypatch):
+    model, client = recording
+    campaign = new_campaign(client)
+    add_entry(client, campaign, "Ysolde Venn", "A harbor pilot.")
+
+    def refuse(*_):
+        raise AssertionError("read the names")
+
+    monkeypatch.setattr(quick, "names_in_use", refuse)
+    assert tap(client, campaign, "tavern").status_code == 200
+    assert "Ysolde Venn" not in model.sent[1].content
+
+
+def test_names_in_use_stop_at_the_cap(client, monkeypatch):
+    monkeypatch.setattr(quick, "MAX_NAMES", 2)
+    campaign = new_campaign(client)
+    for name in ("Cara", "Abel", "Bram"):
+        add_entry(client, campaign, name, "Someone.")
+    db_path = client.app.state.db_path  # type: ignore[attr-defined]
+    assert quick.names_in_use(db_path, campaign) == ["Abel", "Bram"]
 
 
 def test_a_template_that_places_the_lore_itself_gets_it_there():

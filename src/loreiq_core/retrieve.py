@@ -82,6 +82,9 @@ class Retrieval:
     entries: list[RetrievedEntry] = field(default_factory=list)
     # Why vector search was left out, or None when it ran.
     vector_problem: str | None = None
+    # The names the campaign already uses, for a quick button whose template asks
+    # for them ({names}) so its suggestions are new ones (#100).
+    names: list[str] = field(default_factory=list)
 
 
 # --- The query ----------------------------------------------------------------------

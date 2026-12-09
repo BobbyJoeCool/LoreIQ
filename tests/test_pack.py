@@ -86,7 +86,12 @@ def test_the_codm_pack_has_the_five_quick_buttons_each_taking_the_dms_context():
     ]
     for button in codm.quick_buttons:
         assert button.icon
-        assert codm.template(button.template).slots == {"input"}
+        names = {"names"} if button.id in NEW_NAMES else set()
+        assert codm.template(button.template).slots == {"input", *names}
+
+
+# The buttons whose suggestions must be names the campaign doesn't use yet (#100).
+NEW_NAMES = {"npc", "name"}
 
 
 def test_every_codm_button_has_a_fuller_prep_template():
@@ -94,7 +99,8 @@ def test_every_codm_button_has_a_fuller_prep_template():
     for button in codm.quick_buttons:
         assert button.prep_template == f"{button.id}-prep"
         prep = codm.template(button.template_for("prep"))
-        assert prep.slots == {"input"}
+        names = {"names"} if button.id in NEW_NAMES else set()
+        assert prep.slots == {"input", *names}
         assert "This is prep" in prep.text
         assert button.template_for("live") == button.template
 
@@ -550,3 +556,10 @@ def test_a_good_prep_action_loads(broken):
 )
 def test_a_bad_prep_action_is_refused(broken, actions, expected):
     assert expected in error_of(broken(prep_actions=actions))
+
+
+def test_a_prep_action_cant_ask_for_the_names_in_use(broken):
+    (broken.folder / "templates" / "named.md").write_text("Names in use: {names}\n{input}")
+    templates = {"rumor": "templates/rumor.md", "named": "templates/named.md"}
+    folder = broken(templates=templates, prep_actions=[{**GOSSIP, "template": "named"}])
+    assert "uses {names}, which only a quick button's template gets" in error_of(folder)

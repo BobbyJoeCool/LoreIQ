@@ -447,7 +447,8 @@ def test_a_tap_sends_the_buttons_prep_template_under_the_prep_persona(recording)
     system, request = model.sent
     assert system.content.startswith(active_pack().persona("prep").rstrip())
     assert request.role == "user"
-    assert request.content.startswith("Three NPCs the DM could bring into the campaign.")
+    assert request.content.startswith("Three new NPCs the DM could bring into the campaign.")
+    assert "Names already in use: (none yet)" in request.content
     assert "a secret, or something they'd rather the party didn't learn" in request.content
     assert request.content.rstrip().endswith("The DM adds: a dwarf smith")
 
@@ -508,7 +509,7 @@ def test_the_model_titles_a_tapped_chat_from_its_label(recording):
     wait_for_titles(client)
     (_, messages, _) = model.title_requests[0]
     assert "🧑 NPC — a dwarf smith" in messages[-1].content
-    assert "Three NPCs the DM could bring" not in messages[-1].content
+    assert "Three new NPCs the DM could bring" not in messages[-1].content
 
 
 def test_continuing_a_tapped_chat_sends_the_model_the_full_request(recording):
