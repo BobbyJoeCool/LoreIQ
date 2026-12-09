@@ -247,6 +247,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     warmError: null as { status: number; code: string; message: string } | null,
     /** What a quick-button tap fails with before it streams; null to answer. */
     quickError: null as { status: number; code: string; message: string } | null,
+    /** What sending in the chat fails with before it streams; null to answer. */
+    chatError: null as { status: number; code: string; message: string } | null,
     /** What a quick-button tap streams back, after its sources. */
     quickReply: (button: string, input: string) =>
       `1. A ${button}${input ? ` ${input}` : ''}\n2. Another\n3. A third`,
@@ -639,6 +641,10 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     if (chat && method === 'POST') {
       const found = state.campaigns.find((item) => item.id === Number(chat[1]))
       if (!found) return error(404, 'campaign_not_found', "That campaign doesn't exist.")
+      if (state.chatError) {
+        const { status, code, message } = state.chatError
+        return error(status, code, message)
+      }
       const request = body as unknown as {
         message?: string
         conversation_id: number | null

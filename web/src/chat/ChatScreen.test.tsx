@@ -486,6 +486,31 @@ describe('Prep actions on an empty chat (step 6.1)', () => {
     }
   })
 
+  it('a send that failed on Ollama clears once a recheck finds it running again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const api = fakeApi([campaign(1, 'Alpha')])
+      renderRoute('/campaigns/1/chat')
+      await screen.findByRole('group', { name: 'Quick buttons' })
+      // Ollama stops after the page checked it: the send is what finds out.
+      api.ollama = { ...api.ollama, state: 'stopped' }
+      api.chatError = { status: 503, code: 'ollama_unavailable', message: "Can't reach Ollama." }
+      await userEvent.type(box(), 'Who rules Alpha?{Enter}')
+      await screen.findByText(/Can't reach Ollama\. Open the Ollama app/)
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+
+      api.ollama = { ...api.ollama, state: 'running' }
+      api.chatError = null
+      await act(() => vi.advanceTimersByTimeAsync(OLLAMA_RECHECK_MS))
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
+      expect(screen.queryByText(/Can't reach Ollama/)).not.toBeInTheDocument()
+      expect(box()).toHaveValue('Who rules Alpha?')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('with Ollama down, the banner starts it, and then clears', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
     api.ollama = { ...api.ollama, state: 'stopped' }

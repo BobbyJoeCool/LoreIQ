@@ -34,12 +34,20 @@ export function ChatScreen() {
   // Prep actions wait for it; what's typed stays (#99). Polled quietly meanwhile,
   // so they come back by themselves once Ollama answers.
   const ollamaDown = banner?.kind === 'ollama-unreachable'
+  // A send that failed because Ollama was down leaves that failure behind; a
+  // recheck that finds Ollama running clears it, or the controls would stay held.
   const { recheck } = status
+  const { clearProblem } = chat
+  const failedOnOllama = chat.problem?.code === 'ollama_unavailable'
   useEffect(() => {
     if (!ollamaDown) return
-    const timer = setInterval(() => void recheck(), OLLAMA_RECHECK_MS)
+    const timer = setInterval(() => {
+      void recheck().then((found) => {
+        if (failedOnOllama && found?.ollama.reachable) clearProblem()
+      })
+    }, OLLAMA_RECHECK_MS)
     return () => clearInterval(timer)
-  }, [ollamaDown, recheck])
+  }, [ollamaDown, recheck, failedOnOllama, clearProblem])
 
   const retry = useCallback(() => {
     chat.clearProblem()
