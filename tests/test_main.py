@@ -1,6 +1,23 @@
+import socket
 from importlib.metadata import entry_points
 
+import pytest
+
 from loreiq_core import __main__ as entry
+
+
+@pytest.fixture(autouse=True)
+def free_port(request, monkeypatch):
+    """Each test's port is free, whatever runs on this machine, unless it opts out."""
+    if "real_port_check" not in request.keywords:
+        monkeypatch.setattr(entry, "port_in_use", lambda host, port: False)
+
+
+def listening(host: str = "127.0.0.1") -> socket.socket:
+    server = socket.socket()
+    server.bind((host, 0))
+    server.listen()
+    return server
 
 
 def test_main_starts_uvicorn_with_settings(monkeypatch):
@@ -52,3 +69,38 @@ def test_the_loreiq_command_runs_main():
     (script,) = entry_points(group="console_scripts", name="loreiq")
 
     assert script.load() is entry.main
+
+
+@pytest.mark.real_port_check
+@pytest.mark.parametrize("lan", [False, True])
+def test_it_wont_start_beside_another_loreiq_on_its_port(monkeypatch, capsys, lan):
+    started = []
+    monkeypatch.setattr(entry.uvicorn, "run", lambda *args, **kwargs: started.append(kwargs))
+    monkeypatch.delenv("LOREIQ_HOST", raising=False)
+    with listening() as other:
+        port = other.getsockname()[1]
+        monkeypatch.setenv("LOREIQ_PORT", str(port))
+
+        with pytest.raises(SystemExit) as stopped:
+            entry.main(["--lan"] if lan else [])
+
+    assert stopped.value.code == 1
+    assert started == []
+    error = capsys.readouterr().err
+    assert f"port {port} is already in use, most likely by another LoreIQ" in error
+    assert "LOREIQ_PORT" in error
+
+
+@pytest.mark.real_port_check
+def test_a_listener_on_every_interface_counts(monkeypatch):
+    with listening("0.0.0.0") as other:
+        assert entry.port_in_use("127.0.0.1", other.getsockname()[1])
+
+
+@pytest.mark.real_port_check
+def test_a_free_port_starts(monkeypatch):
+    with listening() as probe:
+        port = probe.getsockname()[1]
+    # Closed: nothing answers there now.
+    assert not entry.port_in_use("127.0.0.1", port)
+    assert not entry.port_in_use("0.0.0.0", port)
