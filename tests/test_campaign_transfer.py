@@ -285,6 +285,13 @@ def test_a_long_name_is_cut_to_fit_the_suffix(client):
     assert len(name) == MAX_NAME
 
 
+def test_a_name_longer_than_the_cap_is_cut_on_import(client, good):
+    good["campaign"]["name"] = "Long " * 20  # 100 characters, from before the cap
+    name = upload(client, good)["name"]
+    assert len(name) <= MAX_NAME == 60
+    assert name.startswith("Long Long")
+
+
 def test_a_blank_name_becomes_imported_campaign(client):
     db = connect(client.app.state.db_path)
     assert free_name(db, "   ") == "Imported campaign"

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { campaign, fakeApi } from '../test/fakeApi'
@@ -119,6 +119,26 @@ describe('the campaign list', () => {
       method: 'PATCH',
       path: '/api/campaigns/1',
       body: { name: 'Zaonus Reborn', description: 'A world.' },
+    })
+  })
+
+  it('keeps a name longer than the cap when only the description changes (#97)', async () => {
+    const long = 'L'.repeat(100) // named before names were capped at 60
+    const api = fakeApi([campaign(1, long, { description: 'A world.' })])
+    renderRoute('/campaigns')
+
+    await userEvent.click(await screen.findByRole('button', { name: `Rename ${long}` }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit campaign' })
+    const description = within(dialog).getByRole('textbox', { name: /Description/ })
+    await userEvent.clear(description)
+    await userEvent.type(description, 'A new world.')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.calls).toContainEqual({
+      method: 'PATCH',
+      path: '/api/campaigns/1',
+      body: { description: 'A new world.' },
     })
   })
 

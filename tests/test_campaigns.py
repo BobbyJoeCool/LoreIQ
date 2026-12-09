@@ -75,6 +75,33 @@ def test_limits_are_inclusive(client):
     assert len(campaign["description"]) == MAX_DESCRIPTION
 
 
+def test_names_are_capped_at_60_characters(client):
+    """Long names filled the header and the list (#97)."""
+    assert MAX_NAME == 60
+    response = client.post("/api/campaigns", json={"name": "x" * 61})
+    assert response.status_code == 422
+    renamed = client.patch(f"/api/campaigns/{create(client)['id']}", json={"name": "y" * 61})
+    assert renamed.status_code == 422
+
+
+def test_a_longer_name_from_before_the_cap_is_kept(client):
+    long = "z" * 100
+    db = connect(client.app.state.db_path)
+    db.execute(
+        "INSERT INTO campaigns (name, created_at, updated_at) VALUES (?, ?, ?)",
+        (long, utc_now(), utc_now()),
+    )
+    db.commit()
+    db.close()
+    (campaign,) = client.get("/api/campaigns").json()
+    assert campaign["name"] == long
+
+    response = client.patch(f"/api/campaigns/{campaign['id']}", json={"description": "Still here"})
+
+    assert response.status_code == 200
+    assert response.json()["name"] == long
+
+
 @pytest.mark.parametrize("duplicate", ["Zaonus", "zaonus", "ZAONUS", " Zaonus "])
 def test_a_name_already_in_use_is_a_409(client, duplicate):
     create(client, "Zaonus")
