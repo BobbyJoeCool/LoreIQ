@@ -161,6 +161,25 @@ test.describe('campaigns', () => {
     await expect(page.getByRole('link', { name: campaign.name, exact: true })).toBeVisible()
   })
 
+  test('the start page shows the server banner when the API is down, and Retry recovers', async ({
+    page,
+    campaign,
+  }) => {
+    await page.route('**/api/campaigns', (route) => route.abort())
+    await page.goto('/')
+
+    await expect(page.getByRole('alert')).toContainText(
+      "Can't reach the LoreIQ server. Make sure it's running, then press Retry.",
+    )
+
+    await page.unroute('**/api/campaigns')
+    await page.getByRole('button', { name: 'Retry' }).click()
+
+    // The start page opens a campaign: the most recent one, which may be another worker's.
+    await expect(page).toHaveURL(/\/campaigns\/\d+\/chat$/)
+    expect(campaign.id).toBeGreaterThan(0)
+  })
+
   test('an unknown page says so', async ({ page }) => {
     await page.goto('/no/such/page')
 

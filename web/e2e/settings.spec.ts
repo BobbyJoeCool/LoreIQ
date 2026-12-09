@@ -36,3 +36,17 @@ test('outside a campaign, Settings keeps the last campaign’s tabs (#98)', asyn
   await tabs.getByRole('link', { name: 'Live' }).click()
   await expect(page).toHaveURL(/\/campaigns\/\d+\/live$/)
 })
+
+test('settings that fail to load show a banner, and Retry recovers', async ({ page }) => {
+  let failing = true
+  await page.route('**/api/model-settings', (route) =>
+    failing ? route.fulfill({ status: 500, body: 'boom' }) : route.continue(),
+  )
+  await page.goto('/settings')
+
+  await expect(page.getByRole('alert').first()).toContainText('Something went wrong')
+  failing = false
+  await page.getByRole('button', { name: 'Retry' }).first().click()
+
+  await expect(page.getByRole('group', { name: 'Live' })).toBeVisible()
+})

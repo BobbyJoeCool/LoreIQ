@@ -164,4 +164,46 @@ test.describe('lore', () => {
     await expect(switcher(page, beta.name)).toBeVisible()
     await expect(page.getByRole('link', { name: 'Tidecaller' })).toBeVisible()
   })
+
+  test('a list that fails to load shows a banner, and Retry recovers', async ({ page, campaign }) => {
+    let failing = true
+    await page.route(new RegExp(`/api/campaigns/${campaign.id}/lore(\\?.*)?$`), (route) =>
+      failing ? route.fulfill({ status: 500, body: 'boom' }) : route.continue(),
+    )
+    await page.goto(`/campaigns/${campaign.id}/lore`)
+
+    await expect(page.getByRole('alert')).toContainText('Something went wrong')
+    failing = false
+    await page.getByRole('button', { name: 'Retry' }).click()
+
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByText(/Add the NPCs, places and factions of your world/)).toBeVisible()
+  })
+
+  test('an entry that no longer exists says so, with a way back', async ({ page, campaign }) => {
+    await page.goto(`/campaigns/${campaign.id}/lore/999999`)
+
+    await expect(page.getByRole('heading', { name: 'Entry not found' })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to the lore' }).click()
+    await expect(page).toHaveURL(`/campaigns/${campaign.id}/lore`)
+  })
+
+  test('saving an entry deleted meanwhile is refused, and the edits stay', async ({ page, request, campaign }) => {
+    const created = await request.post(`/api/campaigns/${campaign.id}/lore`, {
+      data: { type: 'npc', name: 'Ysolde Venn', body: 'A harbor pilot.' },
+    })
+    const entry = (await created.json()) as { id: number }
+    await page.goto(`/campaigns/${campaign.id}/lore/${entry.id}/edit`)
+    const notes = page.getByRole('textbox', { name: 'Notes' })
+    await notes.fill('A harbor pilot who knows the fog.')
+
+    // Deleted on another device while this one edits.
+    await request.delete(`/api/campaigns/${campaign.id}/lore/${entry.id}`)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+
+    await expect(page.getByRole('alert')).toContainText(
+      "This entry was deleted, so it can't be saved. Copy anything you need first.",
+    )
+    await expect(notes).toHaveValue('A harbor pilot who knows the fog.')
+  })
 })
