@@ -83,7 +83,7 @@ Before v2, four smaller releases are planned: an Obsidian plugin (v1.1.0), optio
 
 7. Chat with your Co-DM on the **Chat** tab. Before each reply, LoreIQ finds the lore that bears on your message (entries you name, keyword and meaning matches, and the notes those link to) and gives it to the model. Under the reply, **Used:** names the notes it was given, each a link to the entry, and **Why these notes** says why each was picked. A new chat also offers the quick buttons (below) as a fast start: a tap asks for fuller ideas than at the table, and anything typed in the box first goes with it as context. Under them are the **Prep actions** for the work between sessions: **Consequences** of what the party did, **Loose threads** from your session recaps, a **Stress test** of what the party will try, **Generate** an NPC, rumor, encounter or loot, and **Recap to prep**, which turns a recap into a draft outline for the next session.
 
-8. At the table, open the **Live** tab: one tap on **NPC**, **Tavern**, **Rumor**, **Complication** or **Name** gives three short options grounded in your lore, and an optional line of context ("in Brinemoor", "a dwarf") steers the next tap. Results stay in the campaign's Live feed until you clear it, newest at the bottom just above the buttons; **Again** asks once more, and **Expand** on an option carries it into the chat for more detail. On a phone the buttons sit at the bottom of the screen in thumb reach (or in a column on the left with the phone on its side), and the screen stays on where the browser allows it (HTTPS, or the Mac itself).
+8. At the table, open the **Live** tab: one tap on **NPC**, **Tavern**, **Rumor**, **Complication** or **Name** gives three short options grounded in your lore, and an optional line of context ("in Brinemoor", "a dwarf") steers the next tap. **NPC** and **Name** suggest names the campaign doesn't use yet. Results stay in the campaign's Live feed until you clear it, newest at the bottom just above the buttons; **Again** asks once more, and **Expand** on an option carries it into the chat for more detail. On a phone the buttons sit at the bottom of the screen in thumb reach (or in a column on the left with the phone on its side), and the screen stays on where the browser allows it (HTTPS, or the Mac itself).
 
 9. Every chat is saved. The **History** tab lists them newest first, each titled by the model from its first message, along with each day of Live play. Open one to read it back, sources and all; the latest chat continues on the Chat tab, and **New chat** starts another. On the Mac, **Rename** and **Delete** sit beside each title.
 
@@ -99,7 +99,9 @@ Before v2, four smaller releases are planned: an Obsidian plugin (v1.1.0), optio
 
     A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign, renaming or deleting saved chats and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair, and LoreIQ refuses changes started by any other website. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; nothing leaves your Wi-Fi.
 
-If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it.
+If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it. While Ollama is down, the chat keeps what you type but holds Send, the quick buttons and the Prep actions, and frees them once Ollama answers.
+
+LoreIQ won't start when its port is taken, for example by a LoreIQ already running: stop the other one first, so the Mac and a phone reach the same server.
 
 ### Starting and stopping Ollama
 
