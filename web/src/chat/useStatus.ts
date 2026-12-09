@@ -17,18 +17,22 @@ export function useStatus() {
   })
   const current = useRef<AbortController | null>(null)
 
-  // Fetch the report and store it. Doesn't touch `checking` itself, so the
-  // first check on load (already `checking: true`) sets state only when it ends.
-  const load = useCallback(async () => {
+  // Fetch the report and store it, and give it back (null when the server didn't
+  // answer, undefined when a newer check replaced this one). Doesn't touch
+  // `checking` itself, so the first check on load (already `checking: true`) sets
+  // state only when it ends.
+  const load = useCallback(async (): Promise<Status | null | undefined> => {
     current.current?.abort()
     const controller = new AbortController()
     current.current = controller
     try {
       const status = await getStatus(controller.signal)
       setState({ status, apiReachable: true, checking: false })
+      return status
     } catch (error) {
-      if (isAbort(error)) return
+      if (isAbort(error)) return undefined
       setState({ status: null, apiReachable: false, checking: false })
+      return null
     }
   }, [])
 
@@ -44,5 +48,8 @@ export function useStatus() {
     return () => current.current?.abort()
   }, [load])
 
-  return { ...state, refresh }
+  /** Check again without showing "Checking…": for polling while Ollama is down. */
+  const recheck = useCallback(() => load(), [load])
+
+  return { ...state, refresh, recheck }
 }

@@ -22,7 +22,7 @@ test.describe('quick buttons in the chat', () => {
 
     await buttons(page).getByRole('button', { name: '🧑 NPC' }).click()
 
-    await expect(replies(page)).toContainText('ideas about: Three NPCs the DM could bring into the campaign.')
+    await expect(replies(page)).toContainText('ideas about: Three new NPCs the DM could bring into the campaign.')
     await expect(asked(page)).toHaveText('🧑 NPC')
     await expect(buttons(page)).toHaveCount(0)
     await expect(box(page)).toBeEnabled() // the reply has finished

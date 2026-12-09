@@ -144,10 +144,11 @@ export const campaignKeys = {
 }
 
 /** `fresh`: always refetch on mount, for screens that act on the order (the start page). */
-export function useCampaigns({ fresh = false } = {}) {
+export function useCampaigns({ fresh = false, enabled = true } = {}) {
   return useQuery({
     queryKey: campaignKeys.all,
     queryFn: listCampaigns,
+    enabled,
     ...(fresh && { refetchOnMount: 'always' as const }),
   })
 }

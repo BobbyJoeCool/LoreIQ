@@ -63,13 +63,32 @@ describe('App shell and routes', () => {
     expect(app.path()).toBe('/campaigns/4/chat')
   })
 
-  it('has no switcher or tabs outside a campaign', async () => {
+  it('keeps the last-opened campaign\'s switcher and tabs outside a campaign (#98)', async () => {
+    // The list comes newest-opened first: Tidewatch was opened last.
+    fakeApi([campaign(2, 'Tidewatch'), campaign(1, 'Zaonus')])
+    renderRoute('/settings')
+
+    expect(await screen.findByRole('button', { name: 'Switch campaign, current: Tidewatch' })).toBeInTheDocument()
+    const tabs = screen.getByRole('navigation', { name: 'Campaign sections' })
+    expect(within(tabs).getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/campaigns/2/chat')
+    expect(within(tabs).getByRole('link', { name: 'Lore' })).toHaveAttribute('href', '/campaigns/2/lore')
+  })
+
+  it('keeps them on the Campaigns list too', async () => {
     fakeApi([campaign(1, 'Zaonus')])
     renderRoute('/campaigns')
 
     await screen.findByRole('link', { name: 'Zaonus' })
+    expect(screen.getByRole('button', { name: 'Switch campaign, current: Zaonus' })).toBeInTheDocument()
+  })
+
+  it('has no switcher or tabs before the first campaign', async () => {
+    fakeApi()
+    renderRoute('/settings')
+
+    await screen.findByRole('heading', { name: 'Settings' })
     expect(screen.queryByRole('button', { name: /Switch campaign/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Campaign sections' })).not.toBeInTheDocument()
   })
 
   it('shows "Page not found" for an unknown path', () => {

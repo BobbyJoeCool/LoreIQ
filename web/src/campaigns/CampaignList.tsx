@@ -163,7 +163,15 @@ export function CampaignList() {
           <CampaignForm
             initial={editing.campaign}
             submitLabel="Save"
-            save={(values) => update.mutateAsync({ id: editing.campaign.id, ...values })}
+            save={(values) =>
+              // The name goes only when it changed: a campaign named before names were
+              // capped at 60 keeps its longer name while its description is edited.
+              update.mutateAsync({
+                id: editing.campaign.id,
+                description: values.description,
+                ...(values.name === editing.campaign.name ? {} : { name: values.name }),
+              })
+            }
             onSaved={close}
             onCancel={close}
           />

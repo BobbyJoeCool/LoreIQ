@@ -3,7 +3,7 @@ import type { Campaign } from '../api/client'
 import { parseId } from '../ui/parseId'
 
 // The API's limits (decision D39), so the form stops typing where the API would refuse.
-export const MAX_CAMPAIGN_NAME = 100
+export const MAX_CAMPAIGN_NAME = 60
 export const MAX_CAMPAIGN_DESCRIPTION = 2000
 
 /** The id in /campaigns/:campaignId, or null when it isn't a positive whole number. */

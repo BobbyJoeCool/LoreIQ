@@ -42,7 +42,7 @@ describe('CampaignForm', () => {
   it('stops typing at the API limits and says the Co-DM reads the description', () => {
     const form = setup()
 
-    expect(form.name).toHaveAttribute('maxLength', '100')
+    expect(form.name).toHaveAttribute('maxLength', '60')
     expect(form.description).toHaveAttribute('maxLength', '2000')
     expect(form.description).toHaveAccessibleDescription(/The Co-DM reads this/)
   })

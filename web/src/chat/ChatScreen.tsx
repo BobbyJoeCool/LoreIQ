@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useOutletContext } from 'react-router'
 import type { Campaign } from '../api/client'
 import { campaignKeys } from '../api/queries'
@@ -14,6 +14,9 @@ import { StatusBanner } from '../ui/StatusBanner'
 import { useChat } from './useChat'
 import { useStatus } from './useStatus'
 
+/** How often the status is checked again while Ollama is down. */
+export const OLLAMA_RECHECK_MS = 5000
+
 /** The chat in the campaign from the route (CampaignLayout provides it). */
 export function ChatScreen() {
   const campaign = useOutletContext<Campaign>()
@@ -27,6 +30,24 @@ export function ChatScreen() {
   }, [status, queryClient, campaign.id])
   const chat = useChat(campaign, { onFailure })
   const banner = bannerMessage(status.status, status.apiReachable, chat.problem)
+  // With Ollama down, sending can only fail, so Send, the quick buttons and the
+  // Prep actions wait for it; what's typed stays (#99). Polled quietly meanwhile,
+  // so they come back by themselves once Ollama answers.
+  const ollamaDown = banner?.kind === 'ollama-unreachable'
+  // A send that failed because Ollama was down leaves that failure behind; a
+  // recheck that finds Ollama running clears it, or the controls would stay held.
+  const { recheck } = status
+  const { clearProblem } = chat
+  const failedOnOllama = chat.problem?.code === 'ollama_unavailable'
+  useEffect(() => {
+    if (!ollamaDown) return
+    const timer = setInterval(() => {
+      void recheck().then((found) => {
+        if (failedOnOllama && found?.ollama.reachable) clearProblem()
+      })
+    }, OLLAMA_RECHECK_MS)
+    return () => clearInterval(timer)
+  }, [ollamaDown, recheck, failedOnOllama, clearProblem])
 
   const retry = useCallback(() => {
     chat.clearProblem()
@@ -60,13 +81,13 @@ export function ChatScreen() {
         >
           <QuickStart
             context={chat.draft}
-            disabled={chat.streaming || !chat.loaded}
+            disabled={chat.streaming || !chat.loaded || ollamaDown}
             onTap={(button) => void chat.tap(button)}
           />
           <PrepActions
             campaignId={campaign.id}
             draft={chat.draft}
-            disabled={chat.streaming || !chat.loaded}
+            disabled={chat.streaming || !chat.loaded || ollamaDown}
             onRun={(action, start, recapName) => void chat.runAction(action, start, recapName)}
           />
         </MessageList>
@@ -75,6 +96,7 @@ export function ChatScreen() {
         draft={chat.draft}
         streaming={chat.streaming}
         loading={!chat.loaded}
+        waiting={ollamaDown ? 'Sending waits until Ollama is running.' : null}
         onChange={chat.setDraft}
         onSend={() => void chat.send()}
         onStop={chat.stop}

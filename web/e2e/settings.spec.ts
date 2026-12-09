@@ -24,3 +24,15 @@ test('Settings is in the header, and shows each mode’s model and keep-alive', 
   ])
   await expect(page.getByText(/Both models together need about/)).toBeVisible()
 })
+
+test('outside a campaign, Settings keeps the last campaign’s tabs (#98)', async ({ page, campaign }) => {
+  await page.goto(`/campaigns/${campaign.id}/live`)
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(page).toHaveURL('/settings')
+
+  // Other workers open campaigns too, so which one is last isn't checked here.
+  const tabs = page.getByRole('navigation')
+  await expect(tabs.getByRole('link', { name: 'Chat' })).toBeVisible()
+  await tabs.getByRole('link', { name: 'Live' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/\d+\/live$/)
+})

@@ -133,6 +133,7 @@ test.describe('saved chats', () => {
     await box(page).fill('a rumor')
     await box(page).press('Enter')
     await expect(replies(page).last()).toContainText('The wildcard.')
+    await expect(box(page)).toBeEnabled() // the reply finished, so it's saved
 
     const latest = async () =>
       (await request.get(`/api/campaigns/${campaign.id}/conversations/latest`)).json()

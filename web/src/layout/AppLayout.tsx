@@ -1,8 +1,10 @@
 // Every screen's frame: the header (logo, campaign switcher, section tabs, Settings)
-// and main. On a phone, the Live screen's header shrinks to one row (D107). A device
-// that isn't paired sees only the pairing screen (D110).
+// and main. Outside a campaign (Settings, the Campaigns list) the header keeps the
+// switcher and tabs of the campaign opened last, so one tap goes back (#98). On a
+// phone, the Live screen's header shrinks to one row (D107). A device that isn't
+// paired sees only the pairing screen (D110).
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
-import { useAccess } from '../api/queries'
+import { useAccess, useCampaigns } from '../api/queries'
 import { parseCampaignId } from '../campaigns/campaign'
 import styles from './AppLayout.module.css'
 import { CampaignSwitcher } from './CampaignSwitcher'
@@ -10,9 +12,13 @@ import { PairingScreen } from './PairingScreen'
 
 export function AppLayout() {
   const match = useMatch('/campaigns/:campaignId/*')
-  const campaignId = parseCampaignId(match?.params.campaignId)
+  const device = useAccess().data?.device
+  const unpaired = device === 'unpaired'
+  const inCampaign = parseCampaignId(match?.params.campaignId)
+  // The list comes newest-opened first, as `/` uses it (D35).
+  const campaigns = useCampaigns({ enabled: inCampaign === null && device !== undefined && !unpaired })
+  const campaignId = inCampaign ?? campaigns.data?.[0]?.id ?? null
   const live = useMatch('/campaigns/:campaignId/live') !== null
-  const unpaired = useAccess().data?.device === 'unpaired'
 
   return (
     <div className={styles.shell}>

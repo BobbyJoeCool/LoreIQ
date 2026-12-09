@@ -10,7 +10,7 @@ from loreiq_core.access import MAC_ONLY, require_mac
 from loreiq_core.db import get_db, utc_now
 from loreiq_core.errors import api_error
 
-MAX_NAME = 100
+MAX_NAME = 60  # names saved before #97 may be up to 100; they keep them
 MAX_DESCRIPTION = 2000
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])

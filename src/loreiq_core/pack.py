@@ -34,7 +34,7 @@ MODES: tuple[str, ...] = get_args(Mode)
 REQUIRED_PERSONAS: tuple[str, ...] = ("prep", "live")
 
 # The placeholders a template may use: filled by the core, never by the pack.
-SLOTS = frozenset({"campaign", "lore", "input", "choice"})
+SLOTS = frozenset({"campaign", "lore", "input", "choice", "names"})
 
 # The database fixes the lore types (a CHECK on lore_entries.type); a pack labels,
 # orders and suggests fields for these, and can't add its own.
@@ -353,6 +353,8 @@ def prep_action_problem(action: PrepAction, templates: Mapping[str, Template]) -
         return f"uses template {action.template!r}, which the pack doesn't have"
     if ("choice" in template.slots) != bool(action.choices):
         return "needs choices exactly when its template uses {choice}"
+    if "names" in template.slots:
+        return "uses {names}, which only a quick button's template gets"
     if ("input" in template.slots) != (action.input is not None):
         return "needs an input exactly when its template uses {input}"
     if action.lore == "search" and action.input is None and not action.choices:

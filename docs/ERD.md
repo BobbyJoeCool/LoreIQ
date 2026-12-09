@@ -189,7 +189,7 @@ One row per campaign.
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | INTEGER | Primary key, never reused (`AUTOINCREMENT`) |
-| `name` | TEXT | 1–100 characters; unique, ignoring case |
+| `name` | TEXT | 1–60 characters (names saved before that cap may be up to 100); unique, ignoring case |
 | `description` | TEXT | Up to 2,000 characters, may be empty. Sent to the model with every chat message, so a line like "low magic, grim, the gods are dead" shapes every answer |
 | `created_at`, `updated_at` | TEXT | UTC timestamps, ISO 8601 |
 | `last_opened_at` | TEXT | When the campaign was last opened, or empty. LoreIQ opens the most recent one at start, on any device |

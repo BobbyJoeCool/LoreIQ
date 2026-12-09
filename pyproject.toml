@@ -45,6 +45,9 @@ python-preference = "only-managed"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "real_port_check: test_main runs the real check for a server already on the port",
+]
 
 [tool.ruff]
 line-length = 100
