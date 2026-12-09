@@ -10,13 +10,23 @@ type Props = {
   streaming: boolean
   /** Sending waits until the campaign's last chat has loaded. */
   loading?: boolean
+  /** Why sending waits (Ollama is down, #99); typing still works and is kept. */
+  waiting?: string | null
   onChange: (text: string) => void
   onSend: () => void
   onStop: () => void
 }
 
-export function Composer({ draft, streaming, loading = false, onChange, onSend, onStop }: Props) {
-  const canSend = draft.trim().length > 0 && !streaming && !loading
+export function Composer({
+  draft,
+  streaming,
+  loading = false,
+  waiting = null,
+  onChange,
+  onSend,
+  onStop,
+}: Props) {
+  const canSend = draft.trim().length > 0 && !streaming && !loading && !waiting
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter sends; Shift+Enter is a new line. Never send mid-composition (IME).
@@ -56,9 +66,19 @@ export function Composer({ draft, streaming, loading = false, onChange, onSend, 
             Stop
           </button>
         ) : (
-          <button type="submit" className={styles.send} disabled={!canSend}>
+          <button
+            type="submit"
+            className={styles.send}
+            disabled={!canSend}
+            aria-describedby={waiting ? 'composer-waiting' : undefined}
+          >
             Send
           </button>
+        )}
+        {waiting && !streaming && (
+          <span id="composer-waiting" className={styles.waiting}>
+            {waiting}
+          </span>
         )}
       </div>
     </form>

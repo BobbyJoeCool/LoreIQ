@@ -44,5 +44,8 @@ export function useStatus() {
     return () => current.current?.abort()
   }, [load])
 
-  return { ...state, refresh }
+  /** Check again without showing "Checking…": for polling while Ollama is down. */
+  const recheck = useCallback(() => load(), [load])
+
+  return { ...state, refresh, recheck }
 }

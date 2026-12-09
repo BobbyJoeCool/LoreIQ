@@ -14,41 +14,26 @@ test.describe('chat with Ollama down', () => {
     await expect(page.getByRole('alert').locator('code')).toHaveText('ollama serve')
   })
 
-  test('sending gives the message back so it can be retried', async ({ page, campaign }) => {
+  test('Send, the quick buttons and the Prep actions wait, and the typing is kept (#99)', async ({
+    page,
+    campaign,
+  }) => {
     await page.goto(`/campaigns/${campaign.id}/chat`)
+    await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")
     const box = page.getByRole('textbox', { name: 'Message the Co-DM' })
 
     await box.fill('a tavern')
     await box.press('Enter')
 
-    await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")
     await expect(box).toHaveValue('a tavern')
-    await expect(page.getByRole('article')).toHaveCount(0)
-  })
-
-  test('a quick button gives its context back so it can be retried', async ({ page, campaign }) => {
-    await page.goto(`/campaigns/${campaign.id}/chat`)
-    const box = page.getByRole('textbox', { name: 'Message the Co-DM' })
-    await box.fill('a dwarf smith')
-
-    await page.getByRole('group', { name: 'Quick buttons' }).getByRole('button', { name: '🧑 NPC' }).click()
-
-    await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")
-    await expect(box).toHaveValue('a dwarf smith')
-    await expect(page.getByRole('article')).toHaveCount(0)
-    await expect(page.getByRole('group', { name: 'Quick buttons' })).toBeVisible()
-  })
-
-  test('a Prep action gives the draft back so it can be retried', async ({ page, campaign }) => {
-    await page.goto(`/campaigns/${campaign.id}/chat`)
-    const box = page.getByRole('textbox', { name: 'Message the Co-DM' })
-    await box.fill('They burned the warehouse')
-
-    await page.getByRole('group', { name: 'Prep actions' }).getByRole('button', { name: '🎲 Consequences' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Start' }).click()
-
-    await expect(page.getByRole('alert')).toContainText("Can't reach Ollama.")
-    await expect(box).toHaveValue('They burned the warehouse')
+    await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await expect(page.getByText('Sending waits until Ollama is running.')).toBeVisible()
+    await expect(
+      page.getByRole('group', { name: 'Quick buttons' }).getByRole('button', { name: '🧑 NPC' }),
+    ).toBeDisabled()
+    await expect(
+      page.getByRole('group', { name: 'Prep actions' }).getByRole('button', { name: '🎲 Consequences' }),
+    ).toBeDisabled()
     await expect(page.getByRole('article')).toHaveCount(0)
   })
 
