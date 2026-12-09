@@ -87,6 +87,7 @@ def name_order(name: str) -> list[tuple[int, int | str]]:
 
 
 def recaps(db: sqlite3.Connection, campaign_id: int) -> list[Recap]:
+    """The campaign's session recaps, in session order (by the number in the name, then id)."""
     rows = db.execute(
         "SELECT id, name FROM lore_entries WHERE campaign_id = ? AND type = 'recap'",
         (campaign_id,),
@@ -134,6 +135,7 @@ def recap_entry(db: sqlite3.Connection, recap: Recap, budget: int) -> RetrievedE
 
 
 def entry_cost(entry: RetrievedEntry) -> int:
+    """About how many tokens an entry takes in the prompt, heading and chunks included."""
     return entry_heading_tokens(entry.name, entry.type) + sum(
         chunk_tokens(chunk.heading, chunk.text) for chunk in entry.chunks
     )
@@ -157,6 +159,7 @@ def newest_recaps(db: sqlite3.Connection, campaign_id: int, budget: int) -> list
 
 
 def chunk_count(db: sqlite3.Connection, entry_id: int) -> int:
+    """How many chunks an entry has in the search index."""
     return db.execute(
         "SELECT count(*) FROM lore_chunks WHERE entry_id = ?", (entry_id,)
     ).fetchone()[0]
@@ -166,6 +169,7 @@ def chunk_count(db: sqlite3.Connection, entry_id: int) -> int:
 
 
 def invalid(message: str):
+    """The 422 error for a Prep action request that doesn't fit the action."""
     return api_error(422, "invalid_prep_action", message)
 
 
@@ -188,6 +192,8 @@ def find_action(pack: Pack, start: PrepStart) -> PrepAction:
 
 
 def picked_recap(db: sqlite3.Connection, campaign_id: int, recap_id: int | None) -> Recap:
+    """The recap a recap action reads: the one asked for, or the latest. None to read, or an unknown
+    id, is a 404."""
     found = recaps(db, campaign_id)
     if recap_id is None and found:
         return found[-1]

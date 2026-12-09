@@ -1,3 +1,4 @@
+// Unit tests for a campaign route: loading, not found, and the server banner.
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'

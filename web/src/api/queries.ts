@@ -62,9 +62,15 @@ import {
   type VaultStatus,
 } from './client'
 
+/**
+ * The app's query cache: no retries (a local server answers or it's down), and a call refused as
+ * not paired shows the pairing screen.
+ */
 export function createQueryClient() {
-  // Any call refused as "not paired" (the Mac pressed "Unpair all devices", say)
-  // means this device must pair again: the app shows the pairing screen.
+  /**
+   * Any call refused as "not paired" (the Mac pressed Unpair all devices, say) means this device
+   * must pair again: the app shows the pairing screen.
+   */
   const onError = (error: unknown) => {
     if (hasCode(error, 'not_paired')) {
       client.setQueryData<AccessInfo>(accessKey, { device: 'unpaired', lan: true })
@@ -85,6 +91,7 @@ export function createQueryClient() {
 
 export const accessKey = ['access'] as const
 
+/** Who this device is (the Mac, paired or unpaired) and whether LAN access is on. */
 export function useAccess() {
   return useQuery({ queryKey: accessKey, queryFn: getAccess })
 }
@@ -102,6 +109,7 @@ export function useIsMac(): boolean {
 
 export const lanKey = ['lan'] as const
 
+/** The Phone access details (LAN URLs and pairing QR codes), fetched only when enabled. */
 export function useLan(enabled: boolean) {
   return useQuery({ queryKey: lanKey, queryFn: getLan, enabled })
 }
@@ -127,9 +135,12 @@ function useOllamaAction(action: typeof startOllama) {
   })
 }
 
+/** Start Ollama from LoreIQ. */
 export const useStartOllama = () => useOllamaAction(startOllama)
+/** Stop the Ollama LoreIQ started. */
 export const useStopOllama = () => useOllamaAction(stopOllama)
 
+/** Unpair every device; the answer has the new pairing QR codes. */
 export function useUnpairAll() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -153,6 +164,7 @@ export function useCampaigns({ fresh = false, enabled = true } = {}) {
   })
 }
 
+/** One campaign, with its lore count. */
 export function useCampaign(id: number) {
   return useQuery({ queryKey: campaignKeys.one(id), queryFn: () => getCampaign(id) })
 }
@@ -163,16 +175,19 @@ function useInvalidateCampaigns() {
   return () => queryClient.invalidateQueries({ queryKey: campaignKeys.all })
 }
 
+/** Create a campaign, then reload the campaign lists. */
 export function useCreateCampaign() {
   const invalidate = useInvalidateCampaigns()
   return useMutation({ mutationFn: createCampaign, onSuccess: invalidate })
 }
 
+/** Import a campaign from an export file, then reload the campaign lists. */
 export function useImportCampaign() {
   const invalidate = useInvalidateCampaigns()
   return useMutation({ mutationFn: importCampaign, onSuccess: invalidate })
 }
 
+/** Rename a campaign or change its description, then reload the campaign lists. */
 export function useUpdateCampaign() {
   const invalidate = useInvalidateCampaigns()
   return useMutation({
@@ -181,6 +196,7 @@ export function useUpdateCampaign() {
   })
 }
 
+/** Delete a campaign, drop its cached data and reload the lists. */
 export function useDeleteCampaign() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -230,6 +246,7 @@ export function useConversations(campaignId: number) {
   })
 }
 
+/** A saved chat with all its messages. */
 export function useConversation(campaignId: number, conversationId: number) {
   return useQuery({
     queryKey: conversationKeys.one(campaignId, conversationId),
@@ -247,6 +264,7 @@ export function useRenameConversation(campaignId: number) {
   })
 }
 
+/** Delete a saved chat, drop it from the cache and reload the History list. */
 export function useDeleteConversation(campaignId: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -268,6 +286,7 @@ export function useLiveDays(campaignId: number) {
   return useQuery({ queryKey: liveDayKeys.list(campaignId), queryFn: () => listLiveDays(campaignId) })
 }
 
+/** A day of Live play with its cards. */
 export function useLiveDay(campaignId: number, dayId: number) {
   return useQuery({
     queryKey: liveDayKeys.one(campaignId, dayId),
@@ -307,6 +326,7 @@ export function useRecaps(campaignId: number) {
   })
 }
 
+/** The pack's quick buttons (the pack doesn't change while the app runs). */
 export function useQuickButtons() {
   return useQuery({
     queryKey: packKey,
@@ -320,6 +340,7 @@ export const liveKeys = {
   cards: (campaignId: number) => ['campaigns', campaignId, 'live-cards'] as const,
 }
 
+/** Rename a day of Live play, then reload the History list. */
 export function useRenameLiveDay(campaignId: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -353,6 +374,7 @@ export function useLiveCards(campaignId: number) {
   })
 }
 
+/** Clear the Live feed, then reload it. */
 export function useClearLiveCards(campaignId: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -363,6 +385,7 @@ export function useClearLiveCards(campaignId: number) {
 
 export const modelSettingsKey = ['model-settings'] as const
 
+/** Each mode's model and keep-alive, and the installed models, for Settings. */
 export function useModelSettings() {
   return useQuery({ queryKey: modelSettingsKey, queryFn: getModelSettings })
 }
@@ -380,6 +403,7 @@ export function useChangeModelSettings() {
   })
 }
 
+/** The campaign's lore entries for the filters, keeping the last results on screen while new ones load. */
 export function useLoreList(campaignId: number, filters: LoreFilters) {
   return useQuery({
     queryKey: loreKeys.list(campaignId, filters),
@@ -389,6 +413,7 @@ export function useLoreList(campaignId: number, filters: LoreFilters) {
   })
 }
 
+/** One lore entry, with its aliases, tags, links and backlinks. */
 export function useLoreEntry(campaignId: number, entryId: number) {
   return useQuery({
     queryKey: loreKeys.one(campaignId, entryId),
@@ -396,6 +421,7 @@ export function useLoreEntry(campaignId: number, entryId: number) {
   })
 }
 
+/** The campaign's tags, for suggestions. */
 export function useTags(campaignId: number) {
   return useQuery({ queryKey: loreKeys.tags(campaignId), queryFn: () => listTags(campaignId) })
 }
@@ -412,6 +438,7 @@ function useInvalidateLore(campaignId: number) {
     ])
 }
 
+/** Create a lore entry, then reload the campaign's lore. */
 export function useCreateLore(campaignId: number) {
   const invalidate = useInvalidateLore(campaignId)
   return useMutation({
@@ -420,6 +447,7 @@ export function useCreateLore(campaignId: number) {
   })
 }
 
+/** Change a lore entry, then reload the campaign's lore. */
 export function useUpdateLore(campaignId: number, entryId: number) {
   const invalidate = useInvalidateLore(campaignId)
   return useMutation({
@@ -428,6 +456,7 @@ export function useUpdateLore(campaignId: number, entryId: number) {
   })
 }
 
+/** Delete a lore entry, drop it from the cache and reload the campaign's lore. */
 export function useDeleteLore(campaignId: number) {
   const queryClient = useQueryClient()
   const invalidate = useInvalidateLore(campaignId)
@@ -455,11 +484,16 @@ export const vaultKeys = {
   one: (campaignId: number) => ['campaigns', campaignId, 'vault'] as const,
 }
 
+/** Whether a vault import is running. */
 const isRunning = (status: VaultStatus | undefined) => status?.progress?.state === 'running'
 /** Still worth polling: an import is running, or the notes are being embedded. */
 const isBusy = (status: VaultStatus | undefined) =>
   isRunning(status) || status?.search.state === 'embedding'
 
+/**
+ * The campaign's vault status, polled often while an import or indexing runs and slowly while a
+ * vault is connected. Reloads the lore when an import finishes.
+ */
 export function useVault(campaignId: number) {
   const invalidate = useInvalidateLore(campaignId)
   const query = useQuery({
@@ -499,9 +533,12 @@ function useVaultMutation<T>(campaignId: number, call: (value: T) => Promise<Vau
   })
 }
 
+/** Set the vault folder and excludes, which starts an import. */
 export const useSetVault = (campaignId: number) =>
   useVaultMutation(campaignId, (body: VaultSettings) => setVault(campaignId, body))
+/** Disconnect the vault, removing its entries. */
 export const useClearVault = (campaignId: number) =>
   useVaultMutation(campaignId, () => clearVault(campaignId))
+/** Import the vault again now. */
 export const useRescanVault = (campaignId: number) =>
   useVaultMutation(campaignId, () => rescanVault(campaignId))

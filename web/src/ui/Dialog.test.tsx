@@ -1,3 +1,4 @@
+// Unit tests for Dialog: focus, Escape and backdrop clicks.
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'

@@ -96,6 +96,7 @@ class EarlierTurn(BaseModel):
 
     @model_validator(mode="after")
     def check_turn(self) -> "EarlierTurn":
+        """Check an earlier turn from the DM like any message they send."""
         if self.role == "user":
             check_user_message(self.content)
         return self
@@ -145,6 +146,9 @@ class ChatRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_request(self) -> "ChatRequest":
+        """Refuse request shapes that don't make sense: earlier turns on a saved chat, both a quick
+        button and a Prep action, or either with its own message or on a chat that already has
+        turns."""
         if self.earlier and self.conversation_id is not None:
             raise ValueError("Earlier turns can only start a new conversation.")
         if self.quick is None and self.prep is None:
@@ -260,6 +264,7 @@ CHAT_NOT_FOUND = {
 
 
 def conversation_not_found(conversation_id: int):
+    """The 404 error for a conversation that isn't in this campaign."""
     return api_error(
         404, "conversation_not_found", f"There's no conversation {conversation_id} here."
     )
@@ -294,6 +299,7 @@ HAS_MESSAGES = "EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversati
 
 
 def summaries(connection: sqlite3.Connection, campaign_id: int, limit: int | None = None):
+    """The campaign's saved chats that have messages, newest activity first, up to limit."""
     rows = connection.execute(
         "SELECT id, title, created_at, updated_at FROM conversations c"
         f" WHERE campaign_id = ? AND {HAS_MESSAGES} ORDER BY updated_at DESC, id DESC LIMIT ?",
@@ -303,6 +309,7 @@ def summaries(connection: sqlite3.Connection, campaign_id: int, limit: int | Non
 
 
 def read_conversation(connection: sqlite3.Connection, conversation_id: int) -> Conversation:
+    """A saved chat with its messages, oldest first, each with the sources its reply was given."""
     row = connection.execute(
         "SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?",
         (conversation_id,),
@@ -452,6 +459,8 @@ class OpenChat:
 
     @property
     def shown(self) -> str:
+        """How the DM's turn shows in the chat: its label (a tap or Prep action) or the message
+        itself."""
         return self.label or self.message
 
 
@@ -504,6 +513,8 @@ async def open_prep_chat(
     sent: list[str] = []
 
     def build(retrieval: Retrieval) -> list[Message]:
+        """The model's messages for the Prep action, keeping the filled request to save as the DM's
+        turn."""
         message, messages = action_messages(
             pack, action, campaign, start, retrieval, config.num_ctx
         )
@@ -545,6 +556,7 @@ async def open_quick_chat(
     sent: list[str] = []
 
     def build(retrieval: Retrieval) -> list[Message]:
+        """The model's messages for the tap, keeping the filled request to save as the DM's turn."""
         message, messages = prep_quick_messages(
             pack, button, campaign, quick.input, retrieval, config.num_ctx
         )
@@ -592,6 +604,8 @@ async def chat(
     saved = False
 
     def save(state: ReplyState) -> None:
+        """Save the turn once the reply ends (done, stopped or failed), and start titling a new
+        chat. A stop or failure before any text saves nothing."""
         nonlocal saved
         saved = True
         if conversation_id is None:

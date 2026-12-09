@@ -15,6 +15,7 @@ const WIKILINK = /(!?)\[\[([^\]|#]*?)(?:#([^\]|]*?))?(?:\\?\|([^\]]*))?\]\]/g
 /** Where a wikilink's target leads: an app path, or null when it's unresolved. */
 export type LinkTo = (target: string) => string | null
 
+/** Escape the characters that would end or break a Markdown link's text. */
 const escapeLinkText = (text: string) => text.replace(/[[\]\\]/g, (char) => `\\${char}`)
 
 /** Drop infobox callouts, turn other callout headers into a bold title, and show

@@ -1,3 +1,6 @@
+"""Shared fixtures: settings in a temporary data folder, the fake Ollama, and started
+TestClients for the app."""
+
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import ExitStack
 

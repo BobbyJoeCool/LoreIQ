@@ -6,6 +6,7 @@ export { expect, type Page } from '@playwright/test'
 
 export type Campaign = { id: number; name: string; description: string; lore_count: number }
 
+/** Create a campaign through the API, failing the test if it isn't created. */
 export async function createCampaign(
   request: APIRequestContext,
   name: string,

@@ -132,6 +132,8 @@ class Access:
     """The Mac's addresses and name, and the pairing token. One per app."""
 
     def __init__(self, settings: Settings, db_path: Path) -> None:
+        """Keep the settings and database path; addresses, the .local name and the pairing token are
+        looked up when first needed."""
         self.settings = settings
         self.db_path = db_path
         self.lan = lan_enabled(settings)
@@ -142,6 +144,8 @@ class Access:
         self._token: str | None = None
 
     def addresses(self) -> set[str]:
+        """This Mac's own addresses: loopback only without LAN access, else every interface's,
+        looked up again after ADDRESS_TTL."""
         if not self.lan:
             return set(LOOPBACK)
         now = time.monotonic()
@@ -151,15 +155,19 @@ class Access:
         return self._addresses
 
     def name(self) -> str | None:
+        """This Mac's .local name with LAN access on (looked up once), or None."""
         if not self._named:
             self._name = local_name() if self.lan else None
             self._named = True
         return self._name
 
     def is_mac(self, client_host: str | None) -> bool:
+        """Whether a request came from this Mac itself, by its client address."""
         return client_host is not None and client_host in self.addresses()
 
     def allowed_host(self, header: str | None) -> bool:
+        """Whether a Host header names this Mac (loopback, or with LAN access one of its addresses
+        or its .local name). Others are refused, against DNS rebinding."""
         if not header:
             return False
         host = host_of(header).lower()
@@ -184,6 +192,7 @@ class Access:
         return self._token
 
     def new_token(self) -> str:
+        """Make and save a new pairing token, which unpairs every device paired with the old one."""
         connection = connect(self.db_path)
         try:
             self._token = self._save(connection, secrets.token_urlsafe(32))
@@ -192,6 +201,7 @@ class Access:
         return self._token
 
     def _save(self, connection, token: str) -> str:
+        """Store the pairing token in app_settings and return it."""
         with connection:
             connection.execute(
                 "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)"
@@ -211,12 +221,14 @@ class Access:
         return parts.scheme in ("http", "https") and self.allowed_host(parts.netloc)
 
     def paired(self, cookie: str | None) -> bool:
+        """Whether a pairing cookie matches the current token (compared in constant time)."""
         return cookie is not None and secrets.compare_digest(cookie, self.token())
 
 
 def set_pairing_cookie(response: Response, token: str) -> None:
     # HttpOnly: page scripts never see it. SameSite=Strict: another site can't
     # make the phone send it. Not Secure: LAN access is plain HTTP (D54).
+    """Set the pairing cookie that marks a paired phone."""
     response.set_cookie(
         COOKIE, token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="strict", path="/"
     )
@@ -226,10 +238,13 @@ class AccessMiddleware:
     """The one check every request passes (see the module docstring)."""
 
     def __init__(self, app: ASGIApp, access: Access) -> None:
+        """Wrap the app with the access checks."""
         self.app = app
         self.access = access
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Check each HTTP request: a known Host, a same-origin change, and a device allowed the
+        path. Records the device on the request for the routes."""
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
@@ -294,6 +309,7 @@ class AccessMiddleware:
 
 
 def _cookie(header: str | None, name: str) -> str | None:
+    """The named cookie's value from a Cookie header, or None."""
     for part in (header or "").split(";"):
         key, _, value = part.strip().partition("=")
         if key == name:
@@ -302,10 +318,12 @@ def _cookie(header: str | None, name: str) -> str | None:
 
 
 def get_access(request: Request) -> Access:
+    """The app's Access, as a route dependency."""
     return request.app.state.access
 
 
 def device_of(request: Request) -> Device:
+    """Who made the request (mac, paired or unpaired), as the middleware decided."""
     return getattr(request.state, "device", "unpaired")
 
 
@@ -363,6 +381,8 @@ def qr_svg(text: str) -> str:
 
 
 def lan_info(access: Access) -> LanInfo:
+    """What Settings shows under Phone access: the LAN URLs and their pairing QR codes, or that LAN
+    access is off."""
     port = access.settings.port
     if not access.lan:
         return LanInfo(
@@ -379,6 +399,7 @@ def lan_info(access: Access) -> LanInfo:
     name_url = f"http://{name}:{port}" if name else None
 
     def pairing_qr(url: str | None) -> str | None:
+        """The pairing QR code (SVG) for a URL, or None when there is no URL."""
         return qr_svg(f"{url}/pair?token={access.token()}") if url else None
 
     # One code per address (D114): the pairing cookie belongs to the address that

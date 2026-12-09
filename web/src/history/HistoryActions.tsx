@@ -24,9 +24,11 @@ type Props = {
 
 const UNREACHABLE = "Can't reach the LoreIQ server. Make sure it's running, then try again."
 
+/** Rename and Delete for a saved chat or Live day, on the Mac only. */
 export function HistoryActions(props: Props) {
   const isMac = useIsMac()
   const [open, setOpen] = useState<'rename' | 'delete' | null>(null)
+  /** Close the open dialog. */
   const close = () => setOpen(null)
   if (!isMac) return null
 
@@ -44,6 +46,7 @@ export function HistoryActions(props: Props) {
   )
 }
 
+/** The dialog that renames a saved chat or Live day. */
 function RenameDialog({ what, title, rename, onClose }: Props & { onClose: () => void }) {
   const [typed, setTyped] = useState(title)
   const [saving, setSaving] = useState(false)
@@ -51,6 +54,7 @@ function RenameDialog({ what, title, rename, onClose }: Props & { onClose: () =>
   const [error, setError] = useState<string | null>(null)
   const ids = { input: useId(), error: useId() }
 
+  /** Save the title, spaces tidied; an empty one is refused. */
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (saving) return
@@ -115,6 +119,7 @@ function RenameDialog({ what, title, rename, onClose }: Props & { onClose: () =>
   )
 }
 
+/** The dialog that confirms deleting a saved chat or Live day. */
 function DeleteDialog({
   what,
   title,
@@ -126,6 +131,7 @@ function DeleteDialog({
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  /** Delete it; one already deleted elsewhere counts as deleted. */
   async function confirm() {
     if (deleting) return
     setDeleting(true)

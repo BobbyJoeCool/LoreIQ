@@ -240,6 +240,7 @@ async def quick_lore(
 
 
 def find_button(button: str) -> QuickButton:
+    """The active pack's quick button with this id, or the 404 error."""
     found = active_pack().quick_button(button)
     if found is None:
         raise api_error(404, "quick_button_not_found", f'There\'s no quick button "{button}".')
@@ -253,6 +254,8 @@ async def open_quick_reply(
     chat_model: Annotated[ChatModel, Depends(get_chat_model)],
     body: QuickRequest | None = None,
 ) -> tuple[Campaign, QuickButton, str, OpenReply]:
+    """Start a quick button's reply (lore found, model streaming) before the response begins, so
+    Ollama's failures are a 503."""
     found = find_button(button)
     text = body.input if body else ""
     settings = request.app.state.settings
@@ -325,6 +328,8 @@ def save_card(
     reply: OpenReply,
     state: CardState,
 ) -> None:
+    """Save a reply as a card in the campaign's Live feed, in its day of play. A campaign deleted
+    meanwhile, or a database error, saves nothing (and logs the error)."""
     sources = reply.sources.model_dump_json(exclude={"type"})
     now = utc_now()
     connection = connect(db_path)
@@ -346,6 +351,7 @@ def save_card(
 
 
 def stamp(text: str) -> datetime:
+    """A stored UTC timestamp as a datetime."""
     return datetime.fromisoformat(text)
 
 
@@ -368,6 +374,7 @@ def assign_day(connection: sqlite3.Connection, campaign_id: int, now: str) -> in
 
 
 def card_from_row(row: sqlite3.Row) -> LiveCard:
+    """A Live card from its database row."""
     return LiveCard(
         id=row["id"],
         button=row["button"],

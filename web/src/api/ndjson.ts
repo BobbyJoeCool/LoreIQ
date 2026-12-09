@@ -11,6 +11,7 @@ export class StreamParseError extends Error {
   }
 }
 
+/** One line as JSON; a line that isn't throws StreamParseError. */
 function parse(line: string): unknown {
   try {
     return JSON.parse(line)
@@ -19,6 +20,10 @@ function parse(line: string): unknown {
   }
 }
 
+/**
+ * Yield each line of a streamed newline-delimited JSON body as it arrives, and the last line even
+ * without a newline.
+ */
 export async function* readJsonLines(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<unknown, void, undefined> {

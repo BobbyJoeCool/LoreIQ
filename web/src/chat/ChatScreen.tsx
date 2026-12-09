@@ -1,3 +1,4 @@
+// The Chat tab.
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect } from 'react'
 import { useOutletContext } from 'react-router'
@@ -22,6 +23,10 @@ export function ChatScreen() {
   const campaign = useOutletContext<Campaign>()
   const queryClient = useQueryClient()
   const status = useStatus()
+  /**
+   * After a failed send: check the status again, and reload the campaign in case it was deleted on
+   * another device (the screen then says it's gone).
+   */
   const onFailure = useCallback(() => {
     void status.refresh()
     // A campaign deleted on another device: reloading it turns this screen
@@ -49,6 +54,7 @@ export function ChatScreen() {
     return () => clearInterval(timer)
   }, [ollamaDown, recheck, failedOnOllama, clearProblem])
 
+  /** Clear the failure and check the status again (Retry, or Ollama started). */
   const retry = useCallback(() => {
     chat.clearProblem()
     void status.refresh()

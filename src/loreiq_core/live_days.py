@@ -78,10 +78,12 @@ SUMMARY = (
 
 
 def live_day_not_found(day_id: int):
+    """The 404 error for a Live day that isn't in this campaign."""
     return api_error(404, "live_day_not_found", f"There's no Live day {day_id} here.")
 
 
 def summary_of(db: sqlite3.Connection, campaign_id: int, day_id: int) -> LiveDaySummary:
+    """A Live day's title, card count and times, or the 404 error."""
     row = db.execute(
         f"{SUMMARY} WHERE d.campaign_id = ? AND d.id = ? GROUP BY d.id", (campaign_id, day_id)
     ).fetchone()
@@ -91,6 +93,8 @@ def summary_of(db: sqlite3.Connection, campaign_id: int, day_id: int) -> LiveDay
 
 
 def is_over(updated_at: str, now: str) -> bool:
+    """Whether a day whose last card is from updated_at has ended by now (no card for longer than
+    DAY_GAP)."""
     return stamp(now) - stamp(updated_at) > DAY_GAP
 
 

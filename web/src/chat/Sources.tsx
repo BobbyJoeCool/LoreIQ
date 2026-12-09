@@ -11,8 +11,10 @@ import styles from './Sources.module.css'
 
 const SHOWN = 5
 
+/** The note shown when meaning search was left out, with why. */
 const searchedWithout = (note: string) => `Searched by names and keywords only: ${note}`
 
+/** Why an entry was picked, in words, for Why these notes. */
 function reasonText(reason: SourceReason): string {
   switch (reason.kind) {
     case 'named':
@@ -28,6 +30,10 @@ function reasonText(reason: SourceReason): string {
   }
 }
 
+/**
+ * Under a reply: Used: (the notes it was given, each a link to its entry) and Why these notes, or
+ * that no notes were used.
+ */
 export function Sources({ campaignId, sources }: { campaignId: number; sources: TurnSources }) {
   const { entries, searchNote } = sources
   if (entries.length === 0) {
@@ -41,6 +47,7 @@ export function Sources({ campaignId, sources }: { campaignId: number; sources: 
     )
   }
   const more = entries.length - SHOWN
+  /** A link to the entry's page. */
   const link = (entry: Source) => (
     <Link to={lorePath(campaignId, String(entry.id))}>{entry.name}</Link>
   )

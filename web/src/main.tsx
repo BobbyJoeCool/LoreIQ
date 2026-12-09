@@ -1,3 +1,4 @@
+// The browser entry point: renders the app with the browser's router and a new query cache.
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'

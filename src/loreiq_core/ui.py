@@ -40,6 +40,7 @@ def add_ui_routes(app: FastAPI, ui_dir: Path) -> None:
 
     async def unknown_api_route() -> None:
         # Without this, a mistyped API path would get the UI's index.html.
+        """A 404 for any /api path no route matched, rather than the UI's page."""
         raise HTTPException(status_code=404)
 
     for path in ("/api", "/api/{rest:path}"):
@@ -48,6 +49,8 @@ def add_ui_routes(app: FastAPI, ui_dir: Path) -> None:
     @app.get("/{path:path}", include_in_schema=False)
     async def ui(path: str) -> Response:
         # Checked on every request, so building while the server runs just works.
+        """Serve a built file, or index.html for any app page; a page saying how to build the UI
+        when it isn't built."""
         if not index.is_file():
             return HTMLResponse(NOT_BUILT_PAGE, status_code=503)
         if path:

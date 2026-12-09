@@ -9,6 +9,10 @@ export type StatusState = {
   checking: boolean
 }
 
+/**
+ * The API's report on Ollama and the models, checked on load; refresh (shown as Checking…) and
+ * recheck (quiet) ask again.
+ */
 export function useStatus() {
   const [state, setState] = useState<StatusState>({
     status: null,
@@ -17,10 +21,11 @@ export function useStatus() {
   })
   const current = useRef<AbortController | null>(null)
 
-  // Fetch the report and store it, and give it back (null when the server didn't
-  // answer, undefined when a newer check replaced this one). Doesn't touch
-  // `checking` itself, so the first check on load (already `checking: true`) sets
-  // state only when it ends.
+  /**
+   * Fetch the report and store it, and give it back (null when the server didn't answer, undefined
+   * when a newer check replaced this one). Doesn't touch checking itself, so the first check on
+   * load (already checking) sets state only when it ends.
+   */
   const load = useCallback(async (): Promise<Status | null | undefined> => {
     current.current?.abort()
     const controller = new AbortController()
@@ -36,6 +41,7 @@ export function useStatus() {
     }
   }, [])
 
+  /** Check again, showing Checking… until it answers. */
   const refresh = useCallback(async () => {
     setState((previous) => ({ ...previous, checking: true }))
     await load()

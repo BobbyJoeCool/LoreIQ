@@ -62,6 +62,8 @@ class Case(BaseModel):
 
     @model_validator(mode="after")
     def check_mode_fields(self) -> "Case":
+        """Refuse a case whose fields don't fit its kind: a live button, a prep message or button,
+        or a Prep action."""
         if self.action:
             return self.check_action()
         if self.choice is not None or self.recap:
@@ -85,6 +87,8 @@ class Case(BaseModel):
         return self
 
     def check_action(self) -> "Case":
+        """Refuse a Prep action case that is live, sends its own message, or names an action or
+        recap the pack can't run."""
         if self.mode != "prep":
             raise ValueError("an action is for prep cases")
         if self.message or self.history or self.button:
@@ -97,9 +101,11 @@ class Case(BaseModel):
         return self
 
     def start(self) -> PrepStart:
+        """The case's Prep action start, as the chat request carries it."""
         return PrepStart(action=self.action, input=self.input, choice=self.choice)
 
     def conversation(self) -> list[ChatMessage]:
+        """The case's chat history, ending with its message from the DM."""
         turns = [ChatMessage(role=t.role, content=t.content) for t in self.history]
         return [*turns, ChatMessage(role="user", content=self.message)]
 
@@ -135,6 +141,8 @@ def load_cases(folder: Path, groups: list[str] | None = None) -> dict[str, list[
 
 
 def load_file(path: Path) -> list[Case]:
+    """The cases in one YAML file, each checked; a bad case raises CaseError naming the file and the
+    case."""
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as error:

@@ -8,6 +8,7 @@ type Props = { title: string; onClose: () => void; children: ReactNode }
 const FOCUSABLE =
   'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
+/** A modal dialog: focus moves in on opening and back on closing, Tab stays inside, and Escape closes it. */
 export function Dialog({ title, onClose, children }: Props) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
@@ -19,6 +20,7 @@ export function Dialog({ title, onClose, children }: Props) {
     return () => opener?.focus()
   }, [])
 
+  /** Escape closes the dialog; Tab and Shift+Tab wrap around inside it. */
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.stopPropagation()

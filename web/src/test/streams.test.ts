@@ -1,3 +1,4 @@
+// Unit tests for the stream helpers the other tests use.
 import { describe, expect, it } from 'vitest'
 import { byteStream, everyOffset, ndjson, streamResponse } from './streams'
 

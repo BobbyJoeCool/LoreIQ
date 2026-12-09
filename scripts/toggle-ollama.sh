@@ -53,7 +53,9 @@ esac
 # (TOGGLE_OLLAMA_EXTRA_PATH replaces these folders; the tests set it empty.)
 PATH="$PATH:${TOGGLE_OLLAMA_EXTRA_PATH-/opt/homebrew/bin:/usr/local/bin}"
 
+# Whether Ollama answers at its address.
 ollama_up() { curl -fsS -m 2 "$OLLAMA_URL/api/version" >/dev/null 2>&1; }
+# Whether LoreIQ is running at its address.
 loreiq_up() { curl -fsS -m 2 "$LOREIQ_URL/api/health" >/dev/null 2>&1; }
 # LoreIQ's Ollama report. Its own Ollama check gives up after 3 seconds, so this
 # answers even while Ollama is hung; 8 leaves room for that.
@@ -125,7 +127,9 @@ wait_exit() {
   return 0
 }
 
-wait_for() { # $1: up or down; $2: for "up", the pid that must stay alive
+# Until Ollama is up or down ($1), for up to START_WAIT seconds. $2: for "up", the
+# pid that must stay alive meanwhile (a start that dies fails at once).
+wait_for() {
   i=0
   while [ $i -lt $((START_WAIT * 4)) ]; do
     if [ "$1" = up ] && ollama_up; then return 0; fi

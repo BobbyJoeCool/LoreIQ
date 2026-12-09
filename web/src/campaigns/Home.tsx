@@ -1,3 +1,4 @@
+// The start page.
 import { Navigate } from 'react-router'
 import { useCampaigns } from '../api/queries'
 import { Loading, Page } from '../ui/Page'

@@ -1,3 +1,4 @@
+// Unit tests for a lore entry's page: its parts, links, vault notes and Delete.
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'

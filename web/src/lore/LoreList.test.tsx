@@ -1,3 +1,4 @@
+// Unit tests for the lore list: search, filters and the entries shown.
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'

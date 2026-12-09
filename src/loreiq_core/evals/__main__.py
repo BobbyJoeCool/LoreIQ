@@ -19,6 +19,8 @@ VAULT = REPO / "tests" / "fixtures" / "vault"
 
 
 def parser() -> argparse.ArgumentParser:
+    """The eval runner's command line: model, case groups, repeats, context window, or two runs to
+    compare."""
     p = argparse.ArgumentParser(
         prog="python -m loreiq_core.evals",
         description="Run the prompt eval set against a real Ollama model, or compare two runs.",
@@ -46,6 +48,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the eval set, or compare two saved runs; returns the exit code."""
     args = parser().parse_args(argv)
     if args.compare:
         try:
@@ -63,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 async def run(args: argparse.Namespace) -> int:
+    """Prepare the fixture campaign, run the chosen cases, then save the run as JSON and Markdown;
+    returns the exit code."""
     evals: Path = args.evals_dir
     cases = load_cases(evals / "cases", args.cases)
     overrides: dict[str, object] = {"data_dir": evals / ".cache"}
@@ -99,6 +104,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def fail(message: str) -> int:
+    """Print an error and return the failing exit code."""
     print(f"error: {message}", file=sys.stderr)
     return 1
 

@@ -1,3 +1,4 @@
+// Unit tests for the app shell: the header, its tabs and the routes.
 import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { campaign, entry, fakeApi } from './test/fakeApi'

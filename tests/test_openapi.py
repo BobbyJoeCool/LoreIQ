@@ -1,3 +1,6 @@
+"""The OpenAPI schema: what it describes, that it doesn't depend on the environment, and writing
+it."""
+
 import json
 import sqlite3
 

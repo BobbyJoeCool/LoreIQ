@@ -1,3 +1,4 @@
+// Unit tests for the lore form's state: new forms, changing type, fields and chips.
 import { describe, expect, it } from 'vitest'
 import type { LoreEntry, LoreType } from '../api/client'
 import {

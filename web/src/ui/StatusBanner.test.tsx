@@ -1,3 +1,4 @@
+// Unit tests for StatusBanner: the message, its commands, and Retry.
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'

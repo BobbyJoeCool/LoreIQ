@@ -1,3 +1,4 @@
+// Unit tests for the Live screen: quick buttons, taps, the feed and its failures.
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'

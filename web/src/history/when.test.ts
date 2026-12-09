@@ -1,3 +1,4 @@
+// Unit tests for lastActive: how History words when a chat was last active.
 import { describe, expect, it } from 'vitest'
 import { dayLabel, lastActive, liveDayTitle } from './when'
 

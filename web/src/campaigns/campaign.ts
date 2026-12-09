@@ -9,6 +9,7 @@ export const MAX_CAMPAIGN_DESCRIPTION = 2000
 /** The id in /campaigns/:campaignId, or null when it isn't a positive whole number. */
 export const parseCampaignId = parseId
 
+/** "1 lore entry" or "n lore entries". */
 export function loreCount(count: number): string {
   return count === 1 ? '1 lore entry' : `${count} lore entries`
 }

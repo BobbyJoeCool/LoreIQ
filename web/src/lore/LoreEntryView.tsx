@@ -18,6 +18,7 @@ import { lorePath, useLoreCampaign } from './useLoreCampaign'
 import { readableVaultBody, type LinkTo } from './vaultBody'
 import { obsidianLink } from './vaultPaths'
 
+/** The page for the entry in the URL. */
 export function LoreEntryView() {
   const campaign = useLoreCampaign()
   const entryId = parseId(useParams().entryId)
@@ -25,6 +26,10 @@ export function LoreEntryView() {
   return <Entry key={entryId} campaignId={campaign.id} entryId={entryId} />
 }
 
+/**
+ * An entry's page: its name, type, aliases, tags, fields and body, with Edit and Delete (or, for a
+ * vault note, where to edit it).
+ */
 function Entry({ campaignId, entryId }: { campaignId: number; entryId: number }) {
   const entry = useLoreEntry(campaignId, entryId)
   const types = useLoreTypes()
@@ -127,8 +132,10 @@ function Entry({ campaignId, entryId }: { campaignId: number; entryId: number })
   )
 }
 
-// Matched as written: the API lists every spelling a note uses, so no case
-// folding is needed (and JavaScript's differs from the server's).
+/**
+ * A wikilink target as looked up. It's matched as written: the API lists every spelling a note
+ * uses, so no case folding is needed (and JavaScript's differs from the server's).
+ */
 const targetKey = (target: string) => target.normalize('NFC')
 
 /** Where each of the entry's wikilinks leads: its resolved entry's page. */
@@ -164,6 +171,7 @@ function DeleteEntryDialog({ entry, onClose }: { entry: LoreEntry; onClose: () =
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
 
+  /** Delete the entry and go back to the list, or say why it couldn't be deleted. */
   async function confirm() {
     setError(null)
     try {

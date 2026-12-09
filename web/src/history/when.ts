@@ -1,7 +1,9 @@
 // When a saved chat was last active, as the History screen shows it.
 
+/** A time of day, such as "10:44 PM". */
 const time = (date: Date) => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
+/** Midnight at the start of the date's day, as a timestamp. */
 const dayStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 
 /** "Today 3:42 PM", "Yesterday 9:10 PM", "Dec 3", or "Dec 3, 2025" in another year,

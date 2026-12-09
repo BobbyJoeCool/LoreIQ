@@ -15,14 +15,20 @@ import styles from './VaultPanel.module.css'
 import { folderName, samePath } from './vaultPaths'
 
 
+/** A count of entries, such as "1 entry" or "3 entries". */
 const entries = (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`
 
+/** What went wrong doing something with the vault, for the panel. */
 function failureMessage(failure: unknown, doing: string): string {
   return failure instanceof ApiUnreachableError
     ? "Can't reach the LoreIQ server. Make sure it's running, then try again."
     : `Couldn't ${doing}: ${(failure as Error).message}`
 }
 
+/**
+ * The Obsidian vault panel on the Lore tab: connect a vault, or show its status with Re-scan,
+ * Change and Disconnect.
+ */
 export function VaultPanel({ campaignId }: { campaignId: number }) {
   const vault = useVault(campaignId)
   const [editing, setEditing] = useState(false)
@@ -83,6 +89,7 @@ export function VaultPanel({ campaignId }: { campaignId: number }) {
   )
 }
 
+/** A count of notes, such as "1 note" or "3 notes". */
 const notes = (count: number) => `${count} ${count === 1 ? 'note' : 'notes'}`
 
 /** No vault folder. A campaign imported from a file can still hold vault notes
@@ -129,6 +136,10 @@ function NoVault({
   )
 }
 
+/**
+ * A connected vault: its folder, what the last import found, and the buttons to re-scan, change or
+ * disconnect it.
+ */
 function Connected({
   campaignId,
   status,
@@ -147,6 +158,7 @@ function Connected({
   const progress = status.progress
   const running = progress?.state === 'running'
 
+  /** Start importing the vault again, or say why it couldn't start. */
   async function startRescan() {
     setError(null)
     try {
@@ -200,6 +212,7 @@ function Connected({
   )
 }
 
+/** The import's progress while it runs, or how the last one went. */
 function ImportLine({ status }: { status: VaultStatus }) {
   const progress = status.progress
   if (progress?.state === 'running') {
@@ -238,6 +251,7 @@ function ImportLine({ status }: { status: VaultStatus }) {
   )
 }
 
+/** A count of sections, such as "1 section" or "1,024 sections". */
 const sections = (count: number) =>
   `${count.toLocaleString()} ${count === 1 ? 'section' : 'sections'}`
 
@@ -264,6 +278,7 @@ function SearchLine({ search }: { search: SearchStatus }) {
   )
 }
 
+/** The last import's counts, warnings, notes still downloading from iCloud, and skipped files. */
 function ImportDetails({ progress }: { progress: ImportProgress }) {
   const { warnings, waiting, skipped } = progress
   return (
@@ -336,6 +351,7 @@ function VaultForm({
 
   const replacing = status.path !== null && !samePath(path, status.path) && status.entry_count > 0
 
+  /** Save the vault folder and its excludes, which starts an import. */
   async function submit() {
     setConfirming(false)
     setError(null)
@@ -353,6 +369,7 @@ function VaultForm({
     }
   }
 
+  /** Check a path was given, then save it, asking first when it replaces another vault. */
   function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (!path.trim()) {
@@ -435,6 +452,7 @@ function VaultForm({
   )
 }
 
+/** Asks before disconnecting the vault, which removes its notes from the lore. */
 function DisconnectDialog({
   campaignId,
   status,
@@ -449,6 +467,7 @@ function DisconnectDialog({
   const clear = useClearVault(campaignId)
   const [error, setError] = useState<string | null>(null)
 
+  /** Disconnect the vault, or say why it couldn't be. */
   async function confirm() {
     setError(null)
     try {
@@ -497,6 +516,7 @@ function RemoveImportedDialog({
   const clear = useClearVault(campaignId)
   const [error, setError] = useState<string | null>(null)
 
+  /** Remove the imported notes, or say why they couldn't be. */
   async function confirm() {
     setError(null)
     try {

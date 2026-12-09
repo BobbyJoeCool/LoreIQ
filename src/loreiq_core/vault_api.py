@@ -62,6 +62,7 @@ class VaultSettings(BaseModel):
     @field_validator("excludes")
     @classmethod
     def _unique(cls, value: list[str]) -> list[str]:
+        """The excludes without repeats, in order."""
         return list(dict.fromkeys(value))
 
 
@@ -156,6 +157,7 @@ NOT_SET = {409: {"model": VaultErrorResponse, "description": "The campaign has n
 
 
 def jobs_of(request: Request) -> ImportJobs:
+    """The app's vault import jobs."""
     return request.app.state.vault_jobs
 
 
@@ -167,6 +169,7 @@ def is_local(request: Request) -> bool:
 
 
 def require_local(request: Request) -> None:
+    """Refuse a request from a phone: only the Mac can set the vault folder."""
     if not is_local(request):
         raise api_error(
             403,
@@ -235,6 +238,7 @@ def same_folder_sql(db: sqlite3.Connection) -> None:
 
 
 def listable(folder: Path) -> bool:
+    """Whether LoreIQ may list the folder (macOS privacy settings can forbid it)."""
     try:
         with os.scandir(folder):
             return True
@@ -243,6 +247,7 @@ def listable(folder: Path) -> bool:
 
 
 def holds_notes(root: Path) -> bool:
+    """Whether the folder has a Markdown note anywhere, looking at up to NOTE_SEARCH_LIMIT names."""
     looked_at = 0
     for _folder, subfolders, filenames in os.walk(root):
         subfolders[:] = [name for name in subfolders if not name.startswith(".")]
@@ -255,6 +260,7 @@ def holds_notes(root: Path) -> bool:
 
 
 def progress_of(job: ImportJob | None) -> ImportProgress | None:
+    """An import job's progress for the API, or None when there's no job."""
     if job is None:
         return None
     return ImportProgress(
@@ -277,6 +283,8 @@ def progress_of(job: ImportJob | None) -> ImportProgress | None:
 
 
 def status(request: Request, db: sqlite3.Connection, campaign_id: int) -> VaultStatus:
+    """The campaign's vault: its folder, the last import, the running import's progress and the
+    search index state. A missing campaign is a 404."""
     row = db.execute(
         "SELECT c.vault_path, c.vault_excludes, c.vault_imported_at, c.vault_note_count,"
         " c.vault_skipped_count, c.vault_warning_count,"
@@ -312,6 +320,8 @@ def status(request: Request, db: sqlite3.Connection, campaign_id: int) -> VaultS
 
 
 def search_status(request: Request, db: sqlite3.Connection, campaign_id: int) -> SearchStatus:
+    """The search index's state for the campaign: chunks, how many are embedded, and why it's
+    waiting, if it is."""
     indexer = get_indexer(request)
     counts = campaign_counts(db, campaign_id, indexer.model_name)
     state = indexer.state(counts)

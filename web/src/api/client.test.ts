@@ -1,3 +1,4 @@
+// Unit tests for the API client: streamed chats and Live taps, and their errors.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ndjson, streamResponse } from '../test/streams'
 import {

@@ -1,3 +1,5 @@
+"""Settings: the defaults, environment variables and .env, and refusing invalid values."""
+
 from pathlib import Path
 
 import pytest

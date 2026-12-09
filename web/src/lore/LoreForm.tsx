@@ -36,6 +36,10 @@ type Props = {
   onCancel: () => void
 }
 
+/**
+ * The form for an entry: name, type, aliases, tags, fields, body (with a preview) and DM only.
+ * Warns before leaving with unsaved changes, and shows the server's errors beside their fields.
+ */
 export function LoreForm({ initial: given, types, tagSuggestions, submitLabel, save, onSaved, onCancel }: Props) {
   const [initial] = useState(given)
   const [form, setForm] = useState(given)
@@ -58,13 +62,19 @@ export function LoreForm({ initial: given, types, tagSuggestions, submitLabel, s
   )
   useEffect(() => {
     if (!dirty) return
+    /** Ask the browser to confirm leaving the page. */
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  /** Change some of the form's values. */
   const set = (change: Partial<LoreFormState>) => setForm((current) => ({ ...current, ...change }))
 
+  /**
+   * Check the fields, count typed but unadded aliases and tags, and save. A failure keeps the form
+   * as it was and says what went wrong.
+   */
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!form.name.trim() || saving) return

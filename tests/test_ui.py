@@ -1,3 +1,6 @@
+"""Serving the built web UI: its files and caching, app pages, and the page shown before it's
+built."""
+
 import logging
 
 import pytest

@@ -10,18 +10,25 @@ type Props = {
   errors: FieldErrors
 }
 
+/**
+ * The entry's fields as rows of name and value, each with move up, move down and remove, plus Add
+ * field. Suggests the type's field names not used yet.
+ */
 export function FieldRows({ rows, onChange, suggestions, errors }: Props) {
   const listId = useId()
   const used = new Set(rows.map((item) => item.key.trim().toLowerCase()))
   const unused = suggestions.filter((key) => !used.has(key.toLowerCase()))
 
+  /** Change one row. */
   const update = (id: number, change: Partial<FieldRow>) =>
     onChange(rows.map((item) => (item.id === id ? { ...item, ...change } : item)))
+  /** Swap a row with the one above (-1) or below (+1). */
   const move = (index: number, by: number) => {
     const next = [...rows]
     ;[next[index], next[index + by]] = [next[index + by], next[index]]
     onChange(next)
   }
+  /** A row's name for its buttons' labels: its field name, or its position when blank. */
   const name = (item: FieldRow, index: number) => item.key.trim() || `field ${index + 1}`
 
   return (

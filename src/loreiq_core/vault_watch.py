@@ -35,6 +35,8 @@ def note_filter(root: Path) -> Callable[[Change, str], bool]:
     """Which file events mean the vault's notes may have changed."""
 
     def counts(change: Change, raw: str) -> bool:
+        """Whether a change can affect the notes: a Markdown file, a folder, or any deletion,
+        outside hidden folders."""
         try:
             relative = Path(raw).relative_to(root)
         except ValueError:
@@ -56,6 +58,7 @@ class VaultWatcher:
     (from any thread) brings the watches in line with the campaigns' settings."""
 
     def __init__(self, db_path: Path, jobs: ImportJobs, watch=awatch) -> None:
+        """A watcher for the campaigns' vaults; tests can give it their own watch function."""
         self.db_path = db_path
         self.jobs = jobs
         self.watch = watch  # tests pass their own
@@ -70,6 +73,7 @@ class VaultWatcher:
         self.sync()
 
     async def stop(self) -> None:
+        """Stop every watch and wait for them to end."""
         tasks = []
         for _, task, stopping in self.watches.values():
             stopping.set()
@@ -89,6 +93,8 @@ class VaultWatcher:
             self.loop.call_soon_threadsafe(self.sync)
 
     def sync(self) -> None:
+        """Match the watches to the campaigns' vault folders: stop the ones whose folder changed or
+        went, start the new ones."""
         wanted = {campaign_id: path for campaign_id, path, _ in self.vaults()}
         for campaign_id, (path, task, stopping) in list(self.watches.items()):
             if wanted.get(campaign_id) != path:
@@ -104,6 +110,7 @@ class VaultWatcher:
                 self.watches[campaign_id] = (path, task, stopping)
 
     def vaults(self) -> list[tuple[int, str, list[str]]]:
+        """Each campaign with a vault: its id, folder and excludes."""
         db = connect(self.db_path)
         try:
             return [
@@ -117,6 +124,8 @@ class VaultWatcher:
             db.close()
 
     async def follow(self, campaign_id: int, path: str, stopping: asyncio.Event) -> None:
+        """Watch a vault and import again after each burst of changes. A watch that fails is
+        retried, and imports once more when the folder is back."""
         root = Path(path)
         missed = False  # the watch failed: changes since then went unseen
         while not stopping.is_set():

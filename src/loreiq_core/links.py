@@ -13,10 +13,12 @@ from loreiq_core.vault import nfc
 
 
 def fold(text: str) -> str:
+    """For comparing link targets: Unicode-normalized and case-folded."""
     return nfc(text).casefold()
 
 
 def without_md(path: str) -> str:
+    """A vault path without its .md extension, as wikilinks write it."""
     return path[:-3] if path.lower().endswith(".md") else path
 
 
@@ -37,6 +39,8 @@ def is_note_target(target: str) -> bool:
 
 
 def nearest_first(path: str) -> tuple:
+    """The sort key that prefers the shallowest, then shortest, path when a link matches several
+    notes."""
     return (len(PurePosixPath(path).parts), len(path), path)
 
 

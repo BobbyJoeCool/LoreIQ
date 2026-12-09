@@ -11,10 +11,15 @@ import { LoreForm } from './LoreForm'
 import { formFromEntry, newForm } from './formState'
 import { lorePath, useLoreCampaign } from './useLoreCampaign'
 
+/** The names of the campaign's tags, to suggest in the form. */
 function useTagNames(campaignId: number) {
   return useTags(campaignId).data?.map((tag) => tag.name) ?? []
 }
 
+/**
+ * The New entry page: a blank form (of the type the list was filtered to), which creates the entry
+ * and opens it.
+ */
 export function NewLoreEntry() {
   const campaign = useLoreCampaign()
   const types = useLoreTypes()
@@ -53,6 +58,7 @@ export function NewLoreEntry() {
   )
 }
 
+/** The Edit page for the entry in the URL. */
 export function EditLoreEntry() {
   const campaign = useLoreCampaign()
   const entryId = parseId(useParams().entryId)
@@ -60,6 +66,10 @@ export function EditLoreEntry() {
   return <EditExisting key={entryId} campaignId={campaign.id} entryId={entryId} />
 }
 
+/**
+ * The form for a saved entry, which saves it and goes back to its page. A vault entry goes back to
+ * its page, since it's edited in Obsidian.
+ */
 function EditExisting({ campaignId, entryId }: { campaignId: number; entryId: number }) {
   const types = useLoreTypes()
   const entry = useLoreEntry(campaignId, entryId)

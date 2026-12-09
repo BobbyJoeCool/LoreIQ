@@ -170,6 +170,8 @@ def export_campaign(db: sqlite3.Connection, campaign_id: int) -> dict[str, Any]:
 
 
 def read_campaign(db: sqlite3.Connection, campaign_id: int) -> dict[str, Any]:
+    """Everything an export holds about a campaign: its details, and each lore entry with its
+    aliases, tags, fields and links. Raises the 404 for a missing campaign."""
     fetch(db, campaign_id)  # raises the 404
     row = db.execute(
         "SELECT name, description, created_at, updated_at, vault_excludes"
@@ -312,6 +314,7 @@ def file_name(campaign_name: str, today: str) -> str:
 
 
 def invalid(message: str):
+    """The 422 error for a file that isn't a usable export, with the reason."""
     return api_error(422, "invalid_export", message)
 
 
@@ -344,6 +347,7 @@ def free_name(db: sqlite3.Connection, name: str) -> str:
     within the name limit."""
 
     def taken(candidate: str) -> bool:
+        """Whether a campaign already has this name, ignoring case."""
         return (
             db.execute(
                 "SELECT 1 FROM campaigns WHERE name = ? COLLATE NOCASE", (candidate,)
@@ -530,6 +534,8 @@ def download_campaign(campaign_id: int, db: Db) -> Response:
 
 
 async def read_limited(request: Request) -> bytes:
+    """The request body, refused with a 413 once it passes MAX_BYTES (by its declared length, or
+    while it streams in)."""
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > MAX_BYTES:
         raise too_large()
@@ -544,6 +550,7 @@ async def read_limited(request: Request) -> bytes:
 
 
 def too_large():
+    """The 413 error for an export over MAX_BYTES."""
     return api_error(413, "export_too_large", f"That file is over {MAX_BYTES // (1024 * 1024)} MB.")
 
 
@@ -566,6 +573,8 @@ async def upload_campaign(request: Request) -> Campaign:
     export = parse_export(await read_limited(request))
 
     def write() -> int:
+        """Import the export in one transaction and return the new campaign's id; a damaged export
+        rolls back as a 422."""
         db = connect(request.app.state.db_path)
         try:
             try:
@@ -585,6 +594,7 @@ async def upload_campaign(request: Request) -> Campaign:
     request.app.state.indexer.poke()  # chunks and vectors for the imported lore
 
     def read() -> Campaign:
+        """The imported campaign, read on its own connection."""
         db = connect(request.app.state.db_path)
         try:
             return fetch(db, campaign_id)

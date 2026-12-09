@@ -1,3 +1,4 @@
+// Unit tests for folderName and samePath.
 import { describe, expect, it } from 'vitest'
 import { folderName, obsidianLink, samePath } from './vaultPaths'
 

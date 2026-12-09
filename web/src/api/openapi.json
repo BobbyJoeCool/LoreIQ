@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "LoreIQ",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "paths": {
     "/api/access": {
@@ -1404,6 +1404,7 @@
           "campaigns"
         ],
         "summary": "Create Campaign",
+        "description": "Create a campaign; a name already in use (ignoring case) is a 409.",
         "operationId": "create_campaign_api_campaigns_post",
         "requestBody": {
           "content": {
@@ -1455,6 +1456,7 @@
           "campaigns"
         ],
         "summary": "Get Campaign",
+        "description": "One campaign, with its lore count.",
         "operationId": "get_campaign_api_campaigns__campaign_id__get",
         "parameters": [
           {
@@ -1505,6 +1507,7 @@
           "campaigns"
         ],
         "summary": "Update Campaign",
+        "description": "Rename a campaign or change its description; a name already in use is a 409.",
         "operationId": "update_campaign_api_campaigns__campaign_id__patch",
         "parameters": [
           {
@@ -1799,6 +1802,7 @@
           "lore"
         ],
         "summary": "Create Lore",
+        "description": "Create a hand-written lore entry, then queue it for the search index.",
         "operationId": "create_lore_api_campaigns__campaign_id__lore_post",
         "parameters": [
           {
@@ -1861,6 +1865,7 @@
           "lore"
         ],
         "summary": "Get Lore",
+        "description": "One lore entry, with its aliases, tags, links and backlinks.",
         "operationId": "get_lore_api_campaigns__campaign_id__lore__entry_id__get",
         "parameters": [
           {
@@ -1920,6 +1925,7 @@
           "lore"
         ],
         "summary": "Update Lore",
+        "description": "Change a hand-written lore entry; a vault entry is a 409, a missing one a 404.",
         "operationId": "update_lore_api_campaigns__campaign_id__lore__entry_id__patch",
         "parameters": [
           {
@@ -1999,6 +2005,7 @@
           "lore"
         ],
         "summary": "Delete Lore",
+        "description": "Delete a hand-written lore entry and its unused tags; a vault entry is a 409, a missing one a\n404.",
         "operationId": "delete_lore_api_campaigns__campaign_id__lore__entry_id__delete",
         "parameters": [
           {
@@ -2120,6 +2127,7 @@
           "pack"
         ],
         "summary": "Get Pack",
+        "description": "The active pack: its lore type labels, quick buttons and Prep actions, for the UI.",
         "operationId": "get_pack_api_pack_get",
         "responses": {
           "200": {

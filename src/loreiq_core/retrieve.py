@@ -221,6 +221,8 @@ def retrieve(
     candidates: dict[int, Candidate] = {}
 
     def candidate(entry_id: int) -> Candidate | None:
+        """The candidate for an entry, made on first sight; None for an entry outside the campaign,
+        or a DM-only entry when those are left out."""
         if entry_id not in candidates:
             row = db.execute(
                 "SELECT name, type, dm_only FROM lore_entries WHERE id = ? AND campaign_id = ?",
@@ -312,20 +314,24 @@ def follow_links(db: sqlite3.Connection, candidate, sources: list[Candidate]) ->
 
 
 def estimate_tokens(text: str) -> int:
+    """About how many tokens a text takes (CHARS_PER_TOKEN characters each)."""
     return math.ceil(len(text) / CHARS_PER_TOKEN)
 
 
 def tokens(heading: str, text: str) -> int:
+    """About how many tokens a heading and text take together."""
     return estimate_tokens(heading + text)
 
 
 # What the budget charges: lore as the prompt shows it (prompt.py), "### Heading"
 # over each chunk's text, and an entry's "## Name (Type, DM only)" heading once.
 def chunk_tokens(heading: str, text: str) -> int:
+    """About how many tokens a chunk takes in the prompt, with its heading."""
     return estimate_tokens(f"### {heading}\n{text}\n\n")
 
 
 def entry_heading_tokens(name: str, kind: str) -> int:
+    """About how many tokens an entry's heading takes in the prompt."""
     return estimate_tokens(f"## {name} ({kind}, DM only)\n\n")
 
 
@@ -335,6 +341,8 @@ def fill(db: sqlite3.Connection, candidates: list[Candidate], budget: int) -> li
     big for what's left is passed over for smaller ones."""
 
     def named_order(found: Candidate) -> list[int]:
+        """A named entry's chunks in the order they go in: its opening chunks, then the rest by
+        score."""
         rest = sorted(set(found.hits) - set(found.opening), key=lambda c: -found.hits[c])
         return [*found.opening, *rest]
 
@@ -411,6 +419,7 @@ async def find_lore(
 
 
 def vector_problem(error: ModelError, model: str) -> str:
+    """Why meaning search was left out, for the reply's search note."""
     if isinstance(error, ModelNotFound):
         return f'The embedding model "{model}" isn\'t installed.'
     if isinstance(error, ModelUnavailable):

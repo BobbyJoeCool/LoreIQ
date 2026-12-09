@@ -23,6 +23,7 @@ import styles from './History.module.css'
 import { historyPath } from './historyPath'
 import { lastActive } from './when'
 
+/** The route for a saved chat: the chat, or Chat not found for an id that can't be one. */
 export function HistoryChat() {
   const campaign = useOutletContext<Campaign>()
   const conversationId = parseId(useParams().conversationId)
@@ -30,6 +31,10 @@ export function HistoryChat() {
   return <SavedChat key={conversationId} campaign={campaign} conversationId={conversationId} />
 }
 
+/**
+ * A saved chat, read-only, with Rename and Delete on the Mac; the current chat links to the Chat
+ * screen to continue it.
+ */
 function SavedChat({ campaign, conversationId }: { campaign: Campaign; conversationId: number }) {
   const chat = useConversation(campaign.id, conversationId)
   const chats = useConversations(campaign.id)
@@ -40,6 +45,10 @@ function SavedChat({ campaign, conversationId }: { campaign: Campaign; conversat
   const store = useChatStore()
   const navigate = useNavigate()
 
+  /**
+   * After deleting: if it was the current chat, the Chat screen's next message starts a new one.
+   * Back to the list.
+   */
   function deleted() {
     // This was the current chat, whether the Chat screen has it open or would
     // pick it up on loading: the Chat screen's next message starts a new one.
@@ -100,6 +109,7 @@ function counter() {
   return () => ++last
 }
 
+/** The page for a saved chat that doesn't exist, with a link to the list. */
 function ChatNotFound({ campaignId }: { campaignId: number }) {
   return (
     <Page>

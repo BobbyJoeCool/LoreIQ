@@ -37,6 +37,7 @@ def port_in_use(host: str, port: int) -> bool:
 
 
 def already_running(port: int) -> str:
+    """The message for a port something else already answers on, saying how to free it."""
     return (
         f"LoreIQ: port {port} is already in use, most likely by another LoreIQ."
         " Stop that one first (Ctrl+C in its terminal), or start this one on another"
@@ -45,6 +46,7 @@ def already_running(port: int) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Start LoreIQ: read the command line and settings, refuse a taken port, then run uvicorn."""
     parser = argparse.ArgumentParser(prog="loreiq", description="Start LoreIQ.")
     parser.add_argument(
         "--lan",

@@ -1,3 +1,4 @@
+// The banner shown in place of a screen whose data didn't load.
 import { StatusBanner } from './StatusBanner'
 import { problemBanner } from './problem'
 

@@ -11,6 +11,7 @@ export type ParsedReply = {
   options: string[]
 }
 
+/** Split a reply into its intro and its numbered options, each option keeping the lines under it. */
 export function parseOptions(reply: string): ParsedReply {
   const intro: string[] = []
   const options: string[][] = []

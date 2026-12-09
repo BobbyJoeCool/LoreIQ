@@ -1,5 +1,7 @@
+// Small pieces the lore screens share: badges and the tag list.
 import styles from './bits.module.css'
 
+/** Marks an entry kept from the players (DM only). */
 export function DmOnlyBadge() {
   return <span className={styles.badge}>DM only</span>
 }
@@ -13,6 +15,7 @@ export function AlsoInVaultBadge() {
   )
 }
 
+/** An entry's tags as chips, or nothing when it has none. */
 export function TagList({ tags }: { tags: string[] }) {
   if (tags.length === 0) return null
   return (

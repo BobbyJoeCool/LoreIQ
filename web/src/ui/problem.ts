@@ -5,6 +5,7 @@ import type { Banner } from '../chat/bannerMessage'
 
 export const UNREACHABLE_TEXT = "Can't reach the LoreIQ server. Make sure it's running, then press Retry."
 
+/** The banner for data that didn't load: the server is unreachable, or what went wrong, with Retry. */
 export function problemBanner(error: unknown): Banner {
   if (error instanceof ApiUnreachableError) {
     return { kind: 'api-unreachable', text: UNREACHABLE_TEXT }

@@ -10,6 +10,11 @@ import styles from './AppLayout.module.css'
 import { CampaignSwitcher } from './CampaignSwitcher'
 import { PairingScreen } from './PairingScreen'
 
+/**
+ * The app's frame: the header (campaign switcher, tabs, Settings) over the current screen, or the
+ * pairing screen on an unpaired device. Outside a campaign, the header shows the last opened
+ * campaign's tabs.
+ */
 export function AppLayout() {
   const match = useMatch('/campaigns/:campaignId/*')
   const device = useAccess().data?.device

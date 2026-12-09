@@ -1,3 +1,4 @@
+// Unit tests for useWakeLock: keeping the screen on, and when it can't be.
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useWakeLock, wakeLockNote } from './useWakeLock'

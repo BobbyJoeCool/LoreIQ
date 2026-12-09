@@ -119,6 +119,7 @@ async def ask_for_title(
 
 
 def save_title(db_path: Path, sql: str, params: tuple, what: str) -> None:
+    """Save a title; a database error is logged, not raised, since the chat is already saved."""
     connection = connect(db_path)
     try:
         connection.execute(sql, params)
@@ -163,6 +164,7 @@ class TitleWriter:
     cancels any still running when the app shuts down."""
 
     def __init__(self) -> None:
+        """No titles being written yet."""
         self.tasks: set[asyncio.Task[None]] = set()
         self.running: set[str] = set()
 
@@ -187,6 +189,7 @@ class TitleWriter:
             await asyncio.gather(*list(self.tasks), return_exceptions=True)
 
     async def stop(self) -> None:
+        """Cancel the titles still being written and wait for them."""
         for task in list(self.tasks):
             task.cancel()
         await asyncio.gather(*list(self.tasks), return_exceptions=True)

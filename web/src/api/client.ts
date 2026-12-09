@@ -153,19 +153,26 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+/** A request with a JSON body. */
 const json = (method: string, body: unknown): RequestInit => ({
   method,
   body: JSON.stringify(body),
 })
 
+/** Every campaign, most recently opened first. */
 export const listCampaigns = () => request<Campaign[]>('/api/campaigns')
+/** One campaign, with its lore count. */
 export const getCampaign = (id: number) => request<Campaign>(`/api/campaigns/${id}`)
+/** Create a campaign. */
 export const createCampaign = (body: CampaignCreate) =>
   request<Campaign>('/api/campaigns', json('POST', body))
+/** Rename a campaign or change its description. */
 export const updateCampaign = (id: number, body: CampaignUpdate) =>
   request<Campaign>(`/api/campaigns/${id}`, json('PATCH', body))
+/** Mark a campaign as opened now, so the start page opens it next time. */
 export const openCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}/open`, { method: 'POST' })
+/** Delete a campaign and everything in it. */
 export const deleteCampaign = (id: number) =>
   request<void>(`/api/campaigns/${id}`, { method: 'DELETE' })
 /** Where the campaign downloads as one file (Mac only); the server names the file. */
@@ -177,9 +184,11 @@ export const importCampaign = (fileText: string) =>
 /** The active edition pack: its name, lore types and quick buttons. */
 export const getPack = () => request<PackInfo>('/api/pack')
 
+/** The API path for a campaign's lore, or one entry of it. */
 const lorePath = (campaignId: number, entryId?: number) =>
   `/api/campaigns/${campaignId}/lore${entryId === undefined ? '' : `/${entryId}`}`
 
+/** The campaign's lore entries, filtered by type, tag or search text (blank filters are left out). */
 export function listLore(campaignId: number, filters: LoreFilters = {}) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) {
@@ -188,22 +197,32 @@ export function listLore(campaignId: number, filters: LoreFilters = {}) {
   const query = params.size ? `?${params}` : ''
   return request<LoreEntrySummary[]>(lorePath(campaignId) + query)
 }
+/** One lore entry, with its aliases, tags, links and backlinks. */
 export const getLore = (campaignId: number, entryId: number) =>
   request<LoreEntry>(lorePath(campaignId, entryId))
+/** Create a hand-written lore entry. */
 export const createLore = (campaignId: number, body: LoreEntryCreate) =>
   request<LoreEntry>(lorePath(campaignId), json('POST', body))
+/** Change a hand-written lore entry. */
 export const updateLore = (campaignId: number, entryId: number, body: LoreEntryUpdate) =>
   request<LoreEntry>(lorePath(campaignId, entryId), json('PATCH', body))
+/** Delete a hand-written lore entry. */
 export const deleteLore = (campaignId: number, entryId: number) =>
   request<void>(lorePath(campaignId, entryId), { method: 'DELETE' })
+/** The campaign's tags, for suggestions. */
 export const listTags = (campaignId: number) => request<Tag[]>(`/api/campaigns/${campaignId}/tags`)
 
+/** The API path for a campaign's vault. */
 const vaultPath = (campaignId: number) => `/api/campaigns/${campaignId}/vault`
+/** The campaign's vault: folder, last import, import progress and search index state. */
 export const getVault = (campaignId: number) => request<VaultStatus>(vaultPath(campaignId))
+/** Set the campaign's vault folder and excludes, which starts an import. */
 export const setVault = (campaignId: number, body: VaultSettings) =>
   request<VaultStatus>(vaultPath(campaignId), json('PUT', body))
+/** Disconnect the vault, removing its entries. */
 export const clearVault = (campaignId: number) =>
   request<VaultStatus>(vaultPath(campaignId), { method: 'DELETE' })
+/** Import the vault again now. */
 export const rescanVault = (campaignId: number) =>
   request<VaultStatus>(`${vaultPath(campaignId)}/import`, { method: 'POST' })
 
@@ -230,16 +249,19 @@ export const startOllama = () => request<OllamaState>('/api/ollama/start', { met
 /** Stop the Ollama LoreIQ started (Mac only, D153). */
 export const stopOllama = () => request<OllamaState>('/api/ollama/stop', { method: 'POST' })
 
+/** The API path for a campaign's Live feed. */
 const livePath = (campaignId: number) => `/api/campaigns/${campaignId}/live-cards`
 /** A page of the Live feed, newest first; `before` asks for older cards. */
 export function listLiveCards(campaignId: number, before?: number) {
   return request<LiveCardPage>(livePath(campaignId) + (before ? `?before=${before}` : ''))
 }
+/** Clear the Live feed (History keeps the cards). */
 export const clearLiveCards = (campaignId: number) =>
   request<void>(livePath(campaignId), { method: 'DELETE' })
 
 const EVENT_TYPES = new Set(['conversation', 'sources', 'token', 'done', 'error'])
 
+/** Whether a parsed line is one of the reply stream's events. */
 function isChatEvent(value: unknown): value is ChatEvent {
   return (
     typeof value === 'object' &&
@@ -248,6 +270,10 @@ function isChatEvent(value: unknown): value is ChatEvent {
   )
 }
 
+/**
+ * The ChatError for a reply request the server refused before streaming: a missing campaign, chat
+ * or button, Ollama down, or another error.
+ */
 async function failure(response: Response): Promise<ChatError> {
   if (response.status === 404) {
     const body = (await response.json().catch(() => null)) as { detail?: { code?: string } } | null
@@ -331,6 +357,7 @@ export function streamPrepChat(
 export const listRecaps = (campaignId: number) =>
   request<Schemas['RecapList']>(`/api/campaigns/${campaignId}/recaps`).then((list) => list.recaps)
 
+/** The API path for a campaign's saved chats. */
 const conversationsPath = (campaignId: number) => `/api/campaigns/${campaignId}/conversations`
 /** The campaign's chat with the newest message, which the chat screen continues; null if none. */
 export const getLatestConversation = (campaignId: number) =>
@@ -342,6 +369,7 @@ export const listConversations = (campaignId: number) =>
     (list) => list.conversations,
   )
 
+/** A saved chat with all its messages. */
 export const getConversation = (campaignId: number, conversationId: number) =>
   request<Conversation>(`${conversationsPath(campaignId)}/${conversationId}`)
 
@@ -361,6 +389,7 @@ export const deleteConversation = (campaignId: number, conversationId: number) =
 export const listLiveDays = (campaignId: number) =>
   request<Schemas['LiveDayList']>(`/api/campaigns/${campaignId}/live-days`).then((list) => list.days)
 
+/** A day of Live play with its cards. */
 export const getLiveDay = (campaignId: number, dayId: number) =>
   request<LiveDay>(`/api/campaigns/${campaignId}/live-days/${dayId}`)
 
@@ -386,6 +415,10 @@ export function streamQuick(
   return streamReply(path, { input, mode: 'live' }, signal)
 }
 
+/**
+ * Post a reply request and yield its events as they arrive. A refused request, a dropped connection
+ * or a stream that ends unfinished throws a ChatError.
+ */
 async function* streamReply(
   path: string,
   body: unknown,

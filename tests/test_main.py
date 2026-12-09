@@ -1,3 +1,5 @@
+"""The loreiq command: uvicorn's host and port, LAN access, and refusing a port already in use."""
+
 import socket
 from importlib.metadata import entry_points
 

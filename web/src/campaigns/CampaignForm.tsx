@@ -14,6 +14,10 @@ type Props = {
   onCancel?: () => void
 }
 
+/**
+ * The campaign form (name and description), for creating and renaming. Shows a taken name under the
+ * Name field and other failures under the form.
+ */
 export function CampaignForm({ initial, submitLabel, save, onSaved, onCancel }: Props) {
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
@@ -22,6 +26,7 @@ export function CampaignForm({ initial, submitLabel, save, onSaved, onCancel }: 
   const [formError, setFormError] = useState<string | null>(null)
   const ids = { name: useId(), nameError: useId(), description: useId(), hint: useId() }
 
+  /** Save the trimmed name and description; a taken name or another failure shows its message. */
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim() || saving) return

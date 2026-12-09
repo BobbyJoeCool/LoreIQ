@@ -9,6 +9,11 @@ function clause(message: string): string {
   return message.trim().replace(/[.!]+$/, '')
 }
 
+/**
+ * Which problem the chat's banner shows, most important first: the server, a missing campaign or
+ * chat, history that didn't load, a reply that broke off, Ollama, the Prep model, or another
+ * failure. Null when there's none.
+ */
 export function bannerMessage(
   status: Status | null,
   apiReachable: boolean,

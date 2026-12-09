@@ -47,6 +47,7 @@ class RunResult:
 
     @property
     def passed(self) -> int:
+        """How many of the run's checks passed."""
         return sum(check.passed for check in self.checks)
 
 
@@ -94,6 +95,7 @@ def per_mode(configs: dict[Mode, ModeConfig], value: Callable[[ModeConfig], obje
 
 
 async def check_models(model: Model, settings: Settings, modes: list[Mode]) -> None:
+    """Stop with a clear message when Ollama is down or a model the cases need isn't installed."""
     try:
         installed = await model.list_models()
     except ModelError as error:
@@ -136,6 +138,8 @@ def picked_recap_named(db_path: Path, campaign_id: int, lore: str, name: str) ->
 async def run_case(
     case: Case, campaign: Campaign, db_path: Path, model: Model, settings: Settings
 ) -> RunResult:
+    """Answer one case exactly as the app would (chat, quick button or Prep action), timing it, then
+    check the reply."""
     config = config_from(case.mode, settings, {})
     started = time.monotonic()
     if case.action:
@@ -204,6 +208,7 @@ async def run_cases(
     run: EvalRun,
     progress: Callable[[str], None] = lambda _: None,
 ) -> EvalRun:
+    """Warm the models up, then run every case the given number of times, reporting progress."""
     configs = mode_configs(settings, case_modes(cases))
     run.warm_up_seconds = round(await warm_up(model, configs), 2)
     total = sum(len(group) for group in cases.values()) * run.repeat
@@ -227,6 +232,8 @@ async def run_cases(
 def new_run(
     settings: Settings, cases_dir: Path, cases: dict[str, list[Case]], repeat: int
 ) -> EvalRun:
+    """A new run's record: models, context window, pack, digests of the prompts and cases, and the
+    commit."""
     pack = active_pack()
     configs = mode_configs(settings, case_modes(cases))
     num_ctx = per_mode(configs, lambda config: config.num_ctx)
@@ -245,6 +252,7 @@ def new_run(
 
 
 def digest(data: bytes) -> str:
+    """A short SHA-256 digest, to tell whether prompts or cases changed between runs."""
     return hashlib.sha256(data).hexdigest()[:12]
 
 
@@ -259,6 +267,7 @@ def commit(folder: Path) -> str:
 
 
 def git(folder: Path, *args: str) -> str:
+    """Run a git command in the folder and return its output."""
     done = subprocess.run(
         ["git", "-C", str(folder), *args], capture_output=True, text=True, check=True
     )
@@ -266,8 +275,10 @@ def git(folder: Path, *args: str) -> str:
 
 
 def now() -> str:
+    """The current UTC time, to the second."""
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def median(values: list[float]) -> float | None:
+    """The median of the values, rounded to hundredths, or None for none."""
     return round(statistics.median(values), 2) if values else None

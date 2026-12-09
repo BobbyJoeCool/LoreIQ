@@ -21,6 +21,7 @@ type Entry = {
   tag?: 'Current' | 'Live'
 }
 
+/** The History tab: saved chats and days of Live play, newest first, with the current chat marked. */
 export function HistoryList() {
   const campaign = useOutletContext<Campaign>()
   const chats = useConversations(campaign.id)
@@ -29,6 +30,7 @@ export function HistoryList() {
 
   if (chats.isPending || days.isPending) return <Loading what="your history" />
   if (chats.isError || days.isError) {
+    /** Load both lists again. */
     const retry = () => void Promise.all([chats.refetch(), days.refetch()])
     return (
       <Page>

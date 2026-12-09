@@ -56,6 +56,10 @@ export const initialState: State = {
   sendWhenShown: false,
 }
 
+/**
+ * The chat's state after an action: typing, a reply starting, its sources and pieces arriving, and
+ * how it ended.
+ */
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'draft':

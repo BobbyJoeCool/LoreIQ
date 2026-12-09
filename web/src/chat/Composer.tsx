@@ -1,3 +1,4 @@
+// The chat's message box with Send and Stop.
 import type { KeyboardEvent } from 'react'
 import styles from './Composer.module.css'
 import { MAX_MESSAGE_LENGTH } from './useChat'
@@ -17,6 +18,10 @@ type Props = {
   onStop: () => void
 }
 
+/**
+ * The message box with Send (Stop while a reply streams), a counter near the length limit, and a
+ * note when sending has to wait.
+ */
 export function Composer({
   draft,
   streaming,
@@ -28,6 +33,7 @@ export function Composer({
 }: Props) {
   const canSend = draft.trim().length > 0 && !streaming && !loading && !waiting
 
+  /** Enter sends and Shift+Enter is a new line; never send mid-composition (IME). */
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter sends; Shift+Enter is a new line. Never send mid-composition (IME).
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

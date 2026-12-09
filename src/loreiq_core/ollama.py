@@ -41,16 +41,20 @@ class OllamaClient:
         transport: httpx2.AsyncBaseTransport | None = None,
         timeout: httpx2.Timeout = TIMEOUT,
     ) -> None:
+        """A client for the Ollama at base_url; tests can give it their own transport."""
         self.base_url = base_url
         self._http = httpx2.AsyncClient(base_url=base_url, transport=transport, timeout=timeout)
 
     async def aclose(self) -> None:
+        """Close the HTTP client."""
         await self._http.aclose()
 
     async def list_models(self) -> list[str]:
+        """The names of the installed models."""
         return [model.name for model in await self.installed_models()]
 
     async def installed_models(self) -> list[InstalledModel]:
+        """The installed models with their size and parameter count (Ollama's /api/tags)."""
         try:
             response = await self._http.get("/api/tags")
         except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
@@ -144,6 +148,9 @@ class OllamaClient:
     async def chat_stream(
         self, model: str, messages: Sequence[Message], options: RunOptions | None = None
     ) -> AsyncIterator[str]:
+        """Stream a chat reply from the model, piece by piece. Raises ModelUnavailable when Ollama
+        can't be reached, ModelNotFound for a missing model, and ModelError for anything else,
+        including a reply that ends unfinished. Logs how each reply ended and how long it took."""
         body = {
             "model": model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
@@ -268,6 +275,7 @@ def _embeddings(text: str, count: int) -> list[list[float]]:
 
 
 def _parse(line: str) -> dict:
+    """One line of Ollama's streamed JSON as a dict; anything else is a ModelError."""
     try:
         data = json.loads(line)
     except json.JSONDecodeError as error:

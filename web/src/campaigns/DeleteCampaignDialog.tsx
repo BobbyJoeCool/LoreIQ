@@ -9,6 +9,7 @@ import { deleteWarning } from './campaign'
 
 type Props = { campaign: Campaign; onClose: () => void; onDeleted?: () => void }
 
+/** The dialog that deletes a campaign once its name is typed exactly. */
 export function DeleteCampaignDialog({ campaign, onClose, onDeleted }: Props) {
   const remove = useDeleteCampaign()
   const chats = useChatStore()
@@ -17,6 +18,7 @@ export function DeleteCampaignDialog({ campaign, onClose, onDeleted }: Props) {
   const inputId = useId()
   const matches = typed.trim() === campaign.name
 
+  /** Delete the campaign and forget its chat in this tab, or show why it couldn't be deleted. */
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!matches || remove.isPending) return

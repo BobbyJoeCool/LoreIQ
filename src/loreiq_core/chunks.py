@@ -52,6 +52,7 @@ def embedding_text(name: str, type_label: str, chunk: Chunk) -> str:
 
 
 def chunk_hash(text: str) -> str:
+    """A chunk's content hash (SHA-256), so unchanged chunks keep their embeddings."""
     return hashlib.sha256(text.encode()).hexdigest()
 
 

@@ -18,10 +18,16 @@ type Props = {
   onRun: (action: PrepAction, start: PrepStart, recapName?: string) => void
 }
 
+/** Whether the action reads the campaign's session recaps. */
 const readsRecaps = (action: PrepAction) => action.lore !== 'search'
+/** Whether the action asks the DM something first (an input, a choice or a recap), so it opens a dialog. */
 const asksSomething = (action: PrepAction) =>
   action.input !== null || action.choices.length > 0 || action.lore === 'recap'
 
+/**
+ * The Prep actions under an empty chat. One that asks something opens its dialog; one that reads
+ * recaps waits until the campaign has one.
+ */
 export function PrepActions({ campaignId, draft, disabled, onRun }: Props) {
   const actions = usePrepActions()
   const recaps = useRecaps(campaignId)
@@ -29,6 +35,7 @@ export function PrepActions({ campaignId, draft, disabled, onRun }: Props) {
   if (!actions.data?.length) return null
   const noRecaps = recaps.isSuccess && recaps.data.length === 0
 
+  /** Run the action, or open its dialog when it asks something first. */
   function choose(action: PrepAction) {
     if (asksSomething(action)) setOpen(action)
     else onRun(action, { action: action.id })
@@ -72,6 +79,10 @@ export function PrepActions({ campaignId, draft, disabled, onRun }: Props) {
   )
 }
 
+/**
+ * The dialog for a Prep action that asks something: its choices, its question (prefilled with the
+ * draft) or which recap to read.
+ */
 function ActionDialog({
   action,
   draft,
@@ -92,6 +103,7 @@ function ActionDialog({
   const ids = { input: useId(), recap: useId(), error: useId() }
   const input = action.input
 
+  /** Start the action with the answers, or say what's still missing. */
   function submit(event: FormEvent) {
     event.preventDefault()
     if (action.choices.length && choice === null) {

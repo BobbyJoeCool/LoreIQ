@@ -1,3 +1,5 @@
+"""Classifying vault notes: each note's lore type and DM-only flag, from its folders and tags."""
+
 import pytest
 
 from fixtures import vault_expected

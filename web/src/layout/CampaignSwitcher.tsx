@@ -5,6 +5,10 @@ import { Link, useLocation } from 'react-router'
 import { useCampaigns } from '../api/queries'
 import styles from './CampaignSwitcher.module.css'
 
+/**
+ * The header's campaign menu: switch to another campaign on the same tab, or open the list. Escape
+ * or a click outside closes it.
+ */
 export function CampaignSwitcher({ campaignId }: { campaignId: number }) {
   const campaigns = useCampaigns()
   const [open, setOpen] = useState(false)
@@ -20,6 +24,7 @@ export function CampaignSwitcher({ campaignId }: { campaignId: number }) {
 
   useEffect(() => {
     if (!open) return
+    /** Close the menu on a click outside it. */
     const onPointer = (event: MouseEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false)
     }

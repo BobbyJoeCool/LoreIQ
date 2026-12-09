@@ -57,10 +57,12 @@ def default_rules() -> VaultRules:
 
 @cache
 def rules_of(pack: Any) -> VaultRules:
+    """The pack's vault mapping as reading rules."""
     return vault_rules_from(pack.vault)
 
 
 def matches(name: str, patterns: tuple[str, ...]) -> bool:
+    """Whether a name matches any of the glob patterns, ignoring case."""
     return any(fnmatch.fnmatchcase(name.casefold(), p.casefold()) for p in patterns)
 
 
@@ -107,6 +109,7 @@ def folder_state(path: Path) -> FolderState:
 
 def nfc(text: str) -> str:
     # macOS can hand back decomposed names ("e" + accent); compare in one form.
+    """Text in Unicode NFC form, so names compare equal however macOS spelled them."""
     return unicodedata.normalize("NFC", text)
 
 
@@ -121,6 +124,7 @@ def scan(root: Path, rules: VaultRules | None = None) -> VaultScan:
     downloading: list[str] = []
 
     def cant_list(error: OSError) -> None:
+        """Note a folder that couldn't be listed ("" for the vault itself)."""
         relative = Path(error.filename).relative_to(root).as_posix()
         unreadable.append("" if relative == "." else nfc(relative))
 
@@ -162,6 +166,7 @@ SF_DATALESS = 0x40000000
 
 
 def cloud_only(full: Path) -> bool:
+    """Whether a file is in iCloud only (not downloaded), so reading it would wait on a download."""
     try:
         return bool(getattr(full.stat(), "st_flags", 0) & SF_DATALESS)
     except OSError:
@@ -169,6 +174,8 @@ def cloud_only(full: Path) -> bool:
 
 
 def folder_skip_reason(path: str, name: str, *, top_level: bool, rules: VaultRules) -> str:
+    """Why a folder is left out (hidden, a skipped top-level folder, or excluded for this campaign),
+    or "" to read it."""
     if name.startswith("."):
         return "hidden folder"
     if top_level and matches(name, rules.skip_folders):
@@ -179,6 +186,7 @@ def folder_skip_reason(path: str, name: str, *, top_level: bool, rules: VaultRul
 
 
 def file_skip_reason(full: Path, path: str, rules: VaultRules) -> str:
+    """Why a file is left out (hidden, not Markdown, excluded, or too large), or "" to read it."""
     name = full.name
     if name.startswith("."):
         return "hidden file"
@@ -267,6 +275,8 @@ def parse_note(
     rules: VaultRules,
     warnings: list[str] | None = None,
 ) -> VaultNote:
+    """A vault note from its text: title, tags, aliases, infobox fields, body and links, with any
+    warnings about its frontmatter."""
     warnings = list(warnings or [])
     content = content.replace("\r\n", "\n").replace("\r", "\n")
     meta, body, problem = split_frontmatter(content)
@@ -347,6 +357,7 @@ def tag_list(value: object) -> list[str]:
 
 
 def alias_list(value: object) -> list[str]:
+    """The aliases from frontmatter: a list or a single value, blanks and nested values dropped."""
     items = value if isinstance(value, list) else [value]
     return [
         str(item).strip()
@@ -356,6 +367,7 @@ def alias_list(value: object) -> list[str]:
 
 
 def unique(values: list[str]) -> list[str]:
+    """The values without repeats (ignoring case), first spelling kept, in order."""
     seen: set[str] = set()
     kept = []
     for value in values:
@@ -400,6 +412,8 @@ class Blocks:
 
 
 def parse_blocks(body: str, rules: VaultRules) -> Blocks:
+    """Sort a note's lines into body, infobox and links, line by line: code fences, plugin blocks
+    (dropped), callouts at each quote depth, and headings."""
     blocks = Blocks()
     fence = ""  # the open code fence, or ""
     fence_depth = 0  # the quote depth it opened at: it ends when the quote does
@@ -466,6 +480,8 @@ def clean(line: str) -> str:
     """Wikilinks become their text, image embeds and images go."""
 
     def link_text(match: re.Match) -> str:
+        """What a wikilink shows as plain text: its display text, target or heading; an embedded
+        image shows nothing."""
         embed, target, heading, shown = match.groups()
         if embed and IMAGE_FILE.search(target.strip()):
             return ""
@@ -476,10 +492,12 @@ def clean(line: str) -> str:
 
 
 def collapse(text: str) -> str:
+    """Text with runs of blank lines cut to one, trimmed."""
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def infobox_fields(blocks: Blocks) -> list[tuple[str, str]]:
+    """The infobox's "key: value" lines as fields, cleaned of Markdown."""
     fields = []
     for line in blocks.infobox_lines:
         found = FIELD_LINE.match(line.strip())
@@ -492,11 +510,13 @@ def infobox_fields(blocks: Blocks) -> list[tuple[str, str]]:
 
 
 def sections(lines: list[tuple[tuple[int, str] | None, str]]) -> list[Section]:
+    """The body's lines split into sections at each heading, each with its heading path."""
     found: list[Section] = []
     path: list[tuple[int, str]] = []
     current: list[str] = []
 
     def close() -> None:
+        """End the current section, keeping it if it has text."""
         text = collapse("\n".join(current))
         if text:
             found.append(Section(tuple(title for _, title in path), text))
@@ -516,6 +536,7 @@ def sections(lines: list[tuple[tuple[int, str] | None, str]]) -> list[Section]:
 
 
 def find_links(lines: list[str]) -> list[Link]:
+    """Every wikilink in the lines, embeds included."""
     return [
         Link(
             target=target.strip(),

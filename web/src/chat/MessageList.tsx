@@ -1,3 +1,4 @@
+// The chat's turns, with a reply's Markdown, its sources and how it ended.
 import { useEffect, useRef, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import styles from './MessageList.module.css'
@@ -9,6 +10,10 @@ const NOTES: Partial<Record<Turn['state'], string>> = {
   failed: 'Stopped early',
 }
 
+/**
+ * The turns of a chat, following the newest as it streams in; the children show when there are no
+ * turns yet.
+ */
 export function MessageList({
   campaignId,
   turns,

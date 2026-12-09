@@ -56,10 +56,12 @@ QUERY_PREFIXES = {
 
 
 def document_prefix(model: str) -> str:
+    """The text the embedding model wants before a note's chunk, if any."""
     return DOCUMENT_PREFIXES.get(model.split(":", 1)[0], "")
 
 
 def query_prefix(model: str) -> str:
+    """The text the embedding model wants before a search query, if any."""
     return QUERY_PREFIXES.get(model.split(":", 1)[0], "")
 
 
@@ -147,6 +149,7 @@ def unindexed_entries(db: sqlite3.Connection) -> list[int]:
 
 
 def has_vectors(db: sqlite3.Connection) -> bool:
+    """Whether the vector table exists yet (made with the first embeddings)."""
     return (
         db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (VECTORS,)).fetchone() is not None
     )
@@ -222,6 +225,7 @@ def store_vectors(
 
 
 def remove_orphan_vectors(db: sqlite3.Connection) -> None:
+    """Delete vectors whose chunk is gone."""
     if has_vectors(db):
         db.execute(f"DELETE FROM {VECTORS} WHERE chunk_id NOT IN (SELECT id FROM lore_chunks)")
 
@@ -266,6 +270,7 @@ class Indexer:
     """
 
     def __init__(self, db_path: Path, model: EmbedModel, model_name: str) -> None:
+        """An indexer for the database, embedding with the named model; start() begins its work."""
         self.db_path = db_path
         self.model = model
         self.model_name = model_name
@@ -279,12 +284,14 @@ class Indexer:
         self.settled.set()
 
     def start(self) -> None:
+        """Start the background task on the running loop, and run a first pass."""
         self.loop = asyncio.get_running_loop()
         self.wake = asyncio.Event()
         self.task = self.loop.create_task(self.run(), name="search-indexer")
         self.poke()
 
     async def stop(self) -> None:
+        """Cancel the background task and wait for it to end."""
         if self.task is not None:
             self.task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -302,11 +309,14 @@ class Indexer:
             self.settled.set()
 
     def state(self, counts: Counts) -> IndexState:
+        """The index state the UI shows: ready, embedding, or waiting (for Ollama or a model)."""
         if counts.embedded >= counts.chunks:
             return "ready"
         return "waiting" if self.problem and not self.working else "embedding"
 
     async def run(self) -> None:
+        """The background loop: one indexing pass each time it's poked. An unexpected error is
+        logged and reported, not raised."""
         assert self.wake is not None
         while True:
             await self.wake.wait()
@@ -327,6 +337,8 @@ class Indexer:
                     self.settled.set()
 
     async def index_pass(self) -> None:
+        """Chunk new and changed entries, then embed pending chunks in batches until none are left.
+        A model error stops the pass and is kept as the problem."""
         await asyncio.to_thread(self.write, index_unindexed)
         while True:
             batch = await asyncio.to_thread(self.read, pending_chunks, self.model_name, BATCH)
@@ -346,6 +358,7 @@ class Indexer:
             await asyncio.to_thread(self.write, store_vectors, self.model_name, batch, vectors)
 
     def read(self, work, *args):
+        """Run a read on its own connection, in this thread."""
         db = connect(self.db_path)
         try:
             return work(db, *args)
@@ -353,6 +366,8 @@ class Indexer:
             db.close()
 
     def write(self, work, *args) -> None:
+        """Run a write in one immediate transaction on its own connection, rolling back on any
+        error."""
         db = connect(self.db_path)
         db.autocommit = True
         try:
@@ -368,6 +383,7 @@ class Indexer:
 
 
 def index_unindexed(db: sqlite3.Connection) -> None:
+    """Re-chunk everything if the chunking rules changed, then chunk each entry not indexed yet."""
     rechunk_if_rules_changed(db)
     for entry_id in unindexed_entries(db):
         index_entry(db, entry_id)
@@ -395,6 +411,7 @@ def rechunk_if_rules_changed(db: sqlite3.Connection) -> None:
 
 
 def describe(error: ModelError, model: str) -> str:
+    """Why indexing is waiting, for the UI."""
     if isinstance(error, ModelNotFound):
         return (
             f'The embedding model "{model}" isn\'t installed. Install it with: ollama pull {model}'
@@ -429,6 +446,8 @@ class TextMatch:
     snippet: list[SnippetPart]
 
     def order(self) -> tuple[bool, float]:
+        """The sort key that puts matches spread over several chunks after single ones, then by
+        rank."""
         return (self.spread, self.rank)
 
 
@@ -453,6 +472,7 @@ def keyword_search(db: sqlite3.Connection, campaign_id: int, query: str) -> dict
         return {}
 
     def best_by_entry(match: str) -> dict[int, tuple[float, str]]:
+        """Each entry's best keyword match for the query: its rank and a snippet."""
         best: dict[int, tuple[float, str]] = {}
         for entry_id, rank, snippet in db.execute(
             "SELECT c.entry_id, f.rank,"

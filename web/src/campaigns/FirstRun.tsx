@@ -1,3 +1,4 @@
+// The first-run screen: create the first campaign.
 import { useNavigate } from 'react-router'
 import { useCreateCampaign } from '../api/queries'
 import { Page } from '../ui/Page'

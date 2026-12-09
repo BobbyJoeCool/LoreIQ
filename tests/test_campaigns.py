@@ -1,3 +1,6 @@
+"""The campaigns API: create, list, read, rename, delete, and the rules for names and
+descriptions."""
+
 import sqlite3
 
 import pytest

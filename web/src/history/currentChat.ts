@@ -1,3 +1,4 @@
+// Which saved chat is the current one, as History marks it.
 import { useSyncExternalStore } from 'react'
 import type { ConversationSummary } from '../api/client'
 import { conversationKey, useChatStore, type ChatCampaign } from '../chat/chatStore'

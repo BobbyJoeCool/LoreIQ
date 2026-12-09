@@ -4,6 +4,10 @@ import { useSearchParams } from 'react-router'
 import { Page } from '../ui/Page'
 import pageStyles from '../ui/Page.module.css'
 
+/**
+ * What an unpaired device sees: how to pair it from the Mac, and that its pairing link was out of
+ * date, when it was.
+ */
 export function PairingScreen() {
   const [params] = useSearchParams()
   const expired = params.get('pairing') === 'expired'

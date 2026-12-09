@@ -9,6 +9,7 @@ import pageStyles from '../ui/Page.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
 import styles from './SettingsScreen.module.css'
 
+/** What Ollama's state means: running (and who stops it), or stopped. */
 function stateText(ollama: OllamaState): string {
   if (ollama.state === 'running') {
     return ollama.managed
@@ -44,6 +45,10 @@ function noStartText(ollama: OllamaState) {
   }
 }
 
+/**
+ * Settings' Ollama section: whether Ollama is running, with Start and Stop on the Mac, and why a
+ * start or stop failed.
+ */
 export function OllamaSection({ device }: { device: Device | undefined }) {
   const headingId = useId()
   const ollama = useOllama()

@@ -16,6 +16,7 @@ import styles from './History.module.css'
 import { historyPath } from './historyPath'
 import { lastActive, liveDayTitle } from './when'
 
+/** The route for a day of Live play: the day, or Day not found for an id that can't be one. */
 export function LiveDayView() {
   const campaign = useOutletContext<Campaign>()
   const dayId = parseId(useParams().dayId)
@@ -23,6 +24,7 @@ export function LiveDayView() {
   return <LiveDayPage key={dayId} campaign={campaign} dayId={dayId} />
 }
 
+/** A day of Live play: its cards, with Expand into a new chat, and Rename and Delete on the Mac. */
 function LiveDayPage({ campaign, dayId }: { campaign: Campaign; dayId: number }) {
   const day = useLiveDay(campaign.id, dayId)
   const buttons = useQuickButtons()
@@ -82,6 +84,7 @@ function LiveDayPage({ campaign, dayId }: { campaign: Campaign; dayId: number })
   )
 }
 
+/** The page for a Live day that doesn't exist, with a link to History. */
 function DayNotFound({ campaignId }: { campaignId: number }) {
   return (
     <Page>
