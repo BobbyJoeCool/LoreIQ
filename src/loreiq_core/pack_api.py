@@ -37,6 +37,7 @@ class PackInfo(BaseModel):
 
 @router.get("/pack")
 def get_pack(request: Request) -> PackInfo:
+    """The active pack: its lore type labels, quick buttons and Prep actions, for the UI."""
     pack = request.app.state.pack
     return PackInfo(
         id=pack.id,

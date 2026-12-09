@@ -8,6 +8,7 @@ export function folderName(path: string): string {
 /** Paths compared as typed, ignoring surrounding spaces and a trailing slash. The
  *  server resolves the path itself; this only decides whether to ask first. */
 export function samePath(a: string, b: string): boolean {
+  /** A path without surrounding spaces or a trailing slash. */
   const tidy = (path: string) => path.trim().replace(/\/+$/, '')
   return tidy(a) === tidy(b)
 }

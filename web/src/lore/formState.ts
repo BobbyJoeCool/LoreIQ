@@ -30,6 +30,7 @@ let lastRowId = 0
 /** Rows need stable ids for React keys and focus, since keys can repeat or be blank. */
 export const row = (key = '', value = ''): FieldRow => ({ id: ++lastRowId, key, value })
 
+/** The fields a lore type suggests, such as an NPC's role and location. */
 export function suggestionsFor(types: LoreType[], type: LoreTypeName): string[] {
   return types.find((item) => item.type === type)?.suggested_fields ?? []
 }
@@ -47,6 +48,7 @@ export function newForm(types: LoreType[], type: LoreTypeName = 'npc'): LoreForm
   }
 }
 
+/** The form's state for editing a saved entry. */
 export function formFromEntry(entry: LoreEntry): LoreFormState {
   return {
     type: entry.type,
@@ -75,6 +77,7 @@ export function changeType(types: LoreType[], form: LoreFormState, type: LoreTyp
   return { ...form, type, fields: [...kept, ...added] }
 }
 
+/** A field name as compared: trimmed, ignoring case. */
 const fold = (text: string) => text.trim().toLocaleLowerCase()
 
 /** Add a chip (alias or tag) unless it's blank, a repeat (ignoring case) or one too many. */
@@ -116,6 +119,7 @@ export function toRequest(form: LoreFormState, kept: FieldRow[]): LoreEntryCreat
 
 /** Has anything the DM would lose changed? Row ids and blank rows don't count. */
 export function sameContent(a: LoreFormState, b: LoreFormState): boolean {
+  /** The form as text to compare, without row ids or blank rows. */
   const comparable = (form: LoreFormState) =>
     JSON.stringify({
       ...form,

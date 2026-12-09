@@ -1,3 +1,4 @@
+// Unit tests for bannerMessage: what the chat's banner says for each status.
 import { describe, expect, it } from 'vitest'
 import type { Status } from '../api/client'
 import { bannerMessage } from './bannerMessage'

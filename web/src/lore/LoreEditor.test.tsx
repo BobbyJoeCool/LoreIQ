@@ -1,3 +1,4 @@
+// Unit tests for the New and Edit entry pages and their form.
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'

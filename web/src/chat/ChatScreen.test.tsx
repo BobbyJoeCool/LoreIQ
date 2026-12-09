@@ -1,3 +1,4 @@
+// Unit tests for the Chat screen in a campaign: replies, sources, banners and saved chats.
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'

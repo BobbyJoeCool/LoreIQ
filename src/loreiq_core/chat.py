@@ -90,6 +90,7 @@ class ChatHistory(BaseModel):
     @field_validator("messages")
     @classmethod
     def check_user_messages(cls, messages: list[ChatMessage]) -> list[ChatMessage]:
+        """Check each of the DM's messages (not empty, not too long)."""
         for message in messages:
             if message.role == "user":
                 check_user_message(message.content)
@@ -97,6 +98,7 @@ class ChatHistory(BaseModel):
 
     @model_validator(mode="after")
     def check_last_is_user(self) -> "ChatHistory":
+        """Refuse a history that doesn't end with the DM's message: that's what gets answered."""
         if self.messages[-1].role != "user":
             raise ValueError("The last message has to be from the user.")
         return self
@@ -159,6 +161,8 @@ class ErrorResponse(BaseModel):
 
 
 def error_code(error: ModelError) -> ErrorCode:
+    """The API's error code for a model failure: Ollama unreachable, model missing, or another
+    Ollama error."""
     if isinstance(error, ModelUnavailable):
         return "ollama_unavailable"
     if isinstance(error, ModelNotFound):
@@ -278,6 +282,8 @@ async def reply_lore(
 
 
 def sources_event(retrieval: Retrieval) -> SourcesEvent:
+    """The sources event a reply starts with: the lore it was given, why each entry was picked, and
+    why meaning search was left out, if it was."""
     return SourcesEvent(
         entries=[
             Source(
@@ -331,6 +337,8 @@ async def start_reply(
     async def cancel_on_disconnect(scope: anyio.CancelScope) -> None:
         # The streaming response watches for this once it starts; until then,
         # nothing would notice the user pressing Stop while the model loads.
+        """Cancel the scope once the client goes away, so Stop works while the model is still
+        loading."""
         while not await request.is_disconnected():
             await anyio.sleep(DISCONNECT_POLL_SECONDS)
         scope.cancel()

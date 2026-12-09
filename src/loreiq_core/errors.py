@@ -10,4 +10,5 @@ from fastapi import HTTPException
 
 
 def api_error(status_code: int, code: str, message: str) -> HTTPException:
+    """An HTTPException with LoreIQ's error body: a code for the UI and a message for the DM."""
     return HTTPException(status_code=status_code, detail={"code": code, "message": message})

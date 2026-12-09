@@ -5,12 +5,20 @@ import { useEffect, useState } from 'react'
 
 export type WakeLockState = 'pending' | 'on' | 'insecure' | 'unsupported' | 'refused'
 
+/**
+ * Whether the screen can be kept on here: not without HTTPS (or the Mac itself), nor in a browser
+ * without the Wake Lock API.
+ */
 function initial(): WakeLockState {
   if (!window.isSecureContext) return 'insecure'
   if (!('wakeLock' in navigator)) return 'unsupported'
   return 'pending'
 }
 
+/**
+ * Keep the screen on while the Live screen is open, where the browser allows it, and say whether it
+ * could.
+ */
 export function useWakeLock(): WakeLockState {
   const [state, setState] = useState<WakeLockState>(initial)
 
@@ -19,8 +27,10 @@ export function useWakeLock(): WakeLockState {
     let active = true
     let lock: WakeLockSentinel | null = null
 
-    // The browser lets go of the lock whenever the page is hidden, so it's asked
-    // for again each time the page comes back.
+    /**
+     * Ask for the screen lock while the page is in view. The browser lets go of it whenever the
+     * page is hidden, so it's asked for again each time the page comes back.
+     */
     async function request() {
       if (document.visibilityState !== 'visible') return
       try {

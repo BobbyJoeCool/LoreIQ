@@ -1,3 +1,4 @@
+// Unit tests for useChat: sending, streaming the reply, sources, stopping and failures.
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'

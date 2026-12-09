@@ -1,3 +1,4 @@
+// Unit tests for parseOptions: a reply's intro and numbered options.
 import { describe, expect, it } from 'vitest'
 import { buttonTitle, parseOptions, requestText } from './options'
 

@@ -27,6 +27,10 @@ type Props = {
   busy?: boolean
 }
 
+/**
+ * A card in the Live feed: the button and its context, the numbered options (each with Expand), the
+ * sources, and Again.
+ */
 export function LiveCard({
   campaignId,
   card,

@@ -37,6 +37,10 @@ export const MAX_CONTEXT_LENGTH = 200
 const PINNED_SLACK = 48
 
 
+/**
+ * The Live tab: the feed of cards (newest at the bottom), the quick buttons with their context, and
+ * the problem box. Loads the Live model on arrival and keeps the screen on.
+ */
 export function LiveScreen() {
   const campaign = useOutletContext<Campaign>()
   const queryClient = useQueryClient()
@@ -56,6 +60,7 @@ export function LiveScreen() {
   // The distance from the bottom to keep while older cards load in above.
   const keepFromBottom = useRef<number | null>(null)
 
+  /** After a failed tap: check the status again, and reload the campaign in case it was deleted elsewhere. */
   const onFailure = useCallback(() => {
     void status.refresh()
     void queryClient.invalidateQueries({ queryKey: campaignKeys.one(campaign.id) })
@@ -78,8 +83,10 @@ export function LiveScreen() {
     }
   }, [])
 
+  /** The quick button with this id. */
   const find = (id: string) => buttons.data?.find((button) => button.id === id)
 
+  /** Tap a button with the typed context, follow the feed to the new card, and clear the context. */
   function tap(button: string, input: string) {
     pinned.current = true
     void quick.tap(button, input.trim())
@@ -115,12 +122,14 @@ export function LiveScreen() {
     return () => observer.disconnect()
   }, [])
 
+  /** Load older cards, keeping the feed where it is on screen. */
   function showOlder() {
     const element = feedRef.current
     if (element) keepFromBottom.current = element.scrollHeight - element.scrollTop
     void feed.fetchNextPage()
   }
 
+  /** Follow new cards only while the feed is scrolled to the bottom. */
   function onScroll() {
     const element = feedRef.current
     if (!element || keepFromBottom.current !== null) return

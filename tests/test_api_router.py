@@ -1,3 +1,5 @@
+"""The /api router: the shared dependencies (the access checks) run on every route."""
+
 from fastapi import Depends, HTTPException
 from fastapi.testclient import TestClient
 

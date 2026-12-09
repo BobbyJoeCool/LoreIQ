@@ -1,3 +1,4 @@
+// The root component: the query cache, the chat store and the router.
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { RouterProvider, type createBrowserRouter } from 'react-router'

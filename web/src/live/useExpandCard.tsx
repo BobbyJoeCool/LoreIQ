@@ -11,6 +11,7 @@ import { Dialog } from '../ui/Dialog'
 import type { CardView } from './LiveCard'
 import { requestText } from './options'
 
+/** Expand a Live card's option into the chat, asking first when the chat already has a conversation. */
 export function useExpandCard(campaign: Campaign) {
   const navigate = useNavigate()
   const chats = useChatStore()
@@ -22,6 +23,7 @@ export function useExpandCard(campaign: Campaign) {
     () => chats.get(chatKey).turns.length > 0,
   )
 
+  /** Start a new chat with the card's request and reply, then ask for more on the option. */
   function expand(card: CardView, option: number) {
     const quickButton = buttons.data?.find((button) => button.id === card.button)
     chats.dispatch(chatKey, {
@@ -42,6 +44,7 @@ export function useExpandCard(campaign: Campaign) {
     navigate(`/campaigns/${campaign.id}/chat`)
   }
 
+  /** Expand the option, or ask first when that would replace the chat's conversation. */
   function askExpand(card: CardView, option: number) {
     if (chatHasTurns) setExpanding({ card, option })
     else expand(card, option)

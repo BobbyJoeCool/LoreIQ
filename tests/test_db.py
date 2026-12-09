@@ -1,3 +1,6 @@
+"""The database: connections, migrations in order, backups before migrating, and refusing a
+newer schema."""
+
 import sqlite3
 import threading
 from collections.abc import Iterator

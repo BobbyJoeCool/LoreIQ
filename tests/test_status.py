@@ -1,3 +1,5 @@
+"""GET /api/health and GET /api/status: health without Ollama, and each mode's model reported."""
+
 import httpx2
 
 from loreiq_core import __version__

@@ -43,6 +43,7 @@ export class ChatStore {
     }
   }
 
+  /** Tell every subscriber something changed. */
   private emit() {
     for (const listener of this.listeners) listener()
   }
@@ -50,6 +51,7 @@ export class ChatStore {
 
 export const ChatStoreContext = createContext<ChatStore | null>(null)
 
+/** The app's chat store; throws outside its provider. */
 export function useChatStore(): ChatStore {
   const store = useContext(ChatStoreContext)
   if (!store) throw new Error('useChatStore needs a ChatStoreContext provider (see App.tsx)')

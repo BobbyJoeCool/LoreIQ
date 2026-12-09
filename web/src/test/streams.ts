@@ -24,6 +24,7 @@ export function byteStream(text: string, splitAt: number[] = []): ReadableStream
   const chunks = cuts.slice(1).map((end, index) => bytes.slice(cuts[index], end))
 
   return new ReadableStream({
+    /** Send each chunk, then end the stream. */
     start(controller) {
       for (const chunk of chunks) controller.enqueue(chunk)
       controller.close()

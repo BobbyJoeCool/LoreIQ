@@ -1,3 +1,4 @@
+// Unit tests for parseCampaignId and loreCount.
 import { describe, expect, it } from 'vitest'
 import { loreCount, parseCampaignId } from './campaign'
 

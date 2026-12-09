@@ -1,3 +1,4 @@
+// Unit tests for MessageList: the conversation, its hint, and following new text.
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MessageList } from './MessageList'

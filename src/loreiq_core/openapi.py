@@ -18,11 +18,14 @@ DEFAULT_PATH = Path("web/src/api/openapi.json")
 
 def schema_json() -> str:
     # Fixed settings, so the schema never depends on the developer's environment.
+    """The API's OpenAPI schema as JSON, built with fixed settings so it doesn't depend on the
+    environment."""
     spec = create_app(Settings(_env_file=None)).openapi()
     return json.dumps(spec, indent=2, ensure_ascii=False) + "\n"
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Write the schema to the given path (web/src/api/openapi.json by default)."""
     args = sys.argv[1:] if argv is None else argv
     path = Path(args[0]) if args else DEFAULT_PATH
     path.parent.mkdir(parents=True, exist_ok=True)

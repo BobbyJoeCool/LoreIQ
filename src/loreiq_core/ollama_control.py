@@ -74,10 +74,12 @@ def find_binary() -> Path | None:
 
 
 def this_platform() -> str:
+    """The OS LoreIQ runs on (sys.platform), so tests can stand in another."""
     return sys.platform
 
 
 def is_local(url: str) -> bool:
+    """Whether an Ollama URL points at this Mac."""
     return (urlsplit(url).hostname or "").lower() in LOCAL_HOSTS
 
 
@@ -93,6 +95,7 @@ def listen_address(url: str) -> str:
 
 class ControlError(Exception):
     def __init__(self, status: int, code: ControlErrorCode, message: str) -> None:
+        """An error for the Start/Stop routes, with its HTTP status, code and message."""
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
 
@@ -109,6 +112,8 @@ class OllamaControl:
         find: Callable[[], Path | None] | None = None,
         start_timeout: float = START_TIMEOUT,
     ) -> None:
+        """Control the Ollama at url, checking whether it answers with ping; tests can set the
+        platform, the binary lookup and the start timeout."""
         self.url = url
         self._ping = ping
         # Looked up on each use (not bound here), so tests can stand in for them.
@@ -121,6 +126,7 @@ class OllamaControl:
         self._lock = asyncio.Lock()
 
     def _find(self) -> Path | None:
+        """The ollama binary on this Mac, or None."""
         return (self._find_override or find_binary)()
 
     def control(self) -> Control:
@@ -139,6 +145,7 @@ class OllamaControl:
         return self._process is not None and self._process.returncode is None
 
     async def running(self) -> bool:
+        """Whether Ollama answers now."""
         return await self._ping()
 
     async def start(self) -> None:
@@ -195,6 +202,8 @@ class OllamaControl:
             self._process = None
 
     def _check_can_start(self) -> None:
+        """Raise the ControlError that says why LoreIQ can't start Ollama here (not macOS, remote,
+        not installed), if any."""
         control = self.control()
         if control == "unsupported":
             raise ControlError(
@@ -216,6 +225,8 @@ class OllamaControl:
             )
 
     async def _wait_until_up(self, process: asyncio.subprocess.Process) -> None:
+        """Wait for the started Ollama to answer. One that exits first, or doesn't answer in time,
+        raises a ControlError with its last output."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self._start_timeout
         while True:
@@ -241,6 +252,7 @@ class OllamaControl:
             await asyncio.sleep(POLL_INTERVAL)
 
     async def _end(self) -> None:
+        """Stop the Ollama LoreIQ started: terminate, then kill if it doesn't exit in time."""
         process = self._process
         self._process = None
         if process is None or process.returncode is not None:
@@ -257,6 +269,7 @@ class OllamaControl:
         await self._finish_reader()
 
     async def _read_output(self, process: asyncio.subprocess.Process) -> None:
+        """Keep the started Ollama's last lines of output, for error messages, and log them."""
         assert process.stdout is not None
         async for raw in process.stdout:
             line = raw.decode(errors="replace").rstrip()
@@ -265,6 +278,7 @@ class OllamaControl:
                 log.debug("ollama: %s", line)
 
     async def _finish_reader(self) -> None:
+        """Let the output reader finish (or cancel it), once the process has ended."""
         reader, self._reader = self._reader, None
         if reader is not None:
             with contextlib.suppress(asyncio.CancelledError):
@@ -273,6 +287,7 @@ class OllamaControl:
                 reader.cancel()
 
     def _tail_text(self) -> str:
+        """The started Ollama's last few lines of output, for an error message."""
         lines = list(self._tail)[-3:]
         return f" Its last output: {' / '.join(lines)}" if lines else ""
 
@@ -286,6 +301,8 @@ def model_ping(chat_model: ChatModel) -> Callable[[], Awaitable[bool]]:
     """
 
     async def ping() -> bool:
+        """Whether Ollama answers: a reply of any kind counts, a timeout or refused connection
+        doesn't."""
         try:
             await asyncio.wait_for(chat_model.list_models(), PROBE_TIMEOUT)
         except (ModelUnavailable, TimeoutError):
@@ -329,6 +346,7 @@ CONTROL_ERRORS = {
 
 
 def get_control(request: Request) -> OllamaControl:
+    """The app's OllamaControl, as a route dependency."""
     return request.app.state.ollama_control
 
 
@@ -336,6 +354,8 @@ Ctl = Annotated[OllamaControl, Depends(get_control)]
 
 
 async def state_of(control: OllamaControl) -> OllamaState:
+    """Ollama's state as Settings shows it: running or stopped, whether LoreIQ started it, and
+    whether it can."""
     how = control.control()
     return OllamaState(
         state="running" if await control.running() else "stopped",
@@ -347,6 +367,7 @@ async def state_of(control: OllamaControl) -> OllamaState:
 
 
 def as_api_error(error: ControlError):
+    """A ControlError as the API's error response."""
     return api_error(error.status, error.code, error.message)
 
 

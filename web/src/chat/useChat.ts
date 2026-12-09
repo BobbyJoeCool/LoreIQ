@@ -78,14 +78,20 @@ export function savedTurns(conversation: Conversation, nextId: () => number): Tu
   }))
 }
 
+/**
+ * The campaign's chat: its turns and draft, kept in the chat store so they survive leaving the
+ * screen, and the actions that send, tap, run a Prep action, stop or start anew.
+ */
 export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () => void } = {}) {
   const store = useChatStore()
   const campaignId = campaign.id
   const key = conversationKey(campaign)
   const state = useSyncExternalStore(store.subscribe, () => store.get(key))
+  /** Apply an action to this campaign's chat in the store. */
   const dispatch = useCallback((action: Action) => store.dispatch(key, action), [store, key])
   const controller = useRef<AbortController | null>(null)
 
+  /** Keep what's typed in the message box. */
   const setDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), [dispatch])
 
   // Leaving the screen (another campaign, another page) stops a reply still
@@ -193,6 +199,7 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     [onFailure, store, dispatch],
   )
 
+  /** Send the draft as the DM's message (with earlier turns, when it starts a new saved chat). */
   const send = useCallback(async () => {
     const text = state.draft
     if (!text.trim() || state.streaming || !state.loaded) return
@@ -244,12 +251,14 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
     return () => clearTimeout(timer)
   }, [state.sendWhenShown, state.streaming, store, key, dispatch, send])
 
+  /** Stop the reply streaming in; what arrived stays, marked stopped. */
   const stop = useCallback(() => controller.current?.abort(), [])
   /** Start a fresh conversation; the one before stays in the saved history. */
   const newChat = useCallback(() => {
     if (state.streaming) return
     dispatch({ type: 'new' })
   }, [state.streaming, dispatch])
+  /** Clear the chat's last failure. */
   const clearProblem = useCallback(() => dispatch({ type: 'problem', problem: null }), [dispatch])
 
   return { ...state, setDraft, send, tap, runAction, stop, clearProblem, newChat }

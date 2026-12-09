@@ -29,6 +29,7 @@ SHARED_DEPENDENCIES: list[params.Depends] = []
 
 
 def build_api_router() -> APIRouter:
+    """The /api router: every feature's routes under the shared dependencies."""
     router = APIRouter(prefix="/api", dependencies=SHARED_DEPENDENCIES)
     router.include_router(access.router)
     router.include_router(status.router)

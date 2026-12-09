@@ -1,3 +1,6 @@
+"""The lore API: create, read, update, delete and list entries, with aliases, tags, fields and
+links."""
+
 import json
 
 import pytest

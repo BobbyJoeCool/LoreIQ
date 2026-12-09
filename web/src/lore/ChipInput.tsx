@@ -17,6 +17,10 @@ type Props = {
   hint?: string
 }
 
+/**
+ * A list of chips (aliases or tags) with a box to type the next one, a remove button on each, and
+ * suggestions. Says when the list is full.
+ */
 export function ChipInput(props: Props) {
   const { label, noun, values, onChange, pending, onPendingChange, limit, suggestions, hint } = props
   const inputId = useId()
@@ -24,6 +28,7 @@ export function ChipInput(props: Props) {
   const hintId = useId()
   const full = values.length >= limit
 
+  /** Enter adds what's typed as a chip instead of submitting the form. */
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== 'Enter') return
     event.preventDefault() // Enter adds a chip; it doesn't submit the form.

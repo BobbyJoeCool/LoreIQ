@@ -30,19 +30,23 @@ def save(run: EvalRun, folder: Path) -> tuple[Path, Path]:
 
 
 def checks_passed(case: dict[str, Any]) -> tuple[int, int]:
+    """A case's passed checks and all its checks, across its runs."""
     passed = sum(c["passed"] for run in case["runs"] for c in run["checks"])
     return passed, sum(len(run["checks"]) for run in case["runs"])
 
 
 def first_tokens(case: dict[str, Any]) -> list[float]:
+    """A case's time to first token in each run that got one."""
     return [r["first_token_seconds"] for r in case["runs"] if r["first_token_seconds"] is not None]
 
 
 def totals(case: dict[str, Any]) -> list[float]:
+    """A case's total time in each run."""
     return [r["total_seconds"] for r in case["runs"]]
 
 
 def run_totals(data: dict[str, Any]) -> dict[str, Any]:
+    """A run's passed and total checks, and its median first-token and total times."""
     cases = data["results"]
     passed = sum(checks_passed(c)[0] for c in cases)
     count = sum(checks_passed(c)[1] for c in cases)
@@ -55,10 +59,12 @@ def run_totals(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def seconds(value: float | None) -> str:
+    """A time for the report, or a dash when there is none."""
     return "—" if value is None else f"{value:.1f} s"
 
 
 def score(passed: int, count: int) -> str:
+    """Checks passed as "n/m (p%)"."""
     return f"{passed}/{count}" + (f" ({round(100 * passed / count)}%)" if count else "")
 
 
@@ -68,6 +74,7 @@ def quoted(text: str) -> list[str]:
 
 
 def cell(text: str) -> str:
+    """Text made safe for a Markdown table cell."""
     return text.replace("|", "\\|").replace("\n", " ")
 
 
@@ -75,6 +82,8 @@ def cell(text: str) -> str:
 
 
 def render(data: dict[str, Any]) -> str:
+    """A run as a Markdown report: its settings, totals, each case's checks and times, and every
+    reply."""
     overall = run_totals(data)
     groups = ", ".join(f"{g} ({h})" for g, h in data["cases"].items())
     lines = [
@@ -158,10 +167,12 @@ def compare(a: dict[str, Any], b: dict[str, Any], a_file: str = "", b_file: str 
     a_name, b_name = "A", "B"
 
     def setting(label: str, a_value: str, b_value: str) -> str:
+        """A settings row of the comparison, marked when the two runs differ."""
         changed = " (changed)" if a_value != b_value else ""
         return f"| {label} | {cell(a_value)} | {cell(b_value)}{changed} |"
 
     def groups(data: dict[str, Any]) -> str:
+        """A run's case groups with their file digests."""
         return ", ".join(f"{g} ({h})" for g, h in data["cases"].items())
 
     ta, tb = run_totals(a), run_totals(b)

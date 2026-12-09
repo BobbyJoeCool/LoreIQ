@@ -23,6 +23,7 @@ FALLBACK_TYPE = "other"
 
 
 def fold(text: str) -> str:
+    """For comparing folder names and tags: Unicode-normalized and case-folded."""
     return nfc(text).casefold()
 
 
@@ -34,6 +35,7 @@ class ClassifyRules:
     dm_only_tags: tuple[str, ...]
 
     def __post_init__(self) -> None:
+        """Refuse a mapping that names a lore type LoreIQ doesn't have."""
         for lore_type in [*self.folder_types.values(), *self.tag_types.values()]:
             if lore_type not in LORE_TYPES:
                 raise ValueError(f"Unknown lore type in the vault mapping: {lore_type}")
@@ -56,6 +58,7 @@ def default_classify_rules() -> ClassifyRules:
 
 @cache
 def rules_of(pack: Pack) -> ClassifyRules:
+    """The pack's vault mapping as classification rules."""
     return classify_rules_from(pack.vault)
 
 
@@ -72,6 +75,8 @@ def folders_of(path: str) -> list[str]:
 
 
 def classify(path: str, tags: list[str], rules: ClassifyRules | None = None) -> Classification:
+    """A vault note's lore type and whether it's DM only, from its folders and tags. A tag's type
+    wins over a folder's; either a DM-only folder or tag makes it DM only."""
     rules = rules or default_classify_rules()
     folders = folders_of(path)
     folder_types = {fold(folder): kind for folder, kind in rules.folder_types.items()}

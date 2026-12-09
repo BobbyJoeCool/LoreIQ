@@ -1,3 +1,4 @@
+// Unit tests for ChatStore: each campaign's conversation, kept apart, and its subscribers.
 import { describe, expect, it, vi } from 'vitest'
 import { initialState } from './chatState'
 import { ChatStore, conversationKey } from './chatStore'

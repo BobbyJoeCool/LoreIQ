@@ -1,3 +1,4 @@
+// Unit tests for Settings' Ollama section: its state, Start and Stop.
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'

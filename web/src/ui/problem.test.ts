@@ -1,3 +1,4 @@
+// Unit tests for problemBanner: what a failed request says, and Retry.
 import { describe, expect, it } from 'vitest'
 import { ApiError, ApiUnreachableError } from '../api/client'
 import { problemBanner } from './problem'

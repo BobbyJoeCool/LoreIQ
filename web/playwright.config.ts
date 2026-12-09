@@ -1,3 +1,4 @@
+// Playwright's configuration: the E2E stacks (described below) and the projects that run on each.
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
@@ -37,6 +38,7 @@ const ollamaDataDir = join(tmpdir(), 'loreiq-e2e-ollama')
 // Its own build folder, so E2E never overwrites the web/dist that `loreiq` serves.
 const uiDir = join(import.meta.dirname, '.e2e', 'dist')
 
+/** One API server for a stack: its port, Ollama, data folder and models, serving the built UI. */
 const api = (
   port: number,
   ollamaUrl: string,

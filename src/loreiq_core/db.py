@@ -93,6 +93,7 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def user_version(connection: sqlite3.Connection) -> int:
+    """The schema version SQLite has recorded (PRAGMA user_version), the last migration applied."""
     return connection.execute("PRAGMA user_version").fetchone()[0]
 
 
@@ -177,6 +178,7 @@ def backup(connection: sqlite3.Connection, folder: Path, version: int) -> Path:
 
 
 def database_path(data_dir: Path) -> Path:
+    """Where the database file lives in the data folder."""
     return data_dir / DB_FILENAME
 
 

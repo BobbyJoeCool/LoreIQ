@@ -1,3 +1,6 @@
+"""Building and starting the app: logging, the database at startup, and closing the model client
+on shutdown."""
+
 import logging
 import sqlite3
 

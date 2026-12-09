@@ -9,6 +9,10 @@ type Props = {
   onStarted?: () => void
 }
 
+/**
+ * The Start Ollama button beside a problem that says Ollama is down, shown only where LoreIQ can
+ * start it. Reports a failed start beside the button.
+ */
 export function StartOllama({ onStarted }: Props) {
   const ollama = useOllama()
   const start = useStartOllama()

@@ -36,10 +36,12 @@ const MODES: { mode: Mode; title: string; blurb: string }[] = [
 
 /** The same model, whether or not the name spells out ":latest" (as Ollama treats it). */
 function sameModel(a: string, b: string): boolean {
+  /** A model name with its tag, adding ":latest" when it has none. */
   const full = (name: string) => (name.includes(':') ? name : `${name}:latest`)
   return full(a) === full(b)
 }
 
+/** The Settings tab: the models for Live and Prep, Ollama, and phone access. */
 export function SettingsScreen() {
   const settings = useModelSettings()
   const device = useDevice()
@@ -76,6 +78,7 @@ type ModelsProps = {
   onRetry: () => void
 }
 
+/** The Models section: a card for each mode, or why the installed models can't be listed. */
 function Models({ settings, device, retrying, onRetry }: ModelsProps) {
   const canChange = device === 'mac'
   const headingId = useId()
@@ -146,6 +149,10 @@ type ModeCardProps = {
   canChange: boolean
 }
 
+/**
+ * One mode's card: its model and keep-alive (changeable on the Mac), whether the model fits in
+ * memory, and a Saved note or error beside it.
+ */
 function ModeCard({
   mode,
   title,
@@ -165,6 +172,7 @@ function ModeCard({
     sameModel(current.model, current.default_model) &&
     current.keep_alive === current.default_keep_alive
 
+  /** Save a change to this mode's settings. */
   const save = (fields: ModeChange) => change.mutate({ mode, change: fields })
 
   return (

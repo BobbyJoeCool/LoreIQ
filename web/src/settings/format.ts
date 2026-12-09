@@ -9,8 +9,10 @@ const KEEP_ALIVE_LABELS: Record<KeepAlive, string> = {
   '2h': '2 hours',
 }
 
+/** A keep-alive as words, such as "30 minutes". */
 export const keepAliveLabel = (keepAlive: KeepAlive) => KEEP_ALIVE_LABELS[keepAlive]
 
+/** A size in GB: one decimal under 10, whole above. */
 const round = (value: number) => `${value < 10 ? value.toFixed(1) : Math.round(value)} GB`
 
 /** Bytes as gigabytes, the way `ollama list` shows model sizes (1 GB = 10⁹ bytes). */

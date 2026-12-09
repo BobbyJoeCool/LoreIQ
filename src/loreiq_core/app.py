@@ -57,6 +57,8 @@ def create_app(
         # At server startup, not in create_app: building the app without serving it
         # (generating the OpenAPI schema) must never create or migrate a database.
         # A database LoreIQ can't use stops startup here, with its message.
+        """Server startup and shutdown: migrate the database and start the background workers, then
+        stop them in order."""
         migrate(db_path)
         indexer.start()  # also embeds whatever an earlier run left
         if watch_vaults:

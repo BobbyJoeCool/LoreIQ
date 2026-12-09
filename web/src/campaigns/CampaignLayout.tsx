@@ -9,6 +9,7 @@ import pageStyles from '../ui/Page.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
 import { parseCampaignId } from './campaign'
 
+/** The route for one campaign: its screens, or Campaign not found for an id that can't be one. */
 export function CampaignLayout() {
   const id = parseCampaignId(useParams().campaignId)
   if (id === null) return <CampaignNotFound />
@@ -16,6 +17,7 @@ export function CampaignLayout() {
   return <CampaignScope key={id} id={id} />
 }
 
+/** Loads the campaign, records it as opened once loaded, and hands it to the campaign's screens. */
 function CampaignScope({ id }: { id: number }) {
   const campaign = useCampaign(id)
   const { mutate: markOpened } = useOpenCampaign()
@@ -45,6 +47,7 @@ function CampaignScope({ id }: { id: number }) {
   )
 }
 
+/** The page for a campaign that doesn't exist, with a link to the list. */
 function CampaignNotFound() {
   return (
     <Page>

@@ -1,3 +1,4 @@
+// Renders Markdown (replies, lore notes) as HTML, with app links going through the router.
 import Markdown, { type Components } from 'react-markdown'
 import { Link } from 'react-router'
 import styles from './MarkdownView.module.css'

@@ -1,3 +1,4 @@
+// Unit tests for readJsonLines, however the stream's bytes are split.
 import { describe, expect, it } from 'vitest'
 import { byteStream, everyOffset, ndjson } from '../test/streams'
 import { readJsonLines, StreamParseError } from './ndjson'

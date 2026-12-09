@@ -2,9 +2,35 @@
 
 Local, private AI co-DM for tabletop RPGs. Reads your Obsidian campaign notes and gives instant NPCs, hooks, and session recaps. Runs fully offline with Ollama.
 
-> **Demo:** screenshots and short GIFs of the main screens go here at v1.0.0.
+![The Chat tab: a reply about the campaign's lore, with the notes it used listed underneath](docs/media/screen-chat.webp)
 
-**Status:** in development. v1 is being built in phases, tracked in [GitHub Issues](https://github.com/BobbyJoeCool/LoreIQ/issues).
+**Status:** v1.0.0. See the [changelog](CHANGELOG.md) for what's in each release, and [GitHub Issues](https://github.com/BobbyJoeCool/LoreIQ/issues) for what's being worked on.
+
+## See it in action
+
+<table>
+  <tr>
+    <td width="30%" valign="top">
+      <img src="docs/media/flow-live-phone.webp" alt="On a phone, a tap on NPC gives three short NPC ideas from the campaign's lore">
+      <p><b>Live at the table.</b> One tap on a phone, three options in seconds.</p>
+    </td>
+    <td valign="top">
+      <img src="docs/media/flow-chat.webp" alt="A question in the chat streams a reply, then lists the notes it used">
+      <p><b>Chat with sources.</b> The reply streams in, then names the notes it drew on.</p>
+      <img src="docs/media/flow-prep.webp" alt="The Consequences Prep action turns what the party did into fallout for the next session">
+      <p><b>Prep actions.</b> Consequences, loose threads, stress tests and more, between sessions.</p>
+    </td>
+  </tr>
+</table>
+
+### Screens
+
+| | |
+| --- | --- |
+| ![The Live tab on a desktop: the feed of cards above the quick buttons](docs/media/screen-live-desktop.webp) **Live:** the quick buttons and their feed | ![A new chat offering the quick buttons and the Prep actions](docs/media/screen-prep.webp) **Prep:** a new chat's quick start and Prep actions |
+| ![The Lore tab: entries with filters, search and the Obsidian vault panel](docs/media/screen-lore.webp) **Lore:** entries, search and the vault | ![A lore entry: its fields, notes and the entries that link to it](docs/media/screen-lore-entry.webp) **A lore entry:** fields, notes and links |
+| ![The History tab: saved chats and Live days, newest first](docs/media/screen-history.webp) **History:** every chat and Live day | ![Settings: each mode's model and keep-alive, Ollama, and phone access](docs/media/screen-settings.webp) **Settings:** models, Ollama and phone access |
+| ![All campaigns: each campaign with its description and lore count](docs/media/screen-campaigns.webp) **Campaigns:** create, switch, back up | <img src="docs/media/screen-live-phone.webp" width="45%" alt="The Live tab on a phone, buttons in thumb reach"> **Live on a phone** |
 
 ## What it does
 

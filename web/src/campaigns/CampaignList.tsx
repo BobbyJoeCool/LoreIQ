@@ -21,6 +21,7 @@ import { loreCount } from './campaign'
 
 type Editing = { kind: 'new' } | { kind: 'rename' | 'delete'; campaign: Campaign } | null
 
+/** The campaigns list: open, create, rename, download, import and (on the Mac) delete campaigns. */
 export function CampaignList() {
   const campaigns = useCampaigns()
   const create = useCreateCampaign()
@@ -28,11 +29,13 @@ export function CampaignList() {
   // Deleting a campaign stays with the Mac running LoreIQ (D72).
   const device = useDevice()
   const [editing, setEditing] = useState<Editing>(null)
+  /** Close the open dialog. */
   const close = () => setEditing(null)
   const importFile = useImportCampaign()
   const picker = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
 
+  /** Import the picked export file and say how it went. */
   async function onPicked(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = '' // so the same file can be picked again

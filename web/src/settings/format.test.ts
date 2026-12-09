@@ -1,3 +1,4 @@
+// Unit tests for how the Settings screen words sizes, memory and keep-alives.
 import { describe, expect, it } from 'vitest'
 import { gigabytes, keepAliveLabel, memoryGigabytes, memoryText, modelLabel } from './format'
 

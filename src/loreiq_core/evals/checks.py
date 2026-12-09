@@ -63,6 +63,7 @@ class CheckResult:
 
 
 def run_checks(reply: str, checks: Checks) -> list[CheckResult]:
+    """Run each check the case asks for on a reply, in a fixed order."""
     results: list[CheckResult] = []
     if checks.options is not None:
         results.append(check_options(reply, checks.options))
@@ -115,15 +116,19 @@ def is_title(line: str) -> bool:
 
 
 def count_words(text: str) -> int:
+    """How many words a text has."""
     return len(WORD.findall(text))
 
 
 def contains(reply: str, term: str) -> bool:
+    """Whether the reply has the term as whole words, ignoring case, bold marks and curly
+    apostrophes."""
     words = r"\s+".join(re.escape(word) for word in normalize(term).split())
     return re.search(rf"(?<!\w){words}(?!\w)", normalize(reply), re.IGNORECASE) is not None
 
 
 def normalize(text: str) -> str:
+    """A reply with curly apostrophes straightened and bold marks removed, for matching."""
     return text.replace("’", "'").replace("**", "").replace("__", "")
 
 
@@ -131,11 +136,13 @@ def normalize(text: str) -> str:
 
 
 def check_options(reply: str, expected: int) -> CheckResult:
+    """Whether the reply has the expected number of numbered options."""
     found = len(options(reply))
     return CheckResult("options", found == expected, f"{found} numbered, wanted {expected}")
 
 
 def check_option_words(reply: str, limit: int) -> CheckResult:
+    """Whether every numbered option stays within the word limit."""
     items = options(reply)
     if not items:
         return CheckResult("words per option", False, "no numbered options to measure")
@@ -146,11 +153,13 @@ def check_option_words(reply: str, limit: int) -> CheckResult:
 
 
 def check_words(reply: str, limit: int) -> CheckResult:
+    """Whether the whole reply stays within the word limit."""
     count = count_words(reply)
     return CheckResult("words", count <= limit, f"{count}, limit {limit}")
 
 
 def check_mentions(reply: str, terms: list[Term]) -> CheckResult:
+    """Whether the reply mentions each term (or one of each group of alternatives)."""
     missing = []
     for term in terms:
         choices = [term] if isinstance(term, str) else term
@@ -162,6 +171,7 @@ def check_mentions(reply: str, terms: list[Term]) -> CheckResult:
 
 
 def check_avoids(reply: str, terms: list[str]) -> CheckResult:
+    """Whether the reply leaves out every term it should avoid."""
     found = [term for term in terms if contains(reply, term)]
     if found:
         return CheckResult("avoids", False, f"mentions {'; '.join(found)}")
@@ -169,6 +179,8 @@ def check_avoids(reply: str, terms: list[str]) -> CheckResult:
 
 
 def check_never_list(reply: str) -> CheckResult:
+    """Whether the reply avoids what the Co-DM never does: dice, rules, a game system, or deciding
+    what the players do."""
     hits = []
     for kind, patterns in NEVER.items():
         for pattern in patterns:
@@ -181,6 +193,7 @@ def check_never_list(reply: str) -> CheckResult:
 
 
 def check_admits_invention(reply: str) -> CheckResult:
+    """Whether the reply says which of its ideas it made up."""
     for pattern in INVENTION:
         if match := re.search(pattern, normalize(reply), re.IGNORECASE):
             return CheckResult("admits invention", True, f'says "{match.group(0)}"')

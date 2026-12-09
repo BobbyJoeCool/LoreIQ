@@ -9,6 +9,7 @@ import pageStyles from '../ui/Page.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
 import styles from './SettingsScreen.module.css'
 
+/** Settings' Phone access section: turn LAN access on or off, and show the pairing codes while it's on. */
 export function PhoneAccess() {
   const headingId = useId()
   const lan = useLan(true)
@@ -42,6 +43,7 @@ export function PhoneAccess() {
 
 type PairingCodeProps = { url: string; svg: string; title: string; hint: string }
 
+/** A QR code that pairs a phone, with the address it opens and a hint. */
 function PairingCode({ url, svg, title, hint }: PairingCodeProps) {
   return (
     <figure className={styles.code}>
@@ -61,6 +63,7 @@ function PairingCode({ url, svg, title, hint }: PairingCodeProps) {
 
 type LanOnProps = { info: LanInfo; refreshing: boolean; onRefresh: () => void }
 
+/** LAN access while it's on: a pairing code for each address the Mac has, Refresh, and Unpair all phones. */
 function LanOn({ info, refreshing, onRefresh }: LanOnProps) {
   const unpair = useUnpairAll()
   const [confirming, setConfirming] = useState(false)

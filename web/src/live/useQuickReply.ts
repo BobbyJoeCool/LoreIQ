@@ -23,6 +23,10 @@ const STOPPED_POLL_MS = 250
 
 type Pages = { pages: LiveCardPage[] }
 
+/**
+ * A Live tap: the card streaming in, then saved into the feed. Keeps the failure for the problem
+ * box, and stops the reply on leaving the screen.
+ */
 export function useQuickReply(campaignId: number, { onFailure }: { onFailure?: () => void } = {}) {
   const queryClient = useQueryClient()
   const [card, setCard] = useState<StreamingCard | null>(null)
@@ -32,6 +36,7 @@ export function useQuickReply(campaignId: number, { onFailure }: { onFailure?: (
 
   useEffect(() => () => controller.current?.abort(), [])
 
+  /** The id of the newest card in the cached feed (0 when there's none). */
   const newest = useCallback(
     () => queryClient.getQueryData<Pages>(key)?.pages[0]?.cards[0]?.id ?? 0,
     [queryClient, key],
@@ -50,6 +55,10 @@ export function useQuickReply(campaignId: number, { onFailure }: { onFailure?: (
     [queryClient, key, newest],
   )
 
+  /**
+   * Tap a button with its context: stream the reply into a card, then reload the feed so the saved
+   * card replaces it. A stop keeps what arrived; a failure saves nothing.
+   */
   const tap = useCallback(
     async (button: string, input: string) => {
       if (controller.current) return
@@ -99,7 +108,9 @@ export function useQuickReply(campaignId: number, { onFailure }: { onFailure?: (
     [campaignId, newest, awaitCard, onFailure],
   )
 
+  /** Stop the reply streaming in. */
   const stop = useCallback(() => controller.current?.abort(), [])
+  /** Clear the last failure. */
   const clearProblem = useCallback(() => setProblem(null), [])
 
   return {

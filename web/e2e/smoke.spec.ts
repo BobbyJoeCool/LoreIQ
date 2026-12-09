@@ -1,3 +1,4 @@
+// Smoke tests: the app loads, the API answers on the same origin, and any app path serves the app.
 import { expect, test } from '@playwright/test'
 
 test.describe('smoke', () => {

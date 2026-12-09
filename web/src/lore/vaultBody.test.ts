@@ -1,3 +1,4 @@
+// Unit tests for readableVaultBody: callouts and wikilinks in a vault note.
 import { describe, expect, it } from 'vitest'
 import { readableVaultBody } from './vaultBody'
 

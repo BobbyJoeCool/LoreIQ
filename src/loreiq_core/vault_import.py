@@ -87,6 +87,7 @@ class ImportJobs:
     """The app's import jobs: at most one running per campaign."""
 
     def __init__(self, db_path: Path, after_import: Callable[[], None] = lambda: None) -> None:
+        """No jobs yet; after_import runs when an import finishes (it wakes the search indexer)."""
         self.db_path = db_path
         self.after_import = after_import  # wakes the search indexer
         self.lock = threading.Lock()
@@ -97,10 +98,12 @@ class ImportJobs:
         self.threads: dict[int, threading.Thread] = {}
 
     def get(self, campaign_id: int) -> ImportJob | None:
+        """The campaign's latest import job, or None."""
         with self.lock:
             return self.jobs.get(campaign_id)
 
     def is_current(self, job: ImportJob) -> bool:
+        """Whether the job is still the campaign's latest (a newer one replaces it)."""
         with self.lock:
             return self.jobs.get(job.campaign_id) is job
 
@@ -120,6 +123,7 @@ class ImportJobs:
         return job
 
     def start_unless_running(self, campaign_id: int, vault_path: str, excludes: list[str]):
+        """Start an import, or return the one already running for the campaign."""
         with self.lock:
             job = self.jobs.get(campaign_id)
         if job is not None and job.state == "running":
@@ -134,12 +138,14 @@ class ImportJobs:
             job.stop_requested.set()
 
     def wait(self, campaign_id: int, timeout: float = STOP_WAIT_SECONDS) -> ImportJob | None:
+        """Wait (up to timeout) for the campaign's job to finish, and return it."""
         job = self.get(campaign_id)
         if job is not None:
             job.finished.wait(timeout)
         return job
 
     def shutdown(self) -> None:
+        """Ask every running import to stop, and wait for their threads."""
         with self.lock:
             jobs = list(self.jobs.values())
             threads = list(self.threads.values())
@@ -153,6 +159,8 @@ class ImportJobs:
 
 
 def run(jobs: ImportJobs, job: ImportJob) -> None:
+    """Run an import job in its thread, recording how it ended (done, stopped or failed) and logging
+    the counts."""
     connection = None
     try:
         connection = connect(jobs.db_path)
@@ -185,6 +193,7 @@ def run(jobs: ImportJobs, job: ImportJob) -> None:
 
 
 def describe(error: Exception) -> str:
+    """What a failed import tells the DM, with how to fix it where there's a fix."""
     if isinstance(error, VaultMissing):
         return (
             "The vault folder isn't there any more. If it moved, set its new path;"
@@ -203,6 +212,8 @@ def describe(error: Exception) -> str:
 
 
 def import_vault(jobs: ImportJobs, job: ImportJob, connection: sqlite3.Connection) -> None:
+    """Import the vault: scan it, read and save new and changed notes, remove notes that are gone,
+    then resolve links. A missing or unreadable folder raises instead, keeping the entries."""
     root = Path(job.vault_path)
     state = folder_state(root)
     if state == "not_allowed":
@@ -344,6 +355,8 @@ def file_hash(stored: str | None) -> str | None:
 def upsert(
     connection: sqlite3.Connection, campaign_id: int, note: VaultNote, rules_key: str
 ) -> None:
+    """Save a note as a vault entry, adding it or updating the one from the same file, with its
+    aliases, tags and links."""
     kind = classify(note.path, note.tags)
     now = utc_now()
     (entry_id,) = connection.execute(

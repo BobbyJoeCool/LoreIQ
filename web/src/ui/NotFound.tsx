@@ -1,7 +1,9 @@
+// The pages for an unknown address and for a screen that crashed.
 import { Link, useRouteError } from 'react-router'
 import { Page } from './Page'
 import styles from './Page.module.css'
 
+/** The page for an address the app doesn't have, with a link to the start page. */
 export function NotFound() {
   return (
     <Page>

@@ -6,6 +6,10 @@ import { useQuickButtons } from '../api/queries'
 import styles from './QuickStart.module.css'
 import { MAX_QUICK_CONTEXT } from './useChat'
 
+/**
+ * The quick buttons under an empty chat: a tap starts the chat with the button's Prep request, and
+ * the typed text goes with it as context (when it's one line).
+ */
 export function QuickStart({
   context,
   disabled,

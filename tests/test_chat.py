@@ -1,3 +1,5 @@
+"""The chat API: the streamed reply, the lore it's given, its errors, and how each turn is saved."""
+
 import asyncio
 import json
 import shutil

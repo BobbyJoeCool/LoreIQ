@@ -91,6 +91,7 @@ def unique_labels(labels: list[str], limit: int, what: str) -> list[str]:
 
 
 def check_fields(fields: list[LoreField]) -> list[LoreField]:
+    """Refuse two fields with the same name, ignoring case."""
     seen: set[str] = set()
     for item in fields:
         if item.key.casefold() in seen:
@@ -105,16 +106,19 @@ class LoreEntryChanges(BaseModel):
     @field_validator("aliases", check_fields=False)
     @classmethod
     def _aliases(cls, value: list[str] | None) -> list[str] | None:
+        """Trim the aliases and refuse duplicates or too many."""
         return None if value is None else unique_labels(value, MAX_ALIASES, "aliases")
 
     @field_validator("tags", check_fields=False)
     @classmethod
     def _tags(cls, value: list[str] | None) -> list[str] | None:
+        """Trim the tags and refuse duplicates or too many."""
         return None if value is None else unique_labels(value, MAX_TAGS, "tags")
 
     @field_validator("fields", check_fields=False)
     @classmethod
     def _fields(cls, value: list[LoreField] | None) -> list[LoreField] | None:
+        """Refuse two fields with the same name."""
         return None if value is None else check_fields(value)
 
 
@@ -141,6 +145,7 @@ class LoreEntryUpdate(LoreEntryChanges):
 
     @model_validator(mode="after")
     def at_least_one(self) -> "LoreEntryUpdate":
+        """Refuse an update that sends nothing, or sends null for a field."""
         if not self.model_fields_set:
             raise ValueError("Send at least one thing to change.")
         for name in self.model_fields_set:
@@ -244,10 +249,12 @@ READ_ONLY = {409: {"model": LoreErrorResponse, "description": "A vault entry: ed
 
 
 def entry_not_found():
+    """The 404 error for a lore entry that isn't in this campaign."""
     return api_error(404, "lore_entry_not_found", "That lore entry doesn't exist.")
 
 
 def read_only():
+    """The 409 error for changing a vault entry, which is edited in Obsidian."""
     return api_error(
         409,
         "lore_entry_read_only",
@@ -262,6 +269,7 @@ def refuse_change(db: sqlite3.Connection, campaign_id: int, entry_id: int):
 
 
 def without(row: sqlite3.Row, *columns: str) -> dict:
+    """A row as a dict, leaving out the given columns."""
     return {key: value for key, value in dict(row).items() if key not in columns}
 
 
@@ -276,6 +284,8 @@ RULE = re.compile(r"^\s*(?:[-*_]\s*){3,}$")
 
 
 def plain_line(line: str) -> str:
+    """A Markdown line as plain text: rules dropped, list and heading marks, links and emphasis
+    removed."""
     if RULE.match(line):
         return ""
     line = LINE_PREFIX.sub("", line)
@@ -301,6 +311,8 @@ def outside_callouts(body: str) -> Iterator[str]:
 
 
 def excerpt(body: str) -> str:
+    """The list's one-line preview of an entry: its first non-empty line of plain text outside
+    callouts, cut to EXCERPT_LENGTH."""
     line = next((plain for raw in outside_callouts(body) if (plain := plain_line(raw))), "")
     return line if len(line) <= EXCERPT_LENGTH else line[: EXCERPT_LENGTH - 1].rstrip() + "…"
 
@@ -365,6 +377,8 @@ def link_aliases(db: sqlite3.Connection, campaign_id: int) -> dict[int, list[str
 
 
 def link_targets(db: sqlite3.Connection, entry_id: int) -> list[LinkTarget]:
+    """The entry's outgoing links, each spelling once in body order, with the entry each one leads
+    to (or None)."""
     seen: dict[str, LinkTarget] = {}
     for target, to_entry in db.execute(
         "SELECT target, to_entry FROM lore_links WHERE from_entry = ? AND target <> ''"
@@ -377,6 +391,7 @@ def link_targets(db: sqlite3.Connection, entry_id: int) -> list[LinkTarget]:
 
 
 def backlinks(db: sqlite3.Connection, entry_id: int) -> list[Backlink]:
+    """The other entries that link to this one, sorted by name."""
     rows = db.execute(
         "SELECT DISTINCT e.id, e.name, e.type FROM lore_links l"
         " JOIN lore_entries e ON e.id = l.from_entry"
@@ -388,6 +403,7 @@ def backlinks(db: sqlite3.Connection, entry_id: int) -> list[Backlink]:
 
 
 def fetch_entry(db: sqlite3.Connection, campaign_id: int, entry_id: int) -> LoreEntry:
+    """A lore entry with its aliases, tags, links and backlinks, or the 404 error."""
     row = db.execute(
         "SELECT * FROM lore_entries WHERE id = ? AND campaign_id = ?", (entry_id, campaign_id)
     ).fetchone()
@@ -409,6 +425,7 @@ def fetch_entry(db: sqlite3.Connection, campaign_id: int, entry_id: int) -> Lore
 
 
 def set_aliases(db: sqlite3.Connection, entry_id: int, aliases: list[str]) -> None:
+    """Replace an entry's aliases."""
     db.execute("DELETE FROM lore_aliases WHERE entry_id = ?", (entry_id,))
     db.executemany(
         "INSERT INTO lore_aliases (entry_id, alias) VALUES (?, ?)",
@@ -434,6 +451,7 @@ def set_tags(db: sqlite3.Connection, campaign_id: int, entry_id: int, tags: list
 
 
 def remove_unused_tags(db: sqlite3.Connection, campaign_id: int) -> None:
+    """Delete the campaign's tags no entry uses any more."""
     db.execute(
         "DELETE FROM tags WHERE campaign_id = ? AND id NOT IN (SELECT tag_id FROM lore_entry_tags)",
         (campaign_id,),
@@ -441,6 +459,7 @@ def remove_unused_tags(db: sqlite3.Connection, campaign_id: int) -> None:
 
 
 def is_missing_campaign(error: sqlite3.IntegrityError) -> bool:
+    """Whether an IntegrityError means the campaign doesn't exist (its foreign key)."""
     return "FOREIGN KEY" in str(error)
 
 
@@ -518,6 +537,7 @@ def list_lore(
 
 @router.post("/campaigns/{campaign_id}/lore", status_code=201, responses=NOT_FOUND)
 def create_lore(campaign_id: int, body: LoreEntryCreate, request: Request, db: Db) -> LoreEntry:
+    """Create a hand-written lore entry, then queue it for the search index."""
     now = utc_now()
     try:
         cursor = db.execute(
@@ -550,6 +570,7 @@ def create_lore(campaign_id: int, body: LoreEntryCreate, request: Request, db: D
 
 @router.get("/campaigns/{campaign_id}/lore/{entry_id}", responses=NOT_FOUND)
 def get_lore(campaign_id: int, entry_id: int, db: Db) -> LoreEntry:
+    """One lore entry, with its aliases, tags, links and backlinks."""
     return fetch_entry(db, campaign_id, entry_id)
 
 
@@ -557,6 +578,7 @@ def get_lore(campaign_id: int, entry_id: int, db: Db) -> LoreEntry:
 def update_lore(
     campaign_id: int, entry_id: int, body: LoreEntryUpdate, request: Request, db: Db
 ) -> LoreEntry:
+    """Change a hand-written lore entry; a vault entry is a 409, a missing one a 404."""
     fields = None if body.fields is None else [item.model_dump() for item in body.fields]
     cursor = db.execute(
         "UPDATE lore_entries SET type = coalesce(?, type), name = coalesce(?, name),"
@@ -593,6 +615,8 @@ def update_lore(
     responses=NOT_FOUND | READ_ONLY,
 )
 def delete_lore(campaign_id: int, entry_id: int, request: Request, db: Db) -> Response:
+    """Delete a hand-written lore entry and its unused tags; a vault entry is a 409, a missing one a
+    404."""
     cursor = db.execute(
         "DELETE FROM lore_entries WHERE id = ? AND campaign_id = ? AND source = 'manual'",
         (entry_id, campaign_id),

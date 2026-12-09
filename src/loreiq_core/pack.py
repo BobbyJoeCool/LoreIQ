@@ -136,6 +136,7 @@ class Template:
 
     @classmethod
     def parse(cls, name: str, text: str) -> "Template":
+        """A template from its text, refusing a lone brace or any placeholder not in SLOTS."""
         found: set[str] = set()
         try:
             parts = list(string.Formatter().parse(text))
@@ -190,18 +191,23 @@ class Pack:
     index_fingerprint: str = ""
 
     def persona(self, mode: Mode) -> str:
+        """The pack's persona for a mode."""
         return self.personas[mode]
 
     def quick_button(self, button_id: str) -> QuickButton | None:
+        """The quick button with this id, or None."""
         return next((b for b in self.quick_buttons if b.id == button_id), None)
 
     def prep_action(self, action_id: str) -> PrepAction | None:
+        """The Prep action with this id, or None."""
         return next((a for a in self.prep_actions if a.id == action_id), None)
 
     def recommends(self, mode: Mode) -> tuple[str, ...]:
+        """The models the pack recommends for a mode, best first."""
         return self.recommended_models.get(mode, ())
 
     def template(self, name: str) -> Template:
+        """The named template; a missing one is a PackError."""
         try:
             return self.templates[name]
         except KeyError:
@@ -218,6 +224,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
     where = f"the {label} pack"
 
     def text(key: str) -> str:
+        """A required text entry of the manifest, trimmed."""
         value = manifest.get(key)
         if not isinstance(value, str) or not value.strip():
             raise PackError(f"{where}: {MANIFEST} needs {key!r} (text)")
@@ -279,6 +286,7 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
 
 
 def fingerprint(vault: Mapping[str, Any]) -> str:
+    """A short digest of the vault mapping, so a changed mapping re-imports every vault."""
     canonical = json.dumps(vault, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
@@ -286,6 +294,7 @@ def fingerprint(vault: Mapping[str, Any]) -> str:
 def file_table(
     manifest: Mapping[str, Any], key: str, where: str, required: bool = True
 ) -> dict[str, str]:
+    """A manifest entry that maps names to files inside the pack."""
     table = manifest.get(key, None if required else {})
     if not isinstance(table, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in table.items()
@@ -295,6 +304,8 @@ def file_table(
 
 
 def resolve(folder: Traversable, path: str, where: str) -> Traversable:
+    """A file inside the pack folder; a path that leaves the folder, or a missing file, is a
+    PackError."""
     parts = path.split("/")
     if not path or path.startswith("/") or any(part in ("", ".", "..") for part in parts):
         raise PackError(f"{where}: {path!r} must be a path inside the pack")
@@ -305,10 +316,13 @@ def resolve(folder: Traversable, path: str, where: str) -> Traversable:
 
 
 def read_text(folder: Traversable, path: str, where: str) -> str:
+    """A text file inside the pack."""
     return resolve(folder, path, where).read_text(encoding="utf-8")
 
 
 def read_json(folder: Traversable, path: str, where: str) -> dict[str, Any]:
+    """A JSON object from a file inside the pack, with a PackError naming the file when it isn't
+    one."""
     if not where:  # the manifest itself: say which folder lacks it
         if not folder.joinpath(path).is_file():
             raise PackError(f"no {MANIFEST} in {folder}")
@@ -325,6 +339,8 @@ def read_json(folder: Traversable, path: str, where: str) -> dict[str, Any]:
 def check_prep_actions(
     items: Any, templates: Mapping[str, Template], where: str
 ) -> tuple[PrepAction, ...]:
+    """The manifest's Prep actions, each checked against its template; any problem is a PackError
+    naming the action."""
     if not isinstance(items, list):
         raise PackError(f"{where}: {MANIFEST}'s 'prep_actions' must be a list")
     actions: list[PrepAction] = []
@@ -367,6 +383,7 @@ def prep_action_problem(action: PrepAction, templates: Mapping[str, Template]) -
 def check_quick_buttons(
     items: Any, templates: Mapping[str, Template], where: str
 ) -> tuple[QuickButton, ...]:
+    """The manifest's quick buttons, each checked; any problem is a PackError naming the button."""
     if not isinstance(items, list):
         raise PackError(f"{where}: {MANIFEST}'s 'quick_buttons' must be a list")
     buttons: list[QuickButton] = []
@@ -413,6 +430,7 @@ def check_models(data: Any, where: str) -> dict[str, tuple[str, ...]]:
 
 
 def check_lore_types(data: Mapping[str, Any], where: str) -> tuple[LoreType, ...]:
+    """The pack's labels for the core lore types, every type once and in order."""
     items = data.get("types")
     if not isinstance(items, list):
         raise PackError(f"{where}: the lore types file needs a 'types' list")
@@ -466,6 +484,8 @@ def installed() -> dict[str, str]:
 
 
 def load_installed(pack_id: str) -> Pack:
+    """Load the installed pack with this id; an unknown id is a PackError listing the installed
+    ones."""
     packages = installed()
     if pack_id not in packages:
         known = ", ".join(sorted(packages)) or "none"
@@ -500,4 +520,5 @@ def active_pack() -> Pack:
 
 
 def lore_type_labels(types: Iterable[LoreType]) -> dict[str, str]:
+    """Each lore type's label, by type."""
     return {item.type: item.label for item in types}

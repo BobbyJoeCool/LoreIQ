@@ -49,6 +49,7 @@ class ModelNotFound(ModelError):
     """The runtime is up, but the requested model isn't installed."""
 
     def __init__(self, model: str) -> None:
+        """The error for a model Ollama doesn't have, keeping the model's name."""
         super().__init__(f'The model "{model}" isn\'t installed.')
         self.model = model
 
@@ -98,6 +99,7 @@ def is_installed(model: str, installed: Sequence[str]) -> bool:
     ":latest", the way Ollama resolves it ("fake-model" == "fake-model:latest")."""
 
     def full(name: str) -> str:
+        """A model name with its tag, ":latest" when none is given, as Ollama lists them."""
         return name if ":" in name else f"{name}:latest"
 
     return full(model) in {full(name) for name in installed}

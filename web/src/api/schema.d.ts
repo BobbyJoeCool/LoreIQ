@@ -431,7 +431,10 @@ export interface paths {
          */
         get: operations["list_campaigns_api_campaigns_get"];
         put?: never;
-        /** Create Campaign */
+        /**
+         * Create Campaign
+         * @description Create a campaign; a name already in use (ignoring case) is a 409.
+         */
         post: operations["create_campaign_api_campaigns_post"];
         delete?: never;
         options?: never;
@@ -446,7 +449,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Campaign */
+        /**
+         * Get Campaign
+         * @description One campaign, with its lore count.
+         */
         get: operations["get_campaign_api_campaigns__campaign_id__get"];
         put?: never;
         post?: never;
@@ -458,7 +464,10 @@ export interface paths {
         delete: operations["delete_campaign_api_campaigns__campaign_id__delete"];
         options?: never;
         head?: never;
-        /** Update Campaign */
+        /**
+         * Update Campaign
+         * @description Rename a campaign or change its description; a name already in use is a 409.
+         */
         patch: operations["update_campaign_api_campaigns__campaign_id__patch"];
         trace?: never;
     };
@@ -496,7 +505,10 @@ export interface paths {
          */
         get: operations["list_lore_api_campaigns__campaign_id__lore_get"];
         put?: never;
-        /** Create Lore */
+        /**
+         * Create Lore
+         * @description Create a hand-written lore entry, then queue it for the search index.
+         */
         post: operations["create_lore_api_campaigns__campaign_id__lore_post"];
         delete?: never;
         options?: never;
@@ -511,15 +523,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Lore */
+        /**
+         * Get Lore
+         * @description One lore entry, with its aliases, tags, links and backlinks.
+         */
         get: operations["get_lore_api_campaigns__campaign_id__lore__entry_id__get"];
         put?: never;
         post?: never;
-        /** Delete Lore */
+        /**
+         * Delete Lore
+         * @description Delete a hand-written lore entry and its unused tags; a vault entry is a 409, a missing one a
+         *     404.
+         */
         delete: operations["delete_lore_api_campaigns__campaign_id__lore__entry_id__delete"];
         options?: never;
         head?: never;
-        /** Update Lore */
+        /**
+         * Update Lore
+         * @description Change a hand-written lore entry; a vault entry is a 409, a missing one a 404.
+         */
         patch: operations["update_lore_api_campaigns__campaign_id__lore__entry_id__patch"];
         trace?: never;
     };
@@ -550,7 +572,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Pack */
+        /**
+         * Get Pack
+         * @description The active pack: its lore type labels, quick buttons and Prep actions, for the UI.
+         */
         get: operations["get_pack_api_pack_get"];
         put?: never;
         post?: never;

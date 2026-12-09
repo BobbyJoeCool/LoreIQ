@@ -1,3 +1,4 @@
+// The banner that reports a problem (server or Ollama down, a reply that failed) with Retry.
 import type { ReactNode } from 'react'
 import type { Banner } from '../chat/bannerMessage'
 import styles from './StatusBanner.module.css'
@@ -17,6 +18,10 @@ function withCode(text: string) {
   )
 }
 
+/**
+ * The problem banner, with Retry (showing Checking… while it checks) and any other fix beside it;
+ * nothing without a problem.
+ */
 export function StatusBanner({ banner, checking, onRetry, action }: Props) {
   if (!banner) return null
   return (

@@ -1,3 +1,6 @@
+"""The Ollama client: listing models, streaming chat replies, embeddings, and how each failure
+is reported."""
+
 import json
 from collections.abc import AsyncIterator, Callable
 

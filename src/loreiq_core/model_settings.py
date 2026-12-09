@@ -63,6 +63,7 @@ class ModeConfig:
     num_predict: int | None
 
     def options(self) -> RunOptions:
+        """The Ollama options for a request in this mode."""
         return RunOptions(
             num_ctx=self.num_ctx, num_predict=self.num_predict, keep_alive=self.keep_alive
         )
@@ -76,10 +77,13 @@ def defaults(mode: Mode, settings: Settings) -> tuple[str, KeepAlive]:
 
 
 def saved(connection: sqlite3.Connection) -> dict[str, str]:
+    """Every saved app setting, by key."""
     return dict(connection.execute("SELECT key, value FROM app_settings").fetchall())
 
 
 def config_from(mode: Mode, settings: Settings, rows: dict[str, str]) -> ModeConfig:
+    """A mode's model and options: the saved choice where there is one, else the default from
+    settings."""
     model, keep_alive = defaults(mode, settings)
     stored = rows.get(f"{mode}.keep_alive", keep_alive)
     # Anything else is a value another version of LoreIQ saved: use the default.
@@ -105,6 +109,7 @@ def mode_config(mode: Mode, settings: Settings, db_path: Path) -> ModeConfig:
 
 
 def request_config(mode: Mode, request: Request) -> ModeConfig:
+    """The mode's model and options, as the request's app has them now."""
     return mode_config(mode, request.app.state.settings, request.app.state.db_path)
 
 
@@ -196,6 +201,8 @@ def memory_check(
 
 
 async def describe(request: Request, chat_model: ChatModel) -> ModelSettings:
+    """What the Settings screen shows: each mode's model and keep-alive with their defaults, the
+    installed models, and whether Ollama could list them."""
     settings = request.app.state.settings
     pack = active_pack()
     connection = connect(request.app.state.db_path)
@@ -217,6 +224,8 @@ async def describe(request: Request, chat_model: ChatModel) -> ModelSettings:
     chat_models = await chatting(chat_model, installed or [])
 
     def mode_settings(mode: Mode) -> ModeSettings:
+        """One mode's settings, with whether its model is installed (None when Ollama couldn't list
+        them)."""
         config = configs[mode]
         model, keep_alive = defaults(mode, settings)
         return ModeSettings(
@@ -259,6 +268,7 @@ async def chatting(chat_model: ChatModel, models: list[InstalledModel]) -> list[
     results: dict[str, bool] = {}
 
     async def check(name: str) -> None:
+        """Record whether Ollama can chat with the named model."""
         results[name] = await chat_model.can_chat(name)
 
     async with anyio.create_task_group() as group:
@@ -354,6 +364,7 @@ async def warm(
 
 
 def missing_message(mode: Mode, model: str) -> str:
+    """The message for a mode whose model isn't installed, with the command that installs it."""
     return (
         f'The {MODE_LABELS[mode]} model "{model}" isn\'t installed. Pick another in Settings,'
         f" or run `ollama pull {model}`."

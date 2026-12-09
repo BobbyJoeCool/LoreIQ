@@ -13,6 +13,10 @@ import styles from './LoreList.module.css'
 import { lorePath, useLoreCampaign } from './useLoreCampaign'
 import { VaultPanel } from './VaultPanel'
 
+/**
+ * The Lore tab: the entries, filtered by type, tag and search (kept in the URL), with New entry and
+ * the vault panel.
+ */
 export function LoreList() {
   const campaign = useLoreCampaign()
   const [params, setParams] = useSearchParams()
@@ -34,6 +38,10 @@ export function LoreList() {
   useEffect(() => {
     requested.current = null
   }, [params])
+  /**
+   * Set or clear one filter in the URL, keeping the others (including ones set a moment ago and not
+   * yet in the URL).
+   */
   const setFilter = (key: keyof LoreFilters, value: string | undefined) => {
     const next = new URLSearchParams(requested.current ?? params)
     if (value) next.set(key, value)
@@ -46,6 +54,7 @@ export function LoreList() {
 
   if (types.isPending || entries.isPending) return <Loading what="lore" />
   if (types.isError || entries.isError) {
+    /** Load the types and the entries again. */
     const retry = () => void Promise.all([types.refetch(), entries.refetch()])
     return (
       <Page>
@@ -169,6 +178,7 @@ export function LoreList() {
   )
 }
 
+/** An entry in the list: its name (a link), badges, aliases, type and tags. */
 function EntryRow({ campaignId, entry }: { campaignId: number; entry: LoreEntrySummary }) {
   return (
     <li className={styles.item}>

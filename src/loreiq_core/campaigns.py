@@ -36,6 +36,7 @@ class CampaignUpdate(BaseModel):
 
     @model_validator(mode="after")
     def something_to_change(self) -> "CampaignUpdate":
+        """Refuse an update that changes nothing."""
         if self.name is None and self.description is None:
             raise ValueError("Send a name, a description, or both")
         return self
@@ -77,6 +78,7 @@ SELECT = """
 
 
 def fetch(db: sqlite3.Connection, campaign_id: int) -> Campaign:
+    """The campaign with its lore count, or the 404 error."""
     row = db.execute(SELECT + " WHERE c.id = ?", (campaign_id,)).fetchone()
     if row is None:
         raise api_error(404, "campaign_not_found", "That campaign doesn't exist.")
@@ -84,10 +86,12 @@ def fetch(db: sqlite3.Connection, campaign_id: int) -> Campaign:
 
 
 def name_taken(name: str):
+    """The 409 error for a name another campaign already has."""
     return api_error(409, "campaign_name_taken", f'A campaign called "{name}" already exists.')
 
 
 def is_name_clash(error: sqlite3.IntegrityError) -> bool:
+    """Whether an IntegrityError is the unique campaign name."""
     return "UNIQUE" in str(error) and "campaigns.name" in str(error)
 
 
@@ -106,6 +110,7 @@ def list_campaigns(db: Db) -> list[Campaign]:
 
 @router.post("", status_code=201, responses=NAME_TAKEN)
 def create_campaign(body: CampaignCreate, db: Db) -> Campaign:
+    """Create a campaign; a name already in use (ignoring case) is a 409."""
     now = utc_now()
     try:
         cursor = db.execute(
@@ -122,6 +127,7 @@ def create_campaign(body: CampaignCreate, db: Db) -> Campaign:
 
 @router.get("/{campaign_id}", responses=NOT_FOUND)
 def get_campaign(campaign_id: int, db: Db) -> Campaign:
+    """One campaign, with its lore count."""
     return fetch(db, campaign_id)
 
 
@@ -129,6 +135,7 @@ def get_campaign(campaign_id: int, db: Db) -> Campaign:
 def update_campaign(campaign_id: int, body: CampaignUpdate, db: Db) -> Campaign:
     # One UPDATE: the name clash comes back as an IntegrityError, so there's no
     # read to race with another request.
+    """Rename a campaign or change its description; a name already in use is a 409."""
     try:
         cursor = db.execute(
             "UPDATE campaigns SET name = coalesce(?, name),"

@@ -20,9 +20,11 @@ import type {
 
 type Call = { method: string; path: string; body: unknown }
 
+/** An API error response, shaped like the server's. */
 const error = (status: number, code: string, message: string) =>
   Response.json({ detail: { code, message } }, { status })
 
+/** A campaign for a test, with the given fields over plain defaults. */
 export function campaign(id: number, name: string, extra: Partial<Campaign> = {}): Campaign {
   const at = '2026-12-04T10:00:00.000Z'
   return {
@@ -43,6 +45,7 @@ export const loreTypes: LoreType[] = [
   { type: 'faction', label: 'Faction', suggested_fields: [] },
 ]
 
+/** A lore entry for a test, with the given fields over plain defaults. */
 export function entry(id: number, campaignId: number, name: string, extra: Partial<LoreEntry> = {}): LoreEntry {
   const at = '2026-12-04T10:00:00.000Z'
   return {
@@ -68,6 +71,7 @@ export function entry(id: number, campaignId: number, name: string, extra: Parti
   }
 }
 
+/** A campaign's vault status before a vault is connected. */
 export function noVault(): VaultStatus {
   return {
     path: null,
@@ -156,6 +160,7 @@ function renamedTitle(body: Record<string, unknown>): string | null {
   return title && title.length <= 80 ? title : null
 }
 
+/** A day of Live cards for a test. */
 export function liveDay(id: number, title: string | null, startedAt: string, cards: LiveCard[]): LiveDay {
   return {
     id,
@@ -189,6 +194,7 @@ export function savedChat(id: number, title: string, updatedAt: string, extra: P
   }
 }
 
+/** Model settings for a test, with both modes' models installed. */
 export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings {
   return {
     prep: {
@@ -218,6 +224,10 @@ export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings
   }
 }
 
+/**
+ * A fake LoreIQ API in place of fetch, for unit tests. It keeps campaigns, lore, chats, Live cards,
+ * vaults and settings in memory, records each call, and can be set to fail, hang or be down.
+ */
 export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   const state = {
     campaigns: initial.map((item) => ({ ...item })),
@@ -279,6 +289,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   let nextCardId = 1000
   let nextConversationId = 500
   let nextDayId = 700
+  /** The campaign's saved chats, starting an empty list the first time. */
   const conversationsOf = (campaignId: number) => {
     if (!state.conversations.has(campaignId)) state.conversations.set(campaignId, [])
     return state.conversations.get(campaignId)!
@@ -286,15 +297,18 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   /** Newest activity first, like the server. */
   const byActivity = (campaignId: number) =>
     [...conversationsOf(campaignId)].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
+  /** The campaign's Live cards, starting an empty list the first time. */
   const cardsOf = (campaignId: number) => {
     if (!state.cards.has(campaignId)) state.cards.set(campaignId, [])
     return state.cards.get(campaignId)!
   }
+  /** A streamed (JSON lines) response of the given lines. */
   const stream = (lines: unknown[]) =>
     new Response(lines.map((item) => JSON.stringify(item)).join('\n') + '\n', {
       headers: { 'Content-Type': 'application/jsonl' },
     })
 
+  /** Answer a Live request (the feed, or a tap), or null when it isn't one. */
   const handleLive = (method: string, path: string, body: Record<string, unknown>): Response | null => {
     const url = new URL(path, 'http://test')
     const match = url.pathname.match(/^\/api\/campaigns\/(\d+)\/(?:live-cards|quick\/([^/]+))$/)
@@ -337,10 +351,12 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     const older = [...cards].reverse().filter((card) => card.id < before)
     return Response.json({ cards: older.slice(0, 50), more: older.length > 50 })
   }
+  /** The campaign's Live days, starting an empty list the first time. */
   const daysOf = (campaignId: number) => {
     if (!state.liveDays.has(campaignId)) state.liveDays.set(campaignId, [])
     return state.liveDays.get(campaignId)!
   }
+  /** Answer a Live day request (list, rename, delete), or null when it isn't one. */
   const handleLiveDays = (method: string, path: string, body: Record<string, unknown>): Response | null => {
     const match = path.match(/^\/api\/campaigns\/(\d+)\/live-days(?:\/(\d+))?$/)
     if (!match || !['GET', 'PATCH', 'DELETE'].includes(method)) return null
@@ -371,14 +387,17 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     const sorted = [...days].sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
     return Response.json({ days: sorted.map(({ cards: _cards, ...summary }) => summary) })
   }
+  /** The campaign's vault status, starting with no vault the first time. */
   const vaultOf = (campaignId: number) => {
     if (!state.vaults.has(campaignId)) state.vaults.set(campaignId, noVault())
     return state.vaults.get(campaignId)!
   }
+  /** Remove the campaign's vault entries from the lore. */
   const dropVaultEntries = (campaignId: number) => {
     state.lore = state.lore.filter((item) => !(item.campaign_id === campaignId && item.source === 'vault'))
   }
 
+  /** Answer a vault request (status, set, import, clear), or null when it isn't one. */
   const handleVault = (method: string, path: string, body: Record<string, unknown>): Response | null => {
     const match = path.match(/^\/api\/campaigns\/(\d+)\/vault(\/import)?$/)
     if (!match) return null
@@ -425,6 +444,10 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       ['PATCH', 'DELETE'].includes(method) &&
       /^\/api\/campaigns\/\d+\/(?:conversations|live-days)\/\d+$/.test(path),
   ]
+  /**
+   * Answer the pairing, LAN and Ollama requests, and refuse what this device may not do; null for
+   * anything else.
+   */
   const handleAccess = (method: string, path: string): Response | null => {
     if (path === '/api/access') return Response.json({ device: state.device, lan: state.lan.enabled })
     if (state.device === 'unpaired') {
@@ -462,6 +485,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     return null
   }
 
+  /** Answer a model settings request (read, change, warm), or null when it isn't one. */
   const handleModelSettings = (
     method: string,
     path: string,
@@ -496,8 +520,10 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
 
   let nextId = Math.max(0, ...initial.map((item) => item.id)) + 1
   let nextEntryId = Math.max(0, ...lore.map((item) => item.id)) + 1
+  /** Text as compared, ignoring case. */
   const fold = (text: string) => text.toLowerCase()
 
+  /** Answer a lore request (the pack, types, tags, entries), or null when it isn't one. */
   const handleLore = (method: string, path: string, body: Partial<LoreEntry>): Response | null => {
     if (path === '/api/pack') {
       return Response.json({
@@ -547,8 +573,11 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const type = url.searchParams.get('type')
       const tag = url.searchParams.get('tag')
       const q = fold(url.searchParams.get('q') ?? '')
-      // Like the API: entries a search names first, by name; then those whose text
-      // holds the search as a phrase (the real one ranks every word by BM25).
+      /**
+       * Whether the search is in an entry's name or aliases. Like the API, the list puts those
+       * first, by name, then entries whose text holds the search as a phrase (the real one ranks
+       * every word by BM25).
+       */
       const named = (item: LoreEntry) => [item.name, ...item.aliases].some((name) => fold(name).includes(q))
       const found = own
         .filter((item) => !type || item.type === type)
@@ -583,11 +612,13 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     return new Response(null, { status: 204 })
   }
 
+  /** Whether another campaign already has this name (ignoring case). */
   const taken = (name: string, except?: number) =>
     state.campaigns.some(
       (item) => item.id !== except && item.name.toLowerCase() === name.toLowerCase(),
     )
 
+  /** Answer any request: the handlers above in turn, then campaigns, chats and the rest. */
   const handle = (method: string, path: string, body: Record<string, string>): Response => {
     const loreResponse = handleLore(method, path, body as Partial<LoreEntry>)
     if (loreResponse) return loreResponse
@@ -777,7 +808,10 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     return new Response(null, { status: 405 })
   }
 
-  // An imported campaign file need not be JSON; the route says so.
+  /**
+   * A request body as JSON, or as text when it isn't JSON: an imported campaign file need not be,
+   * and the route says so.
+   */
   const parseBody = (text: string) => {
     try {
       return JSON.parse(text)
