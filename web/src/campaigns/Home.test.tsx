@@ -76,8 +76,9 @@ describe('the start page', () => {
     await act(() => app.router.navigate('/'))
 
     await vi.waitFor(() => expect(app.path()).toBe('/campaigns/2/chat'))
-    const opened = api.calls.filter((call) => call.path.endsWith('/open')).map((call) => call.path)
-    expect(opened).toEqual(['/api/campaigns/1/open', '/api/campaigns/2/open'])
+    // Opening is recorded by an effect just after the page changes.
+    const opened = () => api.calls.filter((call) => call.path.endsWith('/open')).map((call) => call.path)
+    await vi.waitFor(() => expect(opened()).toEqual(['/api/campaigns/1/open', '/api/campaigns/2/open']))
   })
 
   it('keeps a half-filled first-run form through a background refresh', async () => {
