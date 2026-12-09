@@ -93,7 +93,7 @@ A template is a Markdown prompt with placeholders that LoreIQ fills in:
 | `{lore}` | The lore entries found for the request |
 | `{input}` | The DM's one-line context, such as "in the docks", or `nothing` when they gave none |
 | `{choice}` | A Prep action's choice, such as "Encounter" (only in a Prep action's template) |
-| `{names}` | The names the campaign already uses: its lore entries' names, then their aliases, up to 200, or `(none yet)` (only in a quick button's template, so it can ask for new names) |
+| `{names}` | The names the campaign already uses: its lore entries' names, then their aliases, up to 200 and an eighth of the mode's context window (at most 1,000 tokens), or `(none yet)` (only in a quick button's template, so it can ask for new names) |
 
 A quick button's template is the DM's message; the persona (Live's on the Live screen, Prep's at the start of a chat), the campaign and the lore go in the system message, as in the chat. A template that uses `{lore}` gets the lore in its own text instead. The CoDM pack's templates use only `{input}`, and `{names}` in the NPC and Name buttons' templates, which tell the model each name it suggests must be new to the campaign.
 

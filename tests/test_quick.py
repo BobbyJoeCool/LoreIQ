@@ -18,7 +18,7 @@ from loreiq_core.chat import OpenReply, SourcesEvent
 from loreiq_core.db import connect, database_path
 from loreiq_core.pack import active_pack, load
 from loreiq_core.quick import MAX_INPUT, NO_INPUT, quick_messages, save_card
-from loreiq_core.retrieve import Retrieval, RetrievedChunk, RetrievedEntry
+from loreiq_core.retrieve import Retrieval, RetrievedChunk, RetrievedEntry, estimate_tokens
 
 
 def new_campaign(client, name="Vellmark", description="") -> int:
@@ -140,6 +140,27 @@ def test_names_in_use_stop_at_the_cap(client, monkeypatch):
         add_entry(client, campaign, name, "Someone.")
     db_path = client.app.state.db_path  # type: ignore[attr-defined]
     assert quick.names_in_use(db_path, campaign) == ["Abel", "Bram"]
+
+
+def test_names_in_use_fit_their_share_of_the_context_window():
+    long_names = [f"{'Lord ' * 38}{n}" for n in range(200)]  # about 50 tokens each
+    for num_ctx in (2048, 4096, 8192, 32768):
+        kept = quick.fit_names(long_names, num_ctx)
+        budget = min(quick.MAX_NAMES_TOKENS, num_ctx // quick.NAMES_SHARE)
+        assert kept == long_names[: len(kept)]
+        assert 0 < estimate_tokens(", ".join(kept)) <= budget
+        assert estimate_tokens(", ".join(long_names[: len(kept) + 1])) > budget
+
+
+def test_a_long_names_list_is_cut_to_fit_the_live_window(recording, monkeypatch):
+    model, client = recording
+    campaign = new_campaign(client)
+    names = [f"{'Lord ' * 38}{n}" for n in range(200)]
+    monkeypatch.setattr(quick, "names_in_use", lambda *_: names)
+    tap(client, campaign, "npc")
+    listed = model.sent[1].content.split("Names already in use: ", 1)[1].split("\n", 1)[0]
+    assert names[0] in listed
+    assert estimate_tokens(listed) <= 4096 // quick.NAMES_SHARE
 
 
 def test_a_template_that_places_the_lore_itself_gets_it_there():

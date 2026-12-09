@@ -47,7 +47,7 @@ from loreiq_core.model_settings import request_config
 from loreiq_core.models import ChatModel, EmbedModel, Message, ModelError, get_chat_model
 from loreiq_core.pack import Mode, Pack, QuickButton, active_pack
 from loreiq_core.prompt import build_system_prompt, lore_section
-from loreiq_core.retrieve import Retrieval, fold
+from loreiq_core.retrieve import Retrieval, estimate_tokens, fold
 from loreiq_core.settings import Settings
 
 router = APIRouter(tags=["live"])
@@ -61,9 +61,12 @@ PAGE_SIZE = 50
 # that runs past midnight stays one day (D135). Migration 10 uses the same rule.
 DAY_GAP = timedelta(hours=6)
 MAX_PAGE_SIZE = 100
-# How many of the campaign's names a template's {names} lists, at most: about
-# 1,000 tokens, so the lore keeps most of a small context window.
+# How many of the campaign's names a template's {names} lists, at most.
 MAX_NAMES = 200
+# And how much of the mode's context window they may take (an eighth, up to
+# 1,000 tokens), so long names can't crowd out the lore and the template.
+NAMES_SHARE = 8
+MAX_NAMES_TOKENS = 1000
 # What {names} reads when the campaign has none yet.
 NO_NAMES = "(none yet)"
 
@@ -191,6 +194,17 @@ def names_in_use(db_path: Path, campaign_id: int) -> list[str]:
     return [name for key, name in names.items() if key][:MAX_NAMES]
 
 
+def fit_names(names: list[str], num_ctx: int) -> list[str]:
+    """The names, in order, that fit the names' share of the context window."""
+    budget = min(MAX_NAMES_TOKENS, num_ctx // NAMES_SHARE)
+    kept: list[str] = []
+    for name in names:
+        if estimate_tokens(", ".join([*kept, name])) > budget:
+            break
+        kept.append(name)
+    return kept
+
+
 async def quick_lore(
     db_path: Path,
     pack: Pack,
@@ -206,7 +220,9 @@ async def quick_lore(
     persona and template, with the campaign's names when the template lists them.
     The eval set calls this directly, as it does the chat's."""
     template = pack.template(button.template_for(mode))
-    names = names_in_use(db_path, campaign.id) if "names" in template.slots else []
+    names: list[str] = []
+    if "names" in template.slots:
+        names = fit_names(names_in_use(db_path, campaign.id), num_ctx)
     budget = lore_budget(
         campaign,
         [ChatMessage(role="user", content=template.text + text + ", ".join(names))],
