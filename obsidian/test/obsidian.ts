@@ -73,6 +73,16 @@ export class ItemView {
 
 export const MarkdownRenderer = { render: async () => {} }
 
+/** A command as the plugin adds it: a plain callback, or one for the editor. */
+export interface FakeCommand {
+  id: string
+  name: string
+  callback?: () => void
+  checkCallback?: (checking: boolean) => boolean | void
+  editorCallback?: (editor: unknown, view: unknown) => void
+  editorCheckCallback?: (checking: boolean, editor: unknown, view: unknown) => boolean | void
+}
+
 export class Plugin {
   app: { vault: { adapter: unknown }; workspace: FakeWorkspace } = {
     vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus') },
@@ -81,7 +91,8 @@ export class Plugin {
   views = new Map<string, (leaf: unknown) => unknown>()
   ribbon: { icon: string; title: string; callback: () => void }[] = []
   statusBarItems: FakeElement[] = []
-  commands: { id: string; name: string; callback: () => void }[] = []
+  commands: FakeCommand[] = []
+  editorExtensions: unknown[] = []
   async loadData(): Promise<unknown> {
     return null
   }
@@ -92,8 +103,11 @@ export class Plugin {
     this.statusBarItems.push(item)
     return item
   }
-  addCommand(command: { id: string; name: string; callback: () => void }): void {
+  addCommand(command: FakeCommand): void {
     this.commands.push(command)
+  }
+  registerEditorExtension(extension: unknown): void {
+    this.editorExtensions.push(extension)
   }
   registerView(type: string, create: (leaf: unknown) => unknown): void {
     this.views.set(type, create)

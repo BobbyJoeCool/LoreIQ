@@ -1,8 +1,15 @@
 import * as obsidian from 'obsidian'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeElement, FakeLeaf, type FakeWorkspace, notices, SuggestModal } from '../test/obsidian'
+import {
+  type FakeCommand,
+  FakeElement,
+  FakeLeaf,
+  type FakeWorkspace,
+  notices,
+  SuggestModal,
+} from '../test/obsidian'
 import type { CampaignPicker } from './campaignPicker'
-import LoreIQPlugin from './main'
+import LoreIQPlugin, { quickButtons } from './main'
 
 const READY = [
   ['/api/health', 200, { status: 'ok', version: '1.1.0' }],
@@ -20,6 +27,16 @@ const READY = [
         embed_model: 'e',
         embed_model_installed: true,
       },
+    },
+  ],
+  [
+    '/api/pack',
+    200,
+    {
+      quick_buttons: [
+        { id: 'npc', label: 'NPC', icon: '🧑' },
+        { id: 'rumor', label: 'Rumor', icon: '👂' },
+      ],
     },
   ],
 ] as const
@@ -59,6 +76,9 @@ async function loaded(saved: unknown = null): Promise<LoreIQPlugin> {
   return p
 }
 
+const commandsOf = (p: LoreIQPlugin) => (p as unknown as { commands: FakeCommand[] }).commands
+const command = (p: LoreIQPlugin, id: string) => commandsOf(p).find((c) => c.id === id)!
+
 const statusBar = (p: LoreIQPlugin) =>
   (p as unknown as { statusBarItems: FakeElement[] }).statusBarItems[0]
 
@@ -86,8 +106,55 @@ describe('LoreIQPlugin', () => {
 
     expect(statusBar(p).text).toBe('LoreIQ: checking…')
     expect(statusBar(p).classes).toContain('mod-clickable')
-    const ids = (p as unknown as { commands: { id: string }[] }).commands.map((c) => c.id)
-    expect(ids).toEqual(['check-connection', 'choose-campaign', 'open-chat'])
+    expect(commandsOf(p).map((c) => c.id)).toEqual([
+      'check-connection',
+      'choose-campaign',
+      'open-chat',
+      'ask-about-selection',
+      'continue-here',
+      'stop-writing',
+    ])
+    expect((p as unknown as { editorExtensions: unknown[] }).editorExtensions).toHaveLength(1)
+  })
+
+  it("adds a command for each of the pack's quick buttons once LoreIQ answers, each only once", async () => {
+    serve(campaigns('Zaonus'))
+    const p = await loaded()
+
+    await p.refresh()
+    await vi.waitFor(() => expect(command(p, 'quick-rumor')).toBeDefined())
+    await p.refresh()
+    await p.addQuickCommands()
+
+    const quick = commandsOf(p).filter((c) => c.id.startsWith('quick-'))
+    expect(quick.map((c) => [c.id, c.name])).toEqual([
+      ['quick-npc', 'Quick button: NPC'],
+      ['quick-rumor', 'Quick button: Rumor'],
+    ])
+    expect(quick.every((c) => typeof c.editorCallback === 'function')).toBe(true)
+  })
+
+  it("adds no quick button commands while LoreIQ isn't running", async () => {
+    serve(null)
+    const p = await loaded()
+
+    await p.refresh()
+
+    expect(commandsOf(p).some((c) => c.id.startsWith('quick-'))).toBe(false)
+  })
+
+  it('offers Ask about the selection only when text is selected', async () => {
+    const p = await loaded()
+    const ask = command(p, 'ask-about-selection')
+
+    expect(ask.editorCheckCallback!(true, { getSelection: () => '  ' }, {})).toBe(false)
+    expect(ask.editorCheckCallback!(true, { getSelection: () => 'Borin' }, {})).toBe(true)
+  })
+
+  it('offers Stop writing only while LoreIQ is writing', async () => {
+    const p = await loaded()
+
+    expect(command(p, 'stop-writing').checkCallback!(true)).toBe(false)
   })
 
   it('opens the chat panel in the right sidebar, or reveals the one already open', async () => {
@@ -252,5 +319,22 @@ describe('LoreIQPlugin', () => {
     vi.spyOn(obsidian, 'requestUrl').mockResolvedValue(response as never)
     const p = await loaded()
     expect(await p.getJson('http://x/')).toEqual({ status: 200, json: null })
+  })
+})
+
+describe('quickButtons', () => {
+  it("reads the pack's buttons", () => {
+    expect(quickButtons({ status: 200, json: { quick_buttons: [{ id: 'npc', label: 'NPC', icon: '' }] } })).toEqual([
+      { id: 'npc', label: 'NPC', icon: '' },
+    ])
+  })
+
+  it.each([
+    [{ status: 503, json: null }],
+    [{ status: 200, json: null }],
+    [{ status: 200, json: { quick_buttons: 'npc' } }],
+    [{ status: 200, json: { quick_buttons: [{ id: 3 }, null] } }],
+  ])('has none for %j', (response) => {
+    expect(quickButtons(response)).toEqual([])
   })
 })

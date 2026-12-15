@@ -400,7 +400,8 @@ def test_warming_with_ollama_down_is_a_503(make_client, refusing):
 # --- A request can name its mode (for clients other than the web app) -------------------
 
 
-def test_a_quick_button_asked_in_prep_mode_runs_on_preps_model_with_its_own_prompt(recording):
+def test_a_quick_button_asked_in_prep_mode_runs_on_preps_model_with_its_prep_prompt(recording):
+    """As a tap that starts a Prep chat: the Prep persona and the button's Prep template."""
     model, client = recording
     campaign = new_campaign(client)
     change(client, "live", model="fake-small")
@@ -409,7 +410,9 @@ def test_a_quick_button_asked_in_prep_mode_runs_on_preps_model_with_its_own_prom
 
     assert model.model == "fake-model"
     assert model.options == RunOptions(num_ctx=8192, num_predict=None, keep_alive="5m")
-    assert model.sent[0].content.startswith(active_pack().persona("live").rstrip())
+    assert model.sent[0].content.startswith(active_pack().persona("prep").rstrip())
+    prep_template = active_pack().template("npc-prep").text.split("{", 1)[0]
+    assert model.sent[-1].content.startswith(prep_template)
 
 
 def test_a_chat_asked_in_live_mode_runs_on_lives_model_with_the_prep_persona(recording):

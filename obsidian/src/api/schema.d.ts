@@ -273,6 +273,7 @@ export interface paths {
          * Quick
          * @description Stream a quick button's reply and save it as a card when it ends. If the
          *     client disconnects (the DM pressed Stop), the reply so far is saved as stopped.
+         *     With `save: false`, nothing is saved either way.
          */
         post: operations["quick_api_campaigns__campaign_id__quick__button__post"];
         delete?: never;
@@ -320,6 +321,26 @@ export interface paths {
         get: operations["list_recaps_api_campaigns__campaign_id__recaps_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Here
+         * @description Stream the next lines of the DM's note. Nothing is saved.
+         */
+        post: operations["continue_here_api_campaigns__campaign_id__continue_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -865,6 +886,33 @@ export interface components {
              * @enum {string}
              */
             mode?: "prep" | "live";
+            /**
+             * Focus File
+             * @description The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored
+             */
+            focus_file?: string | null;
+        };
+        /** ContinueErrorDetail */
+        ContinueErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "continue_not_offered" | "campaign_not_found";
+            /** Message */
+            message: string;
+        };
+        /** ContinueErrorResponse */
+        ContinueErrorResponse: {
+            detail: components["schemas"]["ContinueErrorDetail"];
+        };
+        /** ContinueRequest */
+        ContinueRequest: {
+            /**
+             * Text
+             * @description The note's text before the cursor, which the reply continues
+             */
+            text: string;
             /**
              * Focus File
              * @description The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored
@@ -1776,7 +1824,7 @@ export interface components {
             input?: string;
             /**
              * Mode
-             * @description Whose model and options answer: Live's (the buttons' own) or Prep's, for a bigger model. The persona and template are the button's either way
+             * @description Live: the button's Live template and persona, with Live's model. Prep: its Prep template and persona, with Prep's model, as a tap that starts a Prep chat
              * @default live
              * @enum {string}
              */
@@ -1786,6 +1834,12 @@ export interface components {
              * @description The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored
              */
             focus_file?: string | null;
+            /**
+             * Save
+             * @description Save the reply as a card in the Live feed. False for a tap whose reply goes elsewhere, such as into a note from the Obsidian plugin
+             * @default true
+             */
+            save?: boolean;
         };
         /**
          * QuickStart
@@ -2770,6 +2824,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_here_api_campaigns__campaign_id__continue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContinueRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/jsonl": unknown;
+                };
+            };
+            /** @description No such campaign, or the pack doesn't offer it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContinueErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Ollama failed before the reply began */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

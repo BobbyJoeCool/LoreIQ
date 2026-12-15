@@ -1,10 +1,22 @@
 // The LoreIQ plugin: a thin client for the LoreIQ server on this Mac. It never calls a model
 // or reads the vault for the Co-DM: the server does both, so the plugin and the web app match.
 
-import { FileSystemAdapter, Notice, Plugin, requestUrl } from 'obsidian'
+import type { EditorView } from '@codemirror/view'
+import {
+  type Editor,
+  FileSystemAdapter,
+  type MarkdownFileInfo,
+  type MarkdownView,
+  Notice,
+  Plugin,
+  requestUrl,
+} from 'obsidian'
 import { CampaignPicker } from './campaignPicker'
-import { CHAT_VIEW, ChatView } from './chat/ChatView'
+import { CHAT_VIEW, ChatView, chatCampaign } from './chat/ChatView'
 import { type CampaignRef, type Connection, checkConnection, nextStep, statusBarText } from './connection'
+import { followStreams } from './editor/streamInsert'
+import { quoteSelection } from './editor/text'
+import { Writer } from './editor/writer'
 import type { GetJson } from './health'
 import { type LoreIQSettings, settingsFromData } from './settings'
 import { LoreIQSettingTab } from './settingsTab'
@@ -21,6 +33,10 @@ export default class LoreIQPlugin extends Plugin {
   private checks = 0
   private latest: Promise<Connection> | null = null
   private readonly connectionListeners = new Set<(connection: Connection) => void>()
+  /** Continue here and the quick buttons, writing into the note. */
+  writer!: Writer
+  /** The quick buttons that have a command, by id. */
+  private readonly quickCommands = new Set<string>()
 
   /** Load the settings, add the settings page, status bar and commands, then check LoreIQ. */
   async onload(): Promise<void> {
@@ -51,8 +67,85 @@ export default class LoreIQPlugin extends Plugin {
       callback: () => void this.openChat(),
     })
 
+    this.addEditorCommands()
+
     this.showStatus()
     this.app.workspace.onLayoutReady(() => void this.refresh())
+  }
+
+  /**
+   * The commands that work in a note. Nothing runs while the DM types: each request starts from a
+   * command (or its hotkey). The quick buttons' commands come once LoreIQ answers (addQuickCommands).
+   */
+  private addEditorCommands(): void {
+    this.writer = new Writer({
+      serverUrl: () => this.settings.serverUrl,
+      campaign: () => chatCampaign(this.connection),
+      explain: () => void this.checkAndExplain(),
+      notice: (message) => new Notice(message, NOTICE_MS),
+      onFailure: () => void this.refresh(),
+    })
+    this.registerEditorExtension(followStreams)
+
+    this.addCommand({
+      id: 'ask-about-selection',
+      name: 'Ask about the selection',
+      editorCheckCallback: (checking, editor) => {
+        const selection = editor.getSelection()
+        if (!selection.trim()) return false
+        if (!checking) void this.askInChat(quoteSelection(selection))
+        return true
+      },
+    })
+    this.addCommand({
+      id: 'continue-here',
+      name: 'Continue here',
+      editorCallback: (editor, view) => {
+        const cm = codeMirror(editor)
+        if (cm) void this.writer.continueHere(cm, view.file?.path ?? null)
+      },
+    })
+    this.addCommand({
+      id: 'stop-writing',
+      name: 'Stop writing',
+      checkCallback: (checking) => {
+        if (!this.writer.busy) return false
+        if (!checking) this.writer.stop()
+        return true
+      },
+    })
+    this.onConnectionChange((connection) => {
+      if (chatCampaign(connection)) void this.addQuickCommands()
+    })
+  }
+
+  /** One command per quick button in the server's pack, added once each (ids stay, for hotkeys). */
+  async addQuickCommands(): Promise<void> {
+    let response: { status: number; json: unknown }
+    try {
+      response = await this.getJson(`${this.settings.serverUrl}/api/pack`)
+    } catch {
+      return // Tried again after the next successful check.
+    }
+    for (const button of quickButtons(response)) {
+      if (this.quickCommands.has(button.id)) continue
+      this.quickCommands.add(button.id)
+      this.addCommand({
+        id: `quick-${button.id}`,
+        name: `Quick button: ${button.label}`,
+        editorCallback: (editor: Editor, view: MarkdownView | MarkdownFileInfo) => {
+          const cm = codeMirror(editor)
+          if (cm) void this.writer.quick(cm, button.id, view.file?.path ?? null)
+        },
+      })
+    }
+  }
+
+  /** Open the chat panel with `text` ahead of the message box's draft. */
+  async askInChat(text: string): Promise<void> {
+    await this.openChat()
+    const view = this.app.workspace.getLeavesOfType(CHAT_VIEW)[0]?.view
+    if (view instanceof ChatView) view.quote(text)
   }
 
   /** Show the chat panel in the right sidebar, opening it there the first time. */
@@ -171,4 +264,23 @@ export default class LoreIQPlugin extends Plugin {
     }
     return { status: response.status, json }
   }
+}
+
+/** The pack's quick buttons from GET /api/pack's answer; none when it isn't one. */
+export function quickButtons(response: { status: number; json: unknown }): { id: string; label: string }[] {
+  if (response.status !== 200) return []
+  const buttons = (response.json as { quick_buttons?: unknown } | null)?.quick_buttons
+  if (!Array.isArray(buttons)) return []
+  return buttons.filter(
+    (b): b is { id: string; label: string } =>
+      typeof b === 'object' && b !== null && typeof b.id === 'string' && typeof b.label === 'string',
+  )
+}
+
+/** The editor's CodeMirror view: Obsidian's editor wraps one, though its types don't say so. */
+function codeMirror(editor: Editor): EditorView | null {
+  const cm = (editor as unknown as { cm?: EditorView }).cm
+  if (cm) return cm
+  new Notice("LoreIQ can't write in this editor.", NOTICE_MS)
+  return null
 }

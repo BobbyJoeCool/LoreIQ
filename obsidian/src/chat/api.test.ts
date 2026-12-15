@@ -136,6 +136,8 @@ describe('failure', () => {
   it.each([
     [404, { detail: { code: 'campaign_not_found' } }, 'campaign_not_found'],
     [404, { detail: { code: 'conversation_not_found' } }, 'conversation_not_found'],
+    [404, { detail: { code: 'quick_button_not_found' } }, 'quick_button_not_found'],
+    [404, { detail: { code: 'continue_not_offered' } }, 'continue_not_offered'],
     [503, '<html>gateway</html>', 'api_unreachable'],
     [422, { detail: [] }, 'invalid_request'],
     [502, '', 'api_unreachable'],

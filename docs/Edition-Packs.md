@@ -99,13 +99,15 @@ A quick button's template is the DM's message; the persona (Live's on the Live s
 
 A template named `title`, if the pack has one, writes the titles of saved chats: after a new chat's first reply, LoreIQ fills its `{input}` with that first exchange ("The DM asked: … The Co-DM answered: …") and sends it to the Prep model on its own, with no persona. The answer's first line becomes the chat's title, without quotes or ending punctuation. A pack without a `title` template leaves each chat titled by its first message, shortened. The CoDM pack's asks for 3 to 6 words in sentence case.
 
+A template named `continue`, if the pack has one, powers the Obsidian plugin's **Continue here**: its `{input}` gets the note's text before the DM's cursor (up to 2,000 characters), and the Prep model answers under the Prep persona, with the lore found from that text (the open note first) in the system message, or wherever the template places `{lore}`. The reply goes into the note at the cursor and is saved nowhere else. A pack without a `continue` template doesn't offer it. The CoDM pack's asks for about a paragraph in the note's own voice and format.
+
 Any other name in braces stops the pack from loading. So do positional (`{}`, `{0}`) and formatted (`{lore:>10}`) placeholders. Write `{{` and `}}` for a literal brace. Templates hold text, not logic: there are no conditions or loops.
 
 ## Quick buttons
 
 Each quick button is one tap on the Live screen: LoreIQ sends the button's template, with the DM's optional context, and shows the reply as a card in the campaign's Live feed.
 
-The same buttons also show on the Chat screen while a chat is empty, as a quick way into Prep. There a tap starts the chat with the button's `prep_template`, answered by the Prep model under the Prep persona, and whatever the DM has typed in the message box goes with it as the context. The chat shows the tap by its icon, label and context ("🧑 NPC — a dwarf smith"), while the saved chat keeps the full request, so later turns send the model exactly what it saw. A button without a `prep_template` sends its Live template in the chat too.
+The same buttons also show on the Chat screen while a chat is empty, as a quick way into Prep. There a tap starts the chat with the button's `prep_template`, answered by the Prep model under the Prep persona, and whatever the DM has typed in the message box goes with it as the context. The chat shows the tap by its icon, label and context ("🧑 NPC — a dwarf smith"), while the saved chat keeps the full request, so later turns send the model exactly what it saw. A button without a `prep_template` sends its Live template in the chat too. The Obsidian plugin's quick button commands work the same way (the `prep_template`, the Prep model and persona), and insert the reply into the note instead of the Live feed.
 
 | Key | Required | What it holds |
 | --- | --- | --- |

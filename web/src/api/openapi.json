@@ -696,7 +696,7 @@
           "live"
         ],
         "summary": "Quick",
-        "description": "Stream a quick button's reply and save it as a card when it ends. If the\nclient disconnects (the DM pressed Stop), the reply so far is saved as stopped.",
+        "description": "Stream a quick button's reply and save it as a card when it ends. If the\nclient disconnects (the DM pressed Stop), the reply so far is saved as stopped.\nWith `save: false`, nothing is saved either way.",
         "operationId": "quick_api_campaigns__campaign_id__quick__button__post",
         "parameters": [
           {
@@ -965,6 +965,102 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CampaignErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaign_id}/continue": {
+      "post": {
+        "tags": [
+          "prep"
+        ],
+        "summary": "Continue Here",
+        "description": "Stream the next lines of the DM's note. Nothing is saved.",
+        "operationId": "continue_here_api_campaigns__campaign_id__continue_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContinueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/jsonl": {
+                "itemSchema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SourcesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DoneEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEvent"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                      "sources": "#/components/schemas/SourcesEvent",
+                      "token": "#/components/schemas/TokenEvent",
+                      "done": "#/components/schemas/DoneEvent",
+                      "error": "#/components/schemas/ErrorEvent"
+                    }
+                  },
+                  "title": "Streamitem Continue Here Api Campaigns  Campaign Id  Continue Post"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or the pack doesn't offer it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinueErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ollama failed before the reply began",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2972,6 +3068,69 @@
         "type": "object",
         "title": "ChatRequest"
       },
+      "ContinueErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "continue_not_offered",
+              "campaign_not_found"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ContinueErrorDetail"
+      },
+      "ContinueErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/ContinueErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ContinueErrorResponse"
+      },
+      "ContinueRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text",
+            "description": "The note's text before the cursor, which the reply continues"
+          },
+          "focus_file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus File",
+            "description": "The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ContinueRequest"
+      },
       "ControlErrorDetail": {
         "properties": {
           "code": {
@@ -4968,7 +5127,7 @@
               "live"
             ],
             "title": "Mode",
-            "description": "Whose model and options answer: Live's (the buttons' own) or Prep's, for a bigger model. The persona and template are the button's either way",
+            "description": "Live: the button's Live template and persona, with Live's model. Prep: its Prep template and persona, with Prep's model, as a tap that starts a Prep chat",
             "default": "live"
           },
           "focus_file": {
@@ -4983,6 +5142,12 @@
             ],
             "title": "Focus File",
             "description": "The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored"
+          },
+          "save": {
+            "type": "boolean",
+            "title": "Save",
+            "description": "Save the reply as a card in the Live feed. False for a tap whose reply goes elsewhere, such as into a note from the Obsidian plugin",
+            "default": true
           }
         },
         "type": "object",
