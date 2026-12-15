@@ -18,10 +18,34 @@ export function chatCampaign(connection: Connection | null): CampaignRef | null 
   return null
 }
 
+/** The server and campaign a chat session talks to: a change to either means a new session. */
+export interface SessionKey {
+  serverUrl: string
+  campaignId: number
+}
+
+/**
+ * Whether a connection change keeps the panel's session or opens a new one. A connection with no
+ * campaign (LoreIQ stopped, say) keeps the session, so its turns and an unsent draft survive until
+ * LoreIQ is back; only a different server or campaign starts over.
+ */
+export function nextSession(
+  current: SessionKey | null,
+  campaign: CampaignRef | null,
+  serverUrl: string,
+): 'keep' | 'open' {
+  if (!campaign) return 'keep'
+  if (current && current.serverUrl === serverUrl && current.campaignId === campaign.id) return 'keep'
+  return 'open'
+}
+
 export class ChatView extends ItemView {
   private readonly plugin: LoreIQPlugin
   private session: ChatSession | null = null
   private campaign: CampaignRef | null = null
+  private serverUrl = ''
+  /** Whether the connection lets the panel send now; the session stays while it can't. */
+  private available = false
   private unsubscribe: (() => void) | null = null
   private stopListening: (() => void) | null = null
   /** The reply's last drawn text and state, so streaming re-renders only what changed. */
@@ -82,13 +106,13 @@ export class ChatView extends ItemView {
       // Enter sends; Shift+Enter is a new line. Never send mid-composition (IME).
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault()
-        void this.session?.send()
+        this.send()
       }
     })
     this.sendButton = composer.createEl('button', { cls: 'mod-cta', text: 'Send' })
     this.sendButton.addEventListener('click', () => {
       if (this.session?.streaming) this.session.stop()
-      else void this.session?.send()
+      else this.send()
     })
 
     this.stopListening = this.plugin.onConnectionChange((connection) => this.follow(connection))
@@ -101,15 +125,23 @@ export class ChatView extends ItemView {
     this.closeSession()
   }
 
-  /** Switch to the connection's campaign (a new session), or show why there's none. */
+  private send(): void {
+    if (this.available) void this.session?.send()
+  }
+
+  /** Switch to the connection's server and campaign (a new session), or show why it can't chat. */
   private follow(connection: Connection | null): void {
     const campaign = chatCampaign(connection)
-    if (campaign?.id !== this.campaign?.id) {
+    const serverUrl = this.plugin.settings.serverUrl
+    const key = this.campaign ? { serverUrl: this.serverUrl, campaignId: this.campaign.id } : null
+    if (campaign && nextSession(key, campaign, serverUrl) === 'open') {
       this.closeSession()
       this.campaign = campaign
-      if (campaign) this.openSession(campaign)
+      this.serverUrl = serverUrl
+      this.openSession(campaign, serverUrl)
     }
-    this.titleEl.setText(campaign ? campaign.name : 'LoreIQ')
+    this.available = campaign !== null
+    this.titleEl.setText(this.campaign ? this.campaign.name : 'LoreIQ')
     this.statusEl.empty()
     if (connection === null) {
       this.statusEl.setText('Checking LoreIQ…')
@@ -123,12 +155,12 @@ export class ChatView extends ItemView {
     this.draw()
   }
 
-  private openSession(campaign: CampaignRef): void {
+  /** A session bound to one server and campaign, so it never sends a conversation elsewhere. */
+  private openSession(campaign: CampaignRef, serverUrl: string): void {
     const { plugin } = this
     this.session = new ChatSession(
-      (conversationId, message, signal) =>
-        streamChat(plugin.settings.serverUrl, campaign.id, conversationId, message, signal),
-      () => getLatestConversation(plugin.settings.serverUrl, campaign.id, plugin.getJson),
+      (conversationId, message, signal) => streamChat(serverUrl, campaign.id, conversationId, message, signal),
+      () => getLatestConversation(serverUrl, campaign.id, plugin.getJson),
       // A failed request may mean LoreIQ or Ollama went away: check, so the status bar says so.
       () => void plugin.refresh(),
     )
@@ -170,9 +202,9 @@ export class ChatView extends ItemView {
     const session = this.session
     const streaming = session?.streaming ?? false
     this.sendButton.setText(streaming ? 'Stop' : 'Send')
-    this.sendButton.disabled = !session || (!streaming && !session.canSend())
+    this.sendButton.disabled = !session || (!streaming && (!this.available || !session.canSend()))
     this.input.disabled = !session?.loaded
-    this.newChatButton.disabled = !session || streaming || session.turns.length === 0
+    this.newChatButton.disabled = !session || !this.available || streaming || session.turns.length === 0
   }
 
   /** Draw new turns and redraw changed ones; turns no longer there are removed. */
