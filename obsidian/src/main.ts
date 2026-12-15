@@ -16,6 +16,9 @@ export default class LoreIQPlugin extends Plugin {
   /** The last check's result; null until the first finishes. */
   connection: Connection | null = null
   private statusBar: HTMLElement | null = null
+  /** Counts checks, so one overtaken by a newer check (a new address) can't show its result. */
+  private checks = 0
+  private latest: Promise<Connection> | null = null
 
   /** Load the settings, add the settings page, status bar and commands, then check LoreIQ. */
   async onload(): Promise<void> {
@@ -53,18 +56,28 @@ export default class LoreIQPlugin extends Plugin {
     return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : null
   }
 
-  /** Check LoreIQ again and show the result in the status bar. */
-  async refresh(): Promise<Connection> {
+  /**
+   * Check LoreIQ again and show the result in the status bar. Only the newest check counts: an
+   * older one still running resolves to the newer one's result instead of its own.
+   */
+  refresh(): Promise<Connection> {
+    const check = ++this.checks
     this.connection = null
     this.showStatus()
-    this.connection = await checkConnection(
+    const running = checkConnection(
       this.settings.serverUrl,
       this.vaultPath(),
       this.settings.campaignId,
       this.getJson,
-    )
-    this.showStatus()
-    return this.connection
+    ).then((result) => {
+      if (check === this.checks) {
+        this.connection = result
+        this.showStatus()
+      }
+      return result
+    })
+    this.latest = running
+    return running.then((result) => (check === this.checks ? result : this.latest!))
   }
 
   /** The status bar click: check, say what was found, and offer the next step. */

@@ -161,6 +161,34 @@ describe('LoreIQPlugin', () => {
     expect(p.settings.campaignId).toBe(1)
   })
 
+  it('shows the newest check when an older one finishes last', async () => {
+    let finishOld!: (value: unknown) => void
+    vi.spyOn(obsidian, 'requestUrl').mockImplementation((async (request: { url: string }) => {
+      const url = new URL(request.url)
+      // The old address answers its health check only once the new check is done.
+      if (url.port === '8000' && url.pathname === '/api/health') {
+        await new Promise((resolve) => (finishOld = resolve))
+      }
+      if (url.pathname === '/api/campaigns/for-vault') {
+        return { status: 200, json: campaigns(url.port === '8000' ? 'Old' : 'New') }
+      }
+      const answer = READY.find(([path]) => path === url.pathname)
+      return { status: answer![1], json: answer![2] }
+    }) as never)
+    const p = await loaded()
+
+    const old = p.refresh()
+    p.settings.serverUrl = 'http://127.0.0.1:9000'
+    const newest = await p.refresh()
+    finishOld(undefined)
+    const overtaken = await old
+
+    expect(newest).toMatchObject({ kind: 'ready', campaign: { name: 'New' } })
+    expect(overtaken).toBe(newest)
+    expect(p.connection).toBe(newest)
+    expect(statusBar(p).text).toBe('LoreIQ: New')
+  })
+
   it('says only one campaign uses the vault when asked to choose', async () => {
     serve(campaigns('Zaonus'))
     const p = await loaded()
