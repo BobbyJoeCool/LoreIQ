@@ -207,6 +207,36 @@ describe('failures', () => {
     expect(writer.busy).toBe(false)
   })
 
+  it('spaces the reply by the note as it is when text arrives, not when the command started', async () => {
+    let answer!: (response: Response) => void
+    const { writer, fetchFn } = setup(() => new Response(''))
+    fetchFn.mockImplementation((() => new Promise<Response>((resolve) => (answer = resolve))) as never)
+    const editor = testEditor('Every dawn he |')
+
+    const running = writer.continueHere(editor, NOTE)
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalled())
+    editor.dispatch({ changes: { from: 13, to: 14 } })
+    answer(new Response(reply('walks.')))
+    await running
+
+    expect(editor.text).toBe('Every dawn he walks.')
+  })
+
+  it("starts a quick reply on its own lines after text the DM typed while waiting", async () => {
+    let answer!: (response: Response) => void
+    const { writer, fetchFn } = setup(() => new Response(''))
+    fetchFn.mockImplementation((() => new Promise<Response>((resolve) => (answer = resolve))) as never)
+    const editor = testEditor('Ideas\n\n|')
+
+    const running = writer.quick(editor, 'npc', NOTE)
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalled())
+    editor.dispatch({ changes: { from: 7, insert: 'More' } })
+    answer(new Response(reply('1. Mara')))
+    await running
+
+    expect(editor.text).toBe('Ideas\n\nMore\n\n1. Mara')
+  })
+
   it("explains instead of sending when there's no campaign to ask in", async () => {
     const { writer, deps, fetchFn } = setup(() => new Response(reply('x')), null)
 

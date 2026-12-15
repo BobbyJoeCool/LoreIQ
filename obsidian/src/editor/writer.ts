@@ -72,7 +72,7 @@ export class Writer {
     const text = textBefore(before)
     await this.write(target, cursor, (deps, campaign, signal) =>
       streamContinue(deps.serverUrl(), campaign.id, text, focusFile, signal, deps.fetchFn),
-      (first) => joinGap(before, first),
+      joinGap,
     )
   }
 
@@ -80,10 +80,9 @@ export class Writer {
   async quick(target: Target, button: string, focusFile: string | null): Promise<void> {
     const { from, to } = target.state.selection.main
     const input = quickInput(target.state.doc.sliceString(from, to))
-    const before = target.state.doc.sliceString(0, to)
     await this.write(target, to, (deps, campaign, signal) =>
       streamQuick(deps.serverUrl(), campaign.id, button, input, focusFile, signal, deps.fetchFn),
-      () => blockGap(before),
+      blockGap,
     )
   }
 
@@ -91,7 +90,8 @@ export class Writer {
     target: Target,
     at: number,
     open: (deps: WriterDeps, campaign: CampaignRef, signal: AbortSignal) => AsyncIterable<ChatEvent>,
-    gap: (first: string) => string,
+    /** What goes before the first piece, from the note's text before it as it is then. */
+    gap: (before: string, first: string) => string,
   ): Promise<void> {
     if (this.running) {
       this.deps.notice('LoreIQ is already writing. Stop it first, or wait for it to finish.')
@@ -114,7 +114,8 @@ export class Writer {
     try {
       for await (const event of open(this.deps, campaign, abort.signal)) {
         if (event.type === 'token') {
-          insert.append(started ? event.text : gap(event.text) + event.text)
+          // The DM may have typed at the cursor while waiting: the gap fits the note as it is now.
+          insert.append(started ? event.text : gap(insert.before, event.text) + event.text)
           started = true
         } else if (event.type === 'error') {
           throw new ChatError(event.code, event.message, started)
