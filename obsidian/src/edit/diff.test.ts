@@ -81,6 +81,21 @@ describe('cleanProposal', () => {
     expect(cleanProposal('x\n', '\n\nx\ny\n')).toBe('x\ny\n')
   })
 
+  it("keeps a selection's boundary spaces, whether or not the model kept them", () => {
+    expect(cleanProposal('The smith ', 'The mayor ')).toBe('The mayor ')
+    expect(cleanProposal('The smith ', 'The mayor')).toBe('The mayor ')
+    expect(cleanProposal(' smith', 'mayor')).toBe(' mayor')
+  })
+
+  it('finds no change in an unchanged reply with different edge whitespace', () => {
+    expect(cleanProposal('The smith ', 'The smith')).toBe('The smith ')
+    expect(cleanProposal('  - item\n', '- item\n\n')).toBe('  - item\n')
+  })
+
+  it('reads an empty reply as no change, not a deletion', () => {
+    expect(cleanProposal('The smith.\n', '  \n')).toBe('The smith.\n')
+  })
+
   it('leaves a fence inside the text alone', () => {
     const text = 'Intro\n```\ncode\n```\nOutro\n'
 

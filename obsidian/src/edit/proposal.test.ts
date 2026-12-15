@@ -94,6 +94,14 @@ describe('noteEdit', () => {
     expect(edit?.text).toBe(NOTE.replace('The smith.', 'The smith of Brinemoor.'))
   })
 
+  it('keeps the space at the end of a selection when the change is accepted', async () => {
+    const note = 'The smith lives here.'
+    const target = editTarget(note, 0, 'The smith '.length)
+    const proposal = await collectProposal(events(...tokens('The mayor ')), target)
+
+    expect(noteEdit(note, proposal, [true])?.text).toBe('The mayor lives here.')
+  })
+
   it('refuses when the note changed since the DM asked', async () => {
     const proposal = await collectProposal(events(...tokens(NOTE.replace('dwarf', 'duergar'))), editTarget(NOTE, 0, 0))
 

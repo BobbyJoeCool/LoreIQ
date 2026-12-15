@@ -99,14 +99,17 @@ export function applyChanges(diff: Diff, keep: boolean[]): string {
 }
 
 /**
- * The model's reply as text to compare: a code fence around the whole of it taken off, and its
- * last line break matched to the original's, so a missing final newline isn't a change.
+ * The model's reply as text to compare: a code fence around the whole of it taken off, and the
+ * whitespace at its start and end made the original's, so a selection's boundary spaces and the
+ * final line break are kept and never show up as changes.
  */
 export function cleanProposal(original: string, proposal: string): string {
-  let text = proposal.replace(/^\s*\n/, '')
+  let text = proposal
   const fenced = text.match(/^\s*```[\w-]*\n([\s\S]*?)\n?```\s*$/)
   if (fenced) text = fenced[1]
-  text = text.replace(/\s+$/, '')
-  const trailing = original.match(/\n*$/)?.[0] ?? ''
-  return text + trailing
+  const head = original.match(/^\s*/)?.[0] ?? ''
+  const tail = original.slice(head.length).match(/\s*$/)?.[0] ?? ''
+  const body = text.trim()
+  // An empty reply is a model that wrote nothing, not a proposal to delete the text.
+  return body ? head + body + tail : original
 }
