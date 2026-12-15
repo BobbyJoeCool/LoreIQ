@@ -138,10 +138,10 @@ export class ChatSession {
     this.changed()
 
     let received = ''
-    /** Take the message back off the panel, into the box. */
+    /** Take the message back off the panel, into the box, ahead of anything typed meanwhile. */
     const putBack = () => {
       this.turns = this.turns.filter((turn) => turn !== user && turn !== reply)
-      this.draft = text
+      this.draft = this.draft.trim() ? `${text}\n${this.draft}` : text
       if (startsNew) this.conversationId = null
     }
     try {

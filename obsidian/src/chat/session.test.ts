@@ -126,6 +126,37 @@ describe('ChatSession', () => {
     expect(onFailure).toHaveBeenCalled()
   })
 
+  it('a message put back goes ahead of a follow-up typed while it was sending', async () => {
+    let session!: ChatSession
+    const open: OpenReply = async function* () {
+      session.setDraft('and the mayor?')
+      yield* []
+      throw new ChatError('ollama_unavailable', "Can't reach Ollama.")
+    }
+    session = (await ready(open)).session
+    session.setDraft('who rules the port?')
+
+    await session.send()
+
+    expect(session.draft).toBe('who rules the port?\nand the mayor?')
+  })
+
+  it('the draft is empty while the reply streams, so a follow-up starts fresh', async () => {
+    let during: string | undefined
+    let session!: ChatSession
+    const open: OpenReply = async function* () {
+      during = session.draft
+      yield { type: 'done' }
+    }
+    session = (await ready(open)).session
+    session.setDraft('hello')
+
+    await session.send()
+
+    expect(during).toBe('')
+    expect(session.draft).toBe('')
+  })
+
   it('a failure partway keeps the text, marked failed', async () => {
     const { session } = await ready(
       reply([{ type: 'token', text: 'Some' }], new ChatError('api_unreachable', 'Lost the connection', true)),

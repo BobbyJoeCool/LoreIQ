@@ -191,8 +191,9 @@ export class ChatView extends ItemView {
     const session = this.session
     this.drawTurns(session?.turns ?? [])
     this.problemEl.setText(session?.problem ? problemText(session.problem) : '')
-    // A message the server didn't take comes back to the box.
-    if (session && !session.streaming && this.input.value !== session.draft) {
+    // The box follows the session's draft: emptied as a message goes, and refilled if the server
+    // didn't take it. Typing keeps the draft in step, so this never overwrites what's typed.
+    if (session && this.input.value !== session.draft) {
       this.input.value = session.draft
     }
     this.drawControls()
