@@ -2,8 +2,10 @@
 // undo history; when the reply ends, the streamed text is swapped for the same text as one change
 // that is in it. A reply that fails or is cancelled is taken out again, leaving the note as it was.
 //
-// The range follows the DM's own edits while text streams in: the editor extension below maps it
-// through every change.
+// The range holds only the model's text. It follows the DM's edits elsewhere while text streams in
+// (the editor extension below maps it through every change), and typing at either end stays
+// outside it, so taking the reply out never takes the DM's words with it. An edit inside the
+// streaming text stops the insert: what's there stays, and `onConflict` is told.
 
 import { isolateHistory } from '@codemirror/commands'
 import { type ChangeDesc, type EditorState, Transaction, type TransactionSpec } from '@codemirror/state'
@@ -27,11 +29,17 @@ export class StreamInsert {
   private from: number
   private to: number
   private done = false
+  /** True while this insert's own piece goes in, so the range grows to take it. */
+  private writing = false
+  /** Whether an edit inside the streaming text stopped the insert. */
+  conflicted = false
+  private readonly onConflict: () => void
 
-  constructor(target: Target, at: number) {
+  constructor(target: Target, at: number, onConflict: () => void = () => {}) {
     this.target = target
     this.from = at
     this.to = at
+    this.onConflict = onConflict
     live.add(this)
   }
 
@@ -53,10 +61,15 @@ export class StreamInsert {
   /** Add a piece at the end of what's streamed in, outside the undo history. */
   append(piece: string): void {
     if (this.done || !piece) return
-    this.target.dispatch({
-      changes: { from: this.to, insert: piece },
-      annotations: Transaction.addToHistory.of(false),
-    })
+    this.writing = true
+    try {
+      this.target.dispatch({
+        changes: { from: this.to, insert: piece },
+        annotations: Transaction.addToHistory.of(false),
+      })
+    } finally {
+      this.writing = false
+    }
   }
 
   /** Keep what streamed in, as one step that a single undo removes. */
@@ -91,9 +104,32 @@ export class StreamInsert {
     live.delete(this)
   }
 
-  /** The start stays put before text typed at it; the end grows with the text appended. */
+  /**
+   * Follow a change to the document. This insert's own piece extends the range; anyone else's
+   * typing at either end stays outside it (before the start, after the end; after an empty range,
+   * so the reply follows what the DM typed at the cursor). A change inside the text stops it.
+   */
   mapThrough(changes: ChangeDesc): void {
-    this.from = changes.mapPos(this.from, -1)
-    this.to = changes.mapPos(this.to, 1)
+    if (this.writing) {
+      this.from = changes.mapPos(this.from, -1)
+      this.to = changes.mapPos(this.to, 1)
+      return
+    }
+    let inside = false
+    changes.iterChangedRanges((fromA, toA) => {
+      if (toA > this.from && fromA < this.to) inside = true
+    })
+    if (inside) {
+      this.conflicted = true
+      this.close()
+      this.onConflict()
+      return
+    }
+    if (this.from === this.to) {
+      this.from = this.to = changes.mapPos(this.from, 1)
+    } else {
+      this.from = changes.mapPos(this.from, 1)
+      this.to = changes.mapPos(this.to, -1)
+    }
   }
 }

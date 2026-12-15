@@ -92,9 +92,14 @@ export class Writer {
       return
     }
     const abort = new AbortController()
-    const insert = new StreamInsert(target, at)
+    // The DM edited inside the reply as it streamed: stop asking, and leave the note as it is.
+    const insert = new StreamInsert(target, at, () => abort.abort())
     this.running = { abort, insert }
     let started = false
+    const conflict = () =>
+      this.deps.notice(
+        'LoreIQ stopped writing because the note changed inside its text. What it wrote stays, but one undo won’t remove it.',
+      )
     try {
       for await (const event of open(this.deps, campaign, abort.signal)) {
         if (event.type === 'token') {
@@ -104,8 +109,13 @@ export class Writer {
           throw new ChatError(event.code, event.message, started)
         }
       }
-      insert.finish()
+      if (insert.conflicted) conflict()
+      else insert.finish()
     } catch (error) {
+      if (insert.conflicted) {
+        conflict()
+        return
+      }
       if (isAbort(error)) {
         insert.finish()
         return

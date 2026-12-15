@@ -1,5 +1,5 @@
 import { undo } from '@codemirror/commands'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { testEditor } from '../../test/editor'
 import { StreamInsert } from './streamInsert'
 
@@ -82,5 +82,46 @@ describe('StreamInsert', () => {
     insert.cancel()
 
     expect(editor.text).toBe('AB')
+  })
+})
+
+describe("StreamInsert and the DM's own typing", () => {
+  it('keeps typing at the cursor before any text arrives out of the range, so a cancel leaves it', () => {
+    const editor = testEditor('Every dawn he|')
+    const insert = new StreamInsert(editor, editor.state.selection.main.head)
+
+    editor.dispatch({ changes: { from: 13, insert: ' sleeps' } })
+    insert.append(' walks')
+    expect(editor.text).toBe('Every dawn he sleeps walks')
+    insert.cancel()
+
+    expect(editor.text).toBe('Every dawn he sleeps')
+  })
+
+  it('keeps typing at either end of streaming text out of the range', () => {
+    const editor = testEditor('A|Z')
+    const insert = new StreamInsert(editor, 1)
+    insert.append('mid')
+
+    editor.dispatch({ changes: { from: 1, insert: '<' } })
+    editor.dispatch({ changes: { from: 5, insert: '>' } })
+    insert.cancel()
+
+    expect(editor.text).toBe('A<>Z')
+  })
+
+  it('stops, keeping the text, when the DM edits inside it', () => {
+    const editor = testEditor('A|')
+    const onConflict = vi.fn()
+    const insert = new StreamInsert(editor, 1, onConflict)
+    insert.append('walks')
+
+    editor.dispatch({ changes: { from: 3, insert: '!' } })
+    insert.append(' more')
+    insert.cancel()
+
+    expect(onConflict).toHaveBeenCalledTimes(1)
+    expect(insert.conflicted).toBe(true)
+    expect(editor.text).toBe('Awa!lks')
   })
 })

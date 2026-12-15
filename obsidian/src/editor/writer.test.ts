@@ -165,6 +165,48 @@ describe('failures', () => {
     expect(deps.notice).toHaveBeenCalledWith(expect.stringContaining("Can't reach the LoreIQ server"))
   })
 
+  it('keeps what the DM typed while waiting when the request then fails', async () => {
+    let answer!: (response: Response) => void
+    const { writer, fetchFn } = setup(() => new Response(''))
+    fetchFn.mockImplementation((() => new Promise<Response>((resolve) => (answer = resolve))) as never)
+    const editor = testEditor('Every dawn he|')
+
+    const running = writer.continueHere(editor, NOTE)
+    await vi.waitFor(() => expect(fetchFn).toHaveBeenCalled())
+    editor.dispatch({ changes: { from: 13, insert: ' sleeps' } })
+    answer(new Response(lines(SOURCES, { type: 'token', text: 'walks' }, { type: 'error', code: 'ollama_error', message: 'boom' })))
+    await running
+
+    expect(editor.text).toBe('Every dawn he sleeps')
+  })
+
+  it('stops and says so when the DM edits inside the text as it streams', async () => {
+    let seen: AbortSignal | null = null
+    const { writer, deps, fetchFn } = setup(() => new Response(''))
+    fetchFn.mockImplementation(((_url: string, init: RequestInit) => {
+      const signal = init.signal as AbortSignal
+      seen = signal
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(lines(SOURCES, { type: 'token', text: 'walks' })))
+          signal.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')))
+        },
+      })
+      return Promise.resolve(new Response(body))
+    }) as never)
+    const editor = testEditor('He|')
+
+    const running = writer.continueHere(editor, NOTE)
+    await vi.waitFor(() => expect(editor.text).toBe('He walks'))
+    editor.dispatch({ changes: { from: 5, insert: '!' } })
+    await running
+
+    expect(seen!.aborted).toBe(true)
+    expect(editor.text).toBe('He wa!lks')
+    expect(deps.notice).toHaveBeenCalledWith(expect.stringContaining('the note changed inside its text'))
+    expect(writer.busy).toBe(false)
+  })
+
   it("explains instead of sending when there's no campaign to ask in", async () => {
     const { writer, deps, fetchFn } = setup(() => new Response(reply('x')), null)
 
