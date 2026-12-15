@@ -34,7 +34,9 @@ MODES: tuple[str, ...] = get_args(Mode)
 REQUIRED_PERSONAS: tuple[str, ...] = ("prep", "live")
 
 # The placeholders a template may use: filled by the core, never by the pack.
-SLOTS = frozenset({"campaign", "lore", "input", "choice", "names"})
+SLOTS = frozenset({"campaign", "lore", "input", "choice", "names", "note"})
+# The one template that gets {note}: the note (or part of it) the DM asked to have edited.
+NOTE_TEMPLATE = "suggest-edit"
 
 # The database fixes the lore types (a CHECK on lore_entries.type); a pack labels,
 # orders and suggests fields for these, and can't add its own.
@@ -261,6 +263,13 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
             raise
         raise PackError(f"{where}: {error}") from None
 
+    if misused := sorted(
+        name for name, t in templates.items() if "note" in t.slots and name != NOTE_TEMPLATE
+    ):
+        raise PackError(
+            f"{where}: template {misused[0]} uses {{note}}, which only the"
+            f" {NOTE_TEMPLATE} template gets"
+        )
     quick_buttons = check_quick_buttons(manifest.get("quick_buttons", []), templates, where)
     prep_actions = check_prep_actions(manifest.get("prep_actions", []), templates, where)
     recommended = check_models(manifest.get("models", {}), where)

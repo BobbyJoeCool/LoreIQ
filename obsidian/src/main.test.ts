@@ -112,6 +112,7 @@ describe('LoreIQPlugin', () => {
       'open-chat',
       'ask-about-selection',
       'continue-here',
+      'suggest-edit',
       'stop-writing',
     ])
     expect((p as unknown as { editorExtensions: unknown[] }).editorExtensions).toHaveLength(1)

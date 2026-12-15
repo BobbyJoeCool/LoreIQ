@@ -24,7 +24,8 @@
     "stress-test": "templates/stress-test.md",
     "generate": "templates/generate.md",
     "recap-to-prep": "templates/recap-to-prep.md",
-    "continue": "templates/continue.md"
+    "continue": "templates/continue.md",
+    "suggest-edit": "templates/suggest-edit.md"
   },
   "quick_buttons": [
     {

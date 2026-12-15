@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ChatError, type ChatEvent, failure, getLatestConversation, isAbort, streamChat } from './api'
+import {
+  ChatError,
+  type ChatEvent,
+  failure,
+  getLatestConversation,
+  isAbort,
+  streamChat,
+  streamSuggestEdit,
+} from './api'
 
 const SERVER = 'http://127.0.0.1:8000'
 
@@ -66,6 +74,16 @@ describe('streamChat', () => {
 
     const [, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
     expect(JSON.parse(init.body)).not.toHaveProperty('focus_file')
+  })
+
+  it('asks for a suggested edit with the note, the request and the open note', async () => {
+    const fetchFn = respond(200, lines({ type: 'done' }))
+
+    await collect(streamSuggestEdit(SERVER, 3, '# Borin\n', 'add a rumor', 'People/Borin.md', signal(), fetchFn))
+
+    const [url, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
+    expect(url).toBe('http://127.0.0.1:8000/api/campaigns/3/suggest-edit')
+    expect(JSON.parse(init.body)).toEqual({ note: '# Borin\n', request: 'add a rumor', focus_file: 'People/Borin.md' })
   })
 
   it('stops at an error event', async () => {
@@ -138,6 +156,7 @@ describe('failure', () => {
     [404, { detail: { code: 'conversation_not_found' } }, 'conversation_not_found'],
     [404, { detail: { code: 'quick_button_not_found' } }, 'quick_button_not_found'],
     [404, { detail: { code: 'continue_not_offered' } }, 'continue_not_offered'],
+    [404, { detail: { code: 'edit_not_offered' } }, 'edit_not_offered'],
     [503, '<html>gateway</html>', 'api_unreachable'],
     [422, { detail: [] }, 'invalid_request'],
     [502, '', 'api_unreachable'],
