@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { checkHealth, describeHealth, type GetJson } from './health'
+import { checkHealth, describeHealth, type GetJson, testServerAddress } from './health'
 
 const SERVER = 'http://127.0.0.1:8000'
 
@@ -47,4 +47,32 @@ describe('checkHealth', () => {
       )
     },
   )
+})
+
+describe('testServerAddress', () => {
+  it('reports an invalid address without making a request', async () => {
+    const get = answering(200, { status: 'ok', version: '1.1.0' })
+    expect(await testServerAddress('localhost:9000', get)).toEqual({
+      ok: false,
+      message: 'The address must start with http:// or https://.',
+    })
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('checks the typed address, tidied', async () => {
+    const get = answering(200, { status: 'ok', version: '1.1.0' })
+    expect(await testServerAddress(' http://localhost:9000/ ', get)).toEqual({
+      ok: true,
+      message: 'Connected to LoreIQ 1.1.0.',
+    })
+    expect(get).toHaveBeenCalledWith('http://localhost:9000/api/health')
+  })
+
+  it('reports a failed check of a valid address', async () => {
+    const result = await testServerAddress('http://localhost:9000', answering(404, null))
+    expect(result).toEqual({
+      ok: false,
+      message: 'http://localhost:9000 answered, but not like LoreIQ (HTTP 404).',
+    })
+  })
 })

@@ -1,7 +1,7 @@
 // The plugin's page in Obsidian's settings: the server address and a Test button.
 
 import { type App, PluginSettingTab, Setting } from 'obsidian'
-import { checkHealth, describeHealth } from './health'
+import { testServerAddress } from './health'
 import type LoreIQPlugin from './main'
 import { normalizeServerUrl } from './settings'
 
@@ -25,6 +25,9 @@ export class LoreIQSettingTab extends PluginSettingTab {
       result.toggleClass('is-error', !ok)
     }
 
+    // What the field shows, valid or not: Test checks this, never an older saved address.
+    let typed = this.plugin.settings.serverUrl
+
     new Setting(containerEl)
       .setName('LoreIQ server')
       .setDesc('Where LoreIQ is running on this Mac. The plugin talks to nothing else.')
@@ -33,6 +36,7 @@ export class LoreIQSettingTab extends PluginSettingTab {
           .setPlaceholder('http://127.0.0.1:8000')
           .setValue(this.plugin.settings.serverUrl)
           .onChange(async (value) => {
+            typed = value
             const check = normalizeServerUrl(value)
             if (!check.ok) {
               show(check.message, false)
@@ -47,8 +51,8 @@ export class LoreIQSettingTab extends PluginSettingTab {
         button.setButtonText('Test').onClick(async () => {
           button.setDisabled(true)
           show('Checking…', true)
-          const health = await checkHealth(this.plugin.settings.serverUrl, this.plugin.getJson)
-          show(describeHealth(health), health.ok)
+          const result = await testServerAddress(typed, this.plugin.getJson)
+          show(result.message, result.ok)
           button.setDisabled(false)
         }),
       )

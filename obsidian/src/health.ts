@@ -1,6 +1,7 @@
 // Is the LoreIQ server at this address up? Calls /api/health, which checks nothing else.
 
 import type { components } from './api/schema'
+import { normalizeServerUrl } from './settings'
 
 type Health = components['schemas']['Health']
 
@@ -41,4 +42,18 @@ export async function checkHealth(serverUrl: string, get: GetJson): Promise<Heal
 /** The line the settings page shows after Test. */
 export function describeHealth(health: HealthCheck): string {
   return health.ok ? `Connected to LoreIQ ${health.version}.` : health.message
+}
+
+/**
+ * What Test reports for the address as typed: a validation message if it isn't a server address
+ * (with no request made), otherwise the health check of that address.
+ */
+export async function testServerAddress(
+  input: string,
+  get: GetJson,
+): Promise<{ ok: boolean; message: string }> {
+  const check = normalizeServerUrl(input)
+  if (!check.ok) return { ok: false, message: check.message }
+  const health = await checkHealth(check.url, get)
+  return { ok: health.ok, message: describeHealth(health) }
 }
