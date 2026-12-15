@@ -85,17 +85,24 @@ export async function failure(response: Response): Promise<ChatError> {
 /**
  * Send a message and yield the reply's events as they arrive: the conversation it's saved in, its
  * sources, its text, and done or error. A refused request, a dropped connection or a stream that
- * ends unfinished throws a ChatError; Stop (the signal) throws an AbortError.
+ * ends unfinished throws a ChatError; Stop (the signal) throws an AbortError. `focusFile`, the open
+ * note's vault path, goes with the message when there is one, so the server ranks that note first.
  */
 export async function* streamChat(
   serverUrl: string,
   campaignId: number,
   conversationId: number | null,
   message: string,
+  focusFile: string | null,
   signal: AbortSignal,
   fetchFn: typeof fetch = fetch,
 ): AsyncGenerator<ChatEvent, void, undefined> {
-  const body = { conversation_id: conversationId, message, mode: 'prep' }
+  const body = {
+    conversation_id: conversationId,
+    message,
+    mode: 'prep',
+    ...(focusFile ? { focus_file: focusFile } : {}),
+  }
   let response: Response
   try {
     response = await fetchFn(`${serverUrl}/api/campaigns/${campaignId}/chat`, {

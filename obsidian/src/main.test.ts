@@ -78,7 +78,7 @@ describe('LoreIQPlugin', () => {
   it('loads saved settings, falling back to the default', async () => {
     serve([])
     const p = await loaded({ serverUrl: 'http://localhost:9000/' })
-    expect(p.settings).toEqual({ serverUrl: 'http://localhost:9000', campaignId: null })
+    expect(p.settings).toEqual({ serverUrl: 'http://localhost:9000', campaignId: null, useOpenNote: true })
   })
 
   it('adds the status bar item and the commands', async () => {
@@ -174,7 +174,7 @@ describe('LoreIQPlugin', () => {
     picker.onChooseSuggestion({ id: 2, name: 'Zaonus (test)' })
     await vi.waitFor(() => expect(statusBar(p).text).toBe('LoreIQ: Zaonus (test)'))
     expect(p.settings.campaignId).toBe(2)
-    expect(save).toHaveBeenCalledWith({ serverUrl: 'http://127.0.0.1:8000', campaignId: 2 })
+    expect(save).toHaveBeenCalledWith({ serverUrl: 'http://127.0.0.1:8000', campaignId: 2, useOpenNote: true })
   })
 
   it('lets the DM switch campaigns after one was remembered', async () => {

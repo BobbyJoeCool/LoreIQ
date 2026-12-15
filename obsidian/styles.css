@@ -89,6 +89,26 @@
   color: var(--text-faint);
 }
 
+.loreiq-chat-context {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.loreiq-chat-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+
+.loreiq-chat-note.is-off {
+  color: var(--text-faint);
+}
+
 .loreiq-chat-composer {
   display: flex;
   flex-direction: column;

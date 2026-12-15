@@ -32,7 +32,7 @@ describe('streamChat', () => {
       ),
     )
 
-    const events = await collect(streamChat(SERVER, 3, null, 'Hello', signal(), fetchFn))
+    const events = await collect(streamChat(SERVER, 3, null, 'Hello', null, signal(), fetchFn))
 
     expect(events.map((e) => e.type)).toEqual(['conversation', 'sources', 'token', 'done'])
     const [url, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
@@ -44,10 +44,28 @@ describe('streamChat', () => {
   it('names the conversation it continues', async () => {
     const fetchFn = respond(200, lines({ type: 'done' }))
 
-    await collect(streamChat(SERVER, 3, 12, 'More', signal(), fetchFn))
+    await collect(streamChat(SERVER, 3, 12, 'More', null, signal(), fetchFn))
 
     const [, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
     expect(JSON.parse(init.body).conversation_id).toBe(12)
+  })
+
+  it('sends the open note as focus_file when there is one', async () => {
+    const fetchFn = respond(200, lines({ type: 'done' }))
+
+    await collect(streamChat(SERVER, 3, null, 'Who rules here?', 'Places/Port Vell.md', signal(), fetchFn))
+
+    const [, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
+    expect(JSON.parse(init.body).focus_file).toBe('Places/Port Vell.md')
+  })
+
+  it('leaves focus_file out when no note goes with the message', async () => {
+    const fetchFn = respond(200, lines({ type: 'done' }))
+
+    await collect(streamChat(SERVER, 3, null, 'Hello', null, signal(), fetchFn))
+
+    const [, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
+    expect(JSON.parse(init.body)).not.toHaveProperty('focus_file')
   })
 
   it('stops at an error event', async () => {
@@ -57,6 +75,7 @@ describe('streamChat', () => {
         3,
         null,
         'x',
+        null,
         signal(),
         respond(200, lines({ type: 'error', code: 'ollama_error', message: 'boom' }, { type: 'token', text: 'late' })),
       ),
@@ -70,7 +89,7 @@ describe('streamChat', () => {
       throw new TypeError('Failed to fetch')
     }) as unknown as typeof fetch
 
-    await expect(collect(streamChat(SERVER, 3, null, 'x', signal(), fetchFn))).rejects.toMatchObject({
+    await expect(collect(streamChat(SERVER, 3, null, 'x', null, signal(), fetchFn))).rejects.toMatchObject({
       code: 'api_unreachable',
     })
   })
@@ -80,17 +99,17 @@ describe('streamChat', () => {
       throw Object.assign(new Error('aborted'), { name: 'AbortError' })
     }) as unknown as typeof fetch
 
-    await expect(collect(streamChat(SERVER, 3, null, 'x', signal(), fetchFn))).rejects.toSatisfy(isAbort)
+    await expect(collect(streamChat(SERVER, 3, null, 'x', null, signal(), fetchFn))).rejects.toSatisfy(isAbort)
   })
 
   it('throws bad_response for a stream that ends unfinished, partway after text', async () => {
-    const stream = streamChat(SERVER, 3, null, 'x', signal(), respond(200, lines({ type: 'token', text: 'Hal' })))
+    const stream = streamChat(SERVER, 3, null, 'x', null, signal(), respond(200, lines({ type: 'token', text: 'Hal' })))
 
     await expect(collect(stream)).rejects.toMatchObject({ code: 'bad_response', partway: true })
   })
 
   it('throws bad_response for a line that is not an event', async () => {
-    const stream = streamChat(SERVER, 3, null, 'x', signal(), respond(200, lines({ hello: 1 })))
+    const stream = streamChat(SERVER, 3, null, 'x', null, signal(), respond(200, lines({ hello: 1 })))
 
     await expect(collect(stream)).rejects.toMatchObject({ code: 'bad_response', partway: false })
   })
@@ -101,6 +120,7 @@ describe('streamChat', () => {
       3,
       null,
       'x',
+      null,
       signal(),
       respond(503, { detail: { code: 'model_not_found', message: 'The model "x" is not installed.' } }),
     )

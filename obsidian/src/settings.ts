@@ -1,4 +1,4 @@
-// The plugin's settings: where the LoreIQ server is.
+// The plugin's settings: where the LoreIQ server is, the campaign, and whether chat uses the open note.
 
 export interface LoreIQSettings {
   /** The LoreIQ server's address, without a trailing slash. */
@@ -8,11 +8,17 @@ export interface LoreIQSettings {
    * .obsidian folder, so each vault remembers its own.
    */
   campaignId: number | null
+  /** Send the open note with each chat message, so the Co-DM ranks it first. On by default. */
+  useOpenNote: boolean
 }
 
 export const DEFAULT_SERVER_URL = 'http://127.0.0.1:8000'
 
-export const DEFAULT_SETTINGS: LoreIQSettings = { serverUrl: DEFAULT_SERVER_URL, campaignId: null }
+export const DEFAULT_SETTINGS: LoreIQSettings = {
+  serverUrl: DEFAULT_SERVER_URL,
+  campaignId: null,
+  useOpenNote: true,
+}
 
 export type ServerUrlCheck = { ok: true; url: string } | { ok: false; message: string }
 
@@ -50,5 +56,6 @@ export function settingsFromData(data: unknown): LoreIQSettings {
     typeof saved.campaignId === 'number' && Number.isInteger(saved.campaignId) && saved.campaignId > 0
       ? saved.campaignId
       : null
-  return { serverUrl: check?.ok ? check.url : DEFAULT_SERVER_URL, campaignId }
+  const useOpenNote = typeof saved.useOpenNote === 'boolean' ? saved.useOpenNote : true
+  return { serverUrl: check?.ok ? check.url : DEFAULT_SERVER_URL, campaignId, useOpenNote }
 }
