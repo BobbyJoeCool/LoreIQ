@@ -282,3 +282,7 @@ DevNotes/
 # Prompt eval set: reports and the fixture campaign database stay local
 evals/reports/
 evals/.cache/
+
+# Obsidian plugin: build output and the development vault
+obsidian/main.js
+obsidian/.dev-vault/

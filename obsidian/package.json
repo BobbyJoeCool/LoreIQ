@@ -1,0 +1,29 @@
+{
+  "name": "loreiq-obsidian",
+  "private": true,
+  "version": "1.1.0",
+  "description": "LoreIQ's Co-DM inside Obsidian: a thin client for the LoreIQ server on this Mac.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "dev-vault": "node scripts/dev-vault.mjs",
+    "lint": "oxlint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "gen:api": "openapi-typescript ../web/src/api/openapi.json -o src/api/schema.d.ts --default-non-nullable false"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.14.4",
+    "openapi-typescript": "^7.13.0",
+    "oxlint": "^1.98.0",
+    "typescript": "~5.9",
+    "vitest": "^5.1.2"
+  }
+}
