@@ -418,6 +418,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/for-vault": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Campaigns For Vault
+         * @description The campaigns whose vault is this folder, most recently opened first. The path is
+         *     resolved as the vault setting resolves it and compared in one Unicode form, so a
+         *     link to the folder or a decomposed accent still matches. Mac only: a phone never
+         *     learns the Mac's folders.
+         */
+        get: operations["campaigns_for_vault_api_campaigns_for_vault_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns": {
         parameters: {
             query?: never;
@@ -3040,6 +3063,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransferErrorResponse"];
+                };
+            };
+        };
+    };
+    campaigns_for_vault_api_campaigns_for_vault_get: {
+        parameters: {
+            query: {
+                /** @description The vault folder's full path, as Obsidian has it open */
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"][];
+                };
+            };
+            /** @description The path isn't a vault folder */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description Only this Mac may set the vault path */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

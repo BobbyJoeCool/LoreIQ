@@ -17,10 +17,12 @@ import unicodedata
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from loreiq_core.access import device_of
+from loreiq_core.campaigns import SELECT as CAMPAIGN_SELECT
+from loreiq_core.campaigns import Campaign
 from loreiq_core.campaigns import fetch as fetch_campaign
 from loreiq_core.db import get_db
 from loreiq_core.errors import api_error
@@ -415,3 +417,40 @@ def rescan_vault(campaign_id: int, request: Request, db: Db) -> VaultStatus:
             raise api_error(409, "vault_not_set", "This campaign has no vault folder set.")
         jobs_of(request).start_unless_running(campaign_id, current.path, current.excludes)
     return status(request, db, campaign_id)
+
+
+# --- Which campaign uses a vault (the Obsidian plugin) ---------------------------------
+
+# Not under /campaigns/{campaign_id}: included before the campaigns router, so
+# "for-vault" is never read as a campaign id.
+lookup_router = APIRouter(prefix="/campaigns", tags=["vault"])
+
+
+@lookup_router.get("/for-vault", responses=LOCAL_ONLY | BAD_PATH)
+def campaigns_for_vault(
+    request: Request,
+    db: Db,
+    path: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=4096,
+            description="The vault folder's full path, as Obsidian has it open",
+        ),
+    ],
+) -> list[Campaign]:
+    """The campaigns whose vault is this folder, most recently opened first. The path is
+    resolved as the vault setting resolves it and compared in one Unicode form, so a
+    link to the folder or a decomposed accent still matches. Mac only: a phone never
+    learns the Mac's folders."""
+    require_local(request)
+    folder = Path(path).expanduser()
+    if not folder.is_absolute():
+        raise api_error(400, "vault_path_not_absolute", "Send the vault folder's full path.")
+    same_folder_sql(db)
+    rows = db.execute(
+        CAMPAIGN_SELECT + " WHERE nfc(c.vault_path) = nfc(?)"
+        " ORDER BY c.last_opened_at IS NULL, c.last_opened_at DESC, c.id DESC",
+        (str(folder.resolve()),),
+    )
+    return [Campaign(**row) for row in rows]

@@ -4,6 +4,7 @@ this Mac only, chats marked as Obsidian's, the open note first in the lore
 
 import json
 import shutil
+import unicodedata
 
 import pytest
 from conftest import MAC_LAN_ADDRESS
@@ -304,3 +305,104 @@ def test_recap_sources_carry_their_notes_vault_path(client, vellmark, action):
     saved = client.get(f"/api/campaigns/{vellmark}/conversations/latest").json()["messages"][1]
     paths = [s["vault_file"] for s in found]
     assert [s["vault_file"] for s in saved["sources"]["entries"]] == paths
+
+
+# --- Which campaign uses this vault (for-vault) ---------------------------------------------
+
+
+def set_vault(client, cid, folder) -> None:
+    response = client.put(f"/api/campaigns/{cid}/vault", json={"path": str(folder)})
+    assert response.status_code == 200, response.text
+    client.app.state.vault_jobs.wait(cid, timeout=30)
+
+
+def for_vault(client, path):
+    return client.get("/api/campaigns/for-vault", params={"path": str(path)})
+
+
+@pytest.fixture
+def notes(tmp_path):
+    """A small vault folder."""
+    folder = tmp_path / "Zaonus Vault"
+    folder.mkdir()
+    (folder / "Borin.md").write_text("A smith.\n")
+    return folder
+
+
+def test_the_campaign_using_a_vault_is_found(client, notes):
+    cid = new_campaign(client)
+    new_campaign(client, "Other")
+    set_vault(client, cid, notes)
+
+    response = for_vault(client, notes)
+
+    assert response.status_code == 200
+    assert [(c["id"], c["name"]) for c in response.json()] == [(cid, "Vellmark")]
+
+
+def test_no_campaign_using_the_vault_is_an_empty_list(client, notes):
+    new_campaign(client)
+
+    assert for_vault(client, notes).json() == []
+
+
+def test_every_campaign_using_the_vault_is_listed_most_recently_opened_first(client, notes):
+    first, second = new_campaign(client, "First"), new_campaign(client, "Second")
+    set_vault(client, first, notes)
+    set_vault(client, second, notes)
+    client.post(f"/api/campaigns/{first}/open")
+
+    assert [c["name"] for c in for_vault(client, notes).json()] == ["First", "Second"]
+
+
+def test_a_trailing_slash_a_link_or_dots_still_match(client, notes, tmp_path):
+    cid = new_campaign(client)
+    set_vault(client, cid, notes)
+    link = tmp_path / "Linked Vault"
+    link.symlink_to(notes)
+
+    for spelling in (f"{notes}/", link, notes / "sub" / ".."):
+        assert [c["id"] for c in for_vault(client, spelling).json()] == [cid], spelling
+
+
+def test_a_decomposed_accent_still_matches(client, tmp_path):
+    folder = tmp_path / "Café Vault"
+    folder.mkdir()
+    (folder / "Note.md").write_text("Hi.\n")
+    cid = new_campaign(client)
+    set_vault(client, cid, folder)
+
+    decomposed = unicodedata.normalize("NFD", str(folder))
+
+    assert [c["id"] for c in for_vault(client, decomposed).json()] == [cid]
+
+
+def test_a_relative_path_is_refused(client):
+    response = for_vault(client, "Zaonus Vault")
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "vault_path_not_absolute"
+
+
+def test_an_empty_path_is_refused(client):
+    assert for_vault(client, "").status_code == 422
+
+
+def test_a_phone_cant_ask_which_campaign_uses_a_folder(make_device, notes):
+    response = make_device().get(
+        "/api/campaigns/for-vault",
+        params={"path": str(notes)},
+        headers={"host": f"{MAC_LAN_ADDRESS}:8000"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_obsidian_on_this_mac_can_ask(client, notes):
+    cid = new_campaign(client)
+    set_vault(client, cid, notes)
+
+    response = client.get("/api/campaigns/for-vault", params={"path": str(notes)}, headers=OBSIDIAN)
+
+    assert [c["id"] for c in response.json()] == [cid]
+    assert response.headers["access-control-allow-origin"] == OBSIDIAN_ORIGIN
