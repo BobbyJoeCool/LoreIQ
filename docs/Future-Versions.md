@@ -1,16 +1,18 @@
 # Future Versions
 
-What comes after v1.0.0. These plans are agreed in outline. Details get settled when each version starts, and open questions are listed at the end of each section. The longer-term roadmap (v2–v4: session recording, NPC voices, scene art) is in the [README](../README.md#roadmap).
+What comes after v1.0.0. v1.1.0 is released, and its section below describes what was built. The later plans are agreed in outline. Details get settled when each version starts, and open questions are listed at the end of each section. The longer-term roadmap (v2–v4: session recording, NPC voices, scene art) is in the [README](../README.md#roadmap).
 
 ## Contents
 
-- [v1.1.0 — Obsidian plugin](#v110--obsidian-plugin)
+- [v1.1.0 — Obsidian plugin (released)](#v110--obsidian-plugin-released)
 - [v1.2.0 — Cloud model providers](#v120--cloud-model-providers)
 - [v1.3.0 — Session log and recaps](#v130--session-log-and-recaps)
 - [v1.4.0 — A fuller chat history](#v140--a-fuller-chat-history)
 - [Why this order](#why-this-order)
 
-## v1.1.0 — Obsidian plugin
+## v1.1.0 — Obsidian plugin (released)
+
+Released 2026-12-15: see the [changelog](../CHANGELOG.md) and the [README](../README.md#the-obsidian-plugin) for what it does and how to install it.
 
 **Goal:** use LoreIQ's Co-DM from inside Obsidian while prepping, beside the note that's open.
 
@@ -36,10 +38,11 @@ flowchart LR
 
 ### What v1.1.0 adds
 
-- **A chat panel** in Obsidian's sidebar. Replies stream in, and each one lists the notes it drew on. Clicking a source opens that note.
-- **The open note as context:** a toggle, on by default, that puts the note being edited first in the lore the Co-DM sees.
-- **Approved edits:** the Co-DM can propose a change to the open note, shown as a diff the DM accepts or rejects.
-- **Editor commands**, each bindable to a hotkey: ask about the selected text, continue writing at the cursor, and the quick buttons (NPC, Tavern, Rumor, Complication, Name) with the result inserted where the cursor is. Nothing runs while typing; every request starts from a command.
+- **A chat panel** in Obsidian's sidebar that continues the campaign's latest chat. Replies stream in, and each one lists the notes it drew on. Clicking a source opens that note. Chats are saved in LoreIQ's History with an Obsidian badge.
+- **The open note as context:** a toggle, on by default and remembered, that puts the note being edited first in the lore the Co-DM sees.
+- **Approved edits:** the Co-DM proposes a rewrite of the selection or the whole note (frontmatter included, up to 6,000 characters), shown as a diff with a checkbox per change. Only the ticked changes are applied, and never over a note that changed meanwhile.
+- **Editor commands**, each bindable to a hotkey: ask about the selected text, continue writing at the cursor (about a paragraph), the quick buttons (NPC, Tavern, Rumor, Complication, Name, with the Prep model's fuller prompts) with the result inserted where the cursor is, and Stop writing. One undo removes what was inserted. Nothing runs while typing; every request starts from a command.
+- **Finding the campaign:** the server matches the open vault to its campaign; a status bar item shows LoreIQ's state and what to do about it.
 
 ### How v1.1.0 fits the design
 
@@ -47,6 +50,7 @@ flowchart LR
 - The server allows requests from Obsidian's desktop app and nothing else new. It still listens only on the Mac unless LAN access is turned on.
 - Desktop only. At the table, the phone uses LoreIQ's mobile Live screen.
 - Groundwork is built into v1 so the plugin needs no server rework later: chat sources carry each note's path in the vault and requests name their mode (Prep or Live).
+- New server routes for the plugin (finding a vault's campaign, Continue here, Suggest an edit) answer only; none of them saves anything or writes to the vault.
 
 ### Settled for v1.1.0
 

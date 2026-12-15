@@ -40,6 +40,7 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 - **Between sessions (Prep mode):** consequences of what the party did, loose threads they never followed up, and ways the next session's plan could go sideways.
 - **Knows your world:** points at your Obsidian vault and reads your notes, infoboxes and `[[wikilinks]]`, so suggestions fit your setting instead of generic fantasy.
 - **Chat history:** every conversation is saved with a short title, so past prep is there to look back on.
+- **In Obsidian:** a plugin puts the Co-DM beside your notes: chat about the open note, continue a paragraph or drop quick-button ideas in at the cursor, and approve suggested edits change by change.
 - **Session recaps (coming in v1.3):** turns a session log into a recap that becomes part of the campaign's lore.
 - **System-agnostic:** it never touches rules, so it works for D&D, Pathfinder or any other system.
 - **Private and free:** everything runs locally. No subscriptions, no API keys, and your notes never leave your computer.
@@ -53,7 +54,7 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 | v3 | NPC voices: type a line and hear it in that NPC's voice; narrated recaps |
 | v4 | Scene art and NPC portraits; write-back to the Obsidian vault |
 
-Before v2, four smaller releases are planned: an Obsidian plugin (v1.1.0), optional cloud model providers with a local fallback (v1.2.0), a session log that turns into recaps (v1.3.0), and a fuller chat history with search, folders and continuing past chats (v1.4.0). See [Future Versions](docs/Future-Versions.md).
+Before v2, smaller releases add to v1: the Obsidian plugin (v1.1.0, released), then optional cloud model providers with a local fallback (v1.2.0), a session log that turns into recaps (v1.3.0), and a fuller chat history with search, folders and continuing past chats (v1.4.0). See [Future Versions](docs/Future-Versions.md).
 
 ## Tech stack
 
@@ -142,6 +143,31 @@ To turn Ollama on and off without opening LoreIQ, make a macOS Shortcut from `sc
 
 Each run starts Ollama if it's stopped and stops it if it's running. While LoreIQ is open, the script asks LoreIQ to do it, so Settings can still stop that Ollama later. Without LoreIQ, it runs `ollama serve` in the background, and the next run stops it. It also stops a `brew services` Ollama or quits the Ollama app, when Ollama is on its usual port (11434). It only acts on the Ollama at `LOREIQ_OLLAMA_URL`, which must be on this Mac. The first run may ask for permission to run scripts: allow it under **Shortcuts › Settings › Advanced**. If LoreIQ runs on another port, or Ollama somewhere else on this Mac, set `LOREIQ_PORT` or `LOREIQ_OLLAMA_URL` at the start of the action's text, for example `LOREIQ_PORT=8100 /Users/you/LoreIQ/scripts/toggle-ollama.sh`.
 
+### The Obsidian plugin
+
+<!-- GIF: the chat panel citing a note (docs/media/flow-obsidian.webp), added once Bob approves it -->
+
+The plugin puts the Co-DM in Obsidian's sidebar, next to the notes it reads. It works on desktop Obsidian 1.15 or later, on the Mac where LoreIQ runs, and talks only to the LoreIQ server at the address in its settings (`http://127.0.0.1:8000` by default). It never calls a model or reads your vault itself: LoreIQ does both, so the plugin's answers match the web app's.
+
+To install it:
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/BobbyJoeCool/LoreIQ/releases/latest).
+2. In your vault, make the folder `.obsidian/plugins/loreiq/` (`.obsidian` is hidden: in Finder, press Cmd+Shift+. to show it) and put the three files in it.
+3. In Obsidian, open **Settings › Community plugins**, turn on community plugins if asked, and turn on **LoreIQ**.
+4. Start LoreIQ (`npm start`) and connect the campaign's vault to the same vault folder on the Lore tab. The status bar then shows the campaign's name. If several campaigns use the vault, click it or run **Choose campaign for this vault**.
+
+Open the chat with the ribbon icon or the **Open chat** command. Replies name the notes they used, each a link to the note, and the chats are saved in LoreIQ's History with an **Obsidian** badge. With **Use the open note** ticked, the note you're looking at goes first in the lore.
+
+The commands, each bindable to a hotkey in **Settings › Hotkeys** (nothing runs while you type):
+
+- **Ask about the selection:** quotes the selection in the chat, ready for your question.
+- **Continue here:** writes about a paragraph at the cursor, carrying on from the text before it.
+- **Quick button: NPC, Tavern, Rumor, Complication, Name:** writes the button's ideas into the note, using the selection as their context. These don't add Live cards.
+- **Suggest an edit:** say what to change, and the Co-DM proposes a rewrite of the selection or the whole note (up to 6,000 characters). Untick any change you don't want in the diff, then accept or reject. Nothing is written unless you accept, and never over a note that changed meanwhile.
+- **Stop writing:** stops a reply partway and keeps what arrived.
+
+Text written into a note streams in at the cursor, and one undo removes it. If a request fails, the note stays as it was, and a notice says why.
+
 ### Backing up and moving a campaign
 
 On the Mac, **Campaigns** has a **Download** button for each campaign. It saves the whole campaign as one JSON file named `loreiq-<campaign>-<date>.json`, holding its lore, saved chats and Live days. **Import campaign** reads such a file back as a new campaign. If a campaign already has that name, the import gets " (imported)" added to it. Search indexing runs again after an import, so searching by meaning may take a moment to catch up. A file from a newer LoreIQ, or one that isn't an export, is refused and nothing is imported.
@@ -179,7 +205,7 @@ npm run test:e2e   # end-to-end tests (Playwright, against a fake Ollama)
 
 Open <http://127.0.0.1:5173> while `npm run dev` runs. Ctrl+C stops both servers. The first E2E run needs the Playwright browser: `npm --prefix web exec -- playwright install chromium`.
 
-The Obsidian plugin (v1.1.0, in progress) lives in [`obsidian/`](obsidian/). `npm --prefix obsidian run dev` rebuilds it on save, and `npm --prefix obsidian run dev-vault` makes a test vault from the fixture notes with the plugin installed, at `obsidian/.dev-vault`.
+The Obsidian plugin lives in [`obsidian/`](obsidian/). `npm --prefix obsidian run dev` rebuilds it on save, and `npm --prefix obsidian run dev-vault` makes a test vault from the fixture notes with the plugin installed, at `obsidian/.dev-vault`. Playwright can't drive Obsidian, so before each plugin release the [manual check](obsidian/MANUAL-CHECK.md) is run by hand, against a test server.
 
 #### Prompt eval set
 
