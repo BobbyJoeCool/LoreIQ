@@ -50,6 +50,17 @@ export class Writer {
     this.running?.abort.abort()
   }
 
+  /**
+   * The plugin is unloading: keep what arrived as one undo step now, while the editor still maps
+   * the range, and stop the request. Nothing more goes into the note.
+   */
+  dispose(): void {
+    const running = this.running
+    if (!running) return
+    running.insert.finish()
+    running.abort.abort()
+  }
+
   /** Continue here: the next lines, from the text before the cursor, inserted at the cursor. */
   async continueHere(target: Target, focusFile: string | null): Promise<void> {
     const cursor = target.state.selection.main.to

@@ -252,6 +252,30 @@ describe('Stop and one reply at a time', () => {
     expect(editor.text).toBe('Every dawn he')
   })
 
+  it('unloading keeps what arrived as one undo step, stops the request and writes nothing more', async () => {
+    let seen: AbortSignal | null = null
+    const { writer, fetchFn } = setup(() => new Response(''))
+    fetchFn.mockImplementation(hanging((signal) => (seen = signal)) as never)
+    const editor = testEditor('Every dawn he|')
+
+    const running = writer.continueHere(editor, NOTE)
+    await vi.waitFor(() => expect(editor.text).toBe('Every dawn he walks'))
+    writer.dispose()
+    await running
+
+    expect(seen!.aborted).toBe(true)
+    expect(writer.busy).toBe(false)
+    expect(editor.text).toBe('Every dawn he walks')
+    undo(editor)
+    expect(editor.text).toBe('Every dawn he')
+  })
+
+  it('unloading with nothing running does nothing', () => {
+    const { writer } = setup(() => new Response(''))
+
+    expect(() => writer.dispose()).not.toThrow()
+  })
+
   it('a second command while one is writing is refused', async () => {
     const { writer, deps, fetchFn } = setup(() => new Response(''))
     fetchFn.mockImplementation(hanging(() => {}) as never)

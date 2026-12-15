@@ -106,6 +106,10 @@ export class Plugin {
   addCommand(command: FakeCommand): void {
     this.commands.push(command)
   }
+  cleanups: (() => void)[] = []
+  register(cleanup: () => void): void {
+    this.cleanups.push(cleanup)
+  }
   registerEditorExtension(extension: unknown): void {
     this.editorExtensions.push(extension)
   }

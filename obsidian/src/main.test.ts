@@ -117,6 +117,15 @@ describe('LoreIQPlugin', () => {
     expect((p as unknown as { editorExtensions: unknown[] }).editorExtensions).toHaveLength(1)
   })
 
+  it('settles a reply still writing when the plugin unloads', async () => {
+    const p = await loaded()
+    const dispose = vi.spyOn(p.writer, 'dispose')
+
+    for (const cleanup of (p as unknown as { cleanups: (() => void)[] }).cleanups) cleanup()
+
+    expect(dispose).toHaveBeenCalled()
+  })
+
   it("adds a command for each of the pack's quick buttons once LoreIQ answers, each only once", async () => {
     serve(campaigns('Zaonus'))
     const p = await loaded()

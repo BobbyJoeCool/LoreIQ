@@ -85,6 +85,8 @@ export default class LoreIQPlugin extends Plugin {
       notice: (message) => new Notice(message, NOTICE_MS),
       onFailure: () => void this.refresh(),
     })
+    // On unload (plugin disabled or reloaded), settle a reply still streaming into a note.
+    this.register(() => this.writer.dispose())
     this.registerEditorExtension(followStreams)
 
     this.addCommand({
