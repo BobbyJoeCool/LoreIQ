@@ -1,5 +1,5 @@
 // The chat panel in Obsidian's right sidebar: the campaign's conversation, its sources (each a
-// link to its note), Stop, New chat, and the message box. It draws a ChatSession; the plugin
+// link to its note), Stop, New chat, the open note with its toggle, and the message box. It draws a ChatSession; the plugin
 // tells it when the connection (and so the campaign) changes.
 
 import { ItemView, MarkdownRenderer, type WorkspaceLeaf } from 'obsidian'
@@ -7,6 +7,7 @@ import type { CampaignRef, Connection } from '../connection'
 import type LoreIQPlugin from '../main'
 import { getLatestConversation, type Source, streamChat } from './api'
 import { problemText, reasonText, searchedWithout, usedLine } from './messages'
+import { focusFile, type OpenNote, OpenNoteTracker } from './openNote'
 import { ChatSession, MAX_MESSAGE_LENGTH, type Turn } from './session'
 
 export const CHAT_VIEW = 'loreiq-chat'
@@ -51,12 +52,15 @@ export class ChatView extends ItemView {
   /** The reply's last drawn text and state, so streaming re-renders only what changed. */
   private drawn = new Map<number, string>()
   private frame: number | null = null
+  private openNote: OpenNoteTracker | null = null
 
   private statusEl!: HTMLElement
   private titleEl!: HTMLElement
   private newChatButton!: HTMLButtonElement
   private messagesEl!: HTMLElement
   private problemEl!: HTMLElement
+  private noteToggle!: HTMLInputElement
+  private noteNameEl!: HTMLElement
   private input!: HTMLTextAreaElement
   private sendButton!: HTMLButtonElement
 
@@ -93,6 +97,19 @@ export class ChatView extends ItemView {
     this.messagesEl.setAttribute('aria-live', 'polite')
     this.problemEl = root.createDiv({ cls: 'loreiq-chat-problem' })
 
+    // The open note goes with each message while this is ticked; the choice is remembered.
+    const context = root.createDiv({ cls: 'loreiq-chat-context' })
+    const label = context.createEl('label')
+    this.noteToggle = label.createEl('input', { type: 'checkbox' })
+    this.noteToggle.checked = this.plugin.settings.useOpenNote
+    label.appendText(' Use the open note')
+    this.noteToggle.addEventListener('change', () => {
+      this.plugin.settings.useOpenNote = this.noteToggle.checked
+      void this.plugin.saveSettings()
+      this.drawOpenNote(this.openNote?.note ?? null)
+    })
+    this.noteNameEl = context.createDiv({ cls: 'loreiq-chat-note' })
+
     const composer = root.createDiv({ cls: 'loreiq-chat-composer' })
     this.input = composer.createEl('textarea', {
       attr: { placeholder: 'Message the Co-DM', 'aria-label': 'Message the Co-DM', rows: '3' },
@@ -114,6 +131,10 @@ export class ChatView extends ItemView {
       if (this.session?.streaming) this.session.stop()
       else this.send()
     })
+
+    this.openNote = new OpenNoteTracker(this.app, (note) => this.drawOpenNote(note))
+    this.openNote.start((ref) => this.registerEvent(ref))
+    this.drawOpenNote(this.openNote.note)
 
     this.stopListening = this.plugin.onConnectionChange((connection) => this.follow(connection))
     this.follow(this.plugin.connection)
@@ -159,7 +180,9 @@ export class ChatView extends ItemView {
   private openSession(campaign: CampaignRef, serverUrl: string): void {
     const { plugin } = this
     this.session = new ChatSession(
-      (conversationId, message, signal) => streamChat(serverUrl, campaign.id, conversationId, message, signal),
+      // The note is read as the message goes, so it's whichever note is open then.
+      (conversationId, message, signal) =>
+        streamChat(serverUrl, campaign.id, conversationId, message, this.focusFile(), signal),
       () => getLatestConversation(serverUrl, campaign.id, plugin.getJson),
       // A failed request may mean LoreIQ or Ollama went away: check, so the status bar says so.
       () => void plugin.refresh(),
@@ -167,6 +190,20 @@ export class ChatView extends ItemView {
     this.unsubscribe = this.session.subscribe(() => this.scheduleDraw())
     this.input.value = ''
     void this.session.load()
+  }
+
+  /** The open note's path when the toggle is on, for the message being sent. */
+  private focusFile(): string | null {
+    this.openNote?.update()
+    return focusFile(this.openNote?.note ?? null, this.plugin.settings.useOpenNote)
+  }
+
+  /** Name the open note; dimmed while the toggle is off. */
+  private drawOpenNote(note: OpenNote | null): void {
+    this.noteNameEl.setText(note ? note.name : 'No note open')
+    this.noteNameEl.toggleClass('is-off', !note || !this.plugin.settings.useOpenNote)
+    if (note) this.noteNameEl.setAttribute('aria-label', note.path)
+    else this.noteNameEl.removeAttribute('aria-label')
   }
 
   private closeSession(): void {
