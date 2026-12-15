@@ -7,7 +7,11 @@ is found from the button's label and the context ("NPC in Brinemoor").
 
 The reply becomes a card in the campaign's Live feed (D91, D92): saved when the
 stream ends, "done" if the reply finished or "stopped" if the DM pressed Stop
-partway. A reply that fails with a model error isn't saved.
+partway. A reply that fails with a model error isn't saved, and nor is one asked
+for with `save: false` (the Obsidian plugin's, which goes into a note, v1.1.6).
+
+With `mode: "prep"` the tap answers as a tap at the start of a Prep chat does: the
+button's Prep template under the Prep persona, with Prep's model (v1.1.6).
 
 Each card belongs to a day of play (step 5.4): the campaign's latest day, or a new
 one when that day's last card is more than DAY_GAP old. Clear feed hides the
@@ -83,10 +87,15 @@ class QuickRequest(BaseModel):
     )
     mode: Mode = Field(
         default="live",
-        description="Whose model and options answer: Live's (the buttons' own) or Prep's, for a"
-        " bigger model. The persona and template are the button's either way",
+        description="Live: the button's Live template and persona, with Live's model. Prep: its"
+        " Prep template and persona, with Prep's model, as a tap that starts a Prep chat",
     )
     focus_file: str | None = focus_field()
+    save: bool = Field(
+        default=True,
+        description="Save the reply as a card in the Live feed. False for a tap whose reply"
+        " goes elsewhere, such as into a note from the Obsidian plugin",
+    )
 
 
 class QuickErrorDetail(BaseModel):
@@ -263,14 +272,23 @@ async def open_quick_reply(
     campaign: Annotated[Campaign, Depends(chat_campaign)],
     chat_model: Annotated[ChatModel, Depends(get_chat_model)],
     body: QuickRequest | None = None,
-) -> tuple[Campaign, QuickButton, str, OpenReply]:
+) -> tuple[Campaign, QuickButton, QuickRequest, OpenReply]:
     """Start a quick button's reply (lore found, model streaming) before the response begins, so
     Ollama's failures are a 503."""
     found = find_button(button)
-    text = body.input if body else ""
+    body = body or QuickRequest()
+    text = body.input
+    mode = body.mode
     settings = request.app.state.settings
-    config = request_config(body.mode if body else "live", request)
+    config = request_config(mode, request)
     pack = active_pack()
+
+    def build(retrieval: Retrieval) -> list[Message]:
+        """Live: the Live persona and template. Prep: as a tap that starts a Prep chat."""
+        if mode == "prep":
+            return prep_quick_messages(pack, found, campaign, text, retrieval, config.num_ctx)[1]
+        return quick_messages(pack, found, campaign, text, retrieval)
+
     reply = await start_reply(
         request,
         chat_model,
@@ -284,11 +302,12 @@ async def open_quick_reply(
             chat_model,
             settings,
             config.num_ctx,
-            focus_file=body.focus_file if body else None,
+            mode,
+            body.focus_file,
         ),
-        lambda retrieval: quick_messages(pack, found, campaign, text, retrieval),
+        build,
     )
-    return campaign, found, text, reply
+    return campaign, found, body, reply
 
 
 @router.post(
@@ -299,14 +318,19 @@ async def open_quick_reply(
     },
 )
 async def quick(
-    opened: Annotated[tuple[Campaign, QuickButton, str, OpenReply], Depends(open_quick_reply)],
+    opened: Annotated[
+        tuple[Campaign, QuickButton, QuickRequest, OpenReply], Depends(open_quick_reply)
+    ],
     request: Request,
 ) -> AsyncIterator[ChatEvent]:
     """Stream a quick button's reply and save it as a card when it ends. If the
-    client disconnects (the DM pressed Stop), the reply so far is saved as stopped."""
-    campaign, button, text, reply = opened
+    client disconnects (the DM pressed Stop), the reply so far is saved as stopped.
+    With `save: false`, nothing is saved either way."""
+    campaign, button, body, reply = opened
+    text = body.input
     pieces: list[str] = []
-    ended = False  # finished, or failed: either way, nothing left to save on exit
+    # Finished, or failed, or not to be saved: either way, nothing left to save on exit.
+    settled = not body.save
     try:
         yield reply.sources
         if reply.first is not None:
@@ -315,15 +339,18 @@ async def quick(
         async for piece in reply.rest:
             pieces.append(piece)
             yield TokenEvent(text=piece)
-        ended = True
-        # Saved before "done", so a client that reloads the feed then finds the card.
-        save_card(request.app.state.db_path, campaign.id, button.id, text, pieces, reply, "done")
+        if not settled:
+            settled = True
+            # Saved before "done", so a client that reloads the feed then finds the card.
+            save_card(
+                request.app.state.db_path, campaign.id, button.id, text, pieces, reply, "done"
+            )
         yield DoneEvent()
     except ModelError as error:
-        ended = True
+        settled = True
         yield ErrorEvent(code=error_code(error), message=str(error))
     finally:
-        if not ended:
+        if not settled:
             save_card(
                 request.app.state.db_path, campaign.id, button.id, text, pieces, reply, "stopped"
             )

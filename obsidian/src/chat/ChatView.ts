@@ -53,6 +53,8 @@ export class ChatView extends ItemView {
   private drawn = new Map<number, string>()
   private frame: number | null = null
   private openNote: OpenNoteTracker | null = null
+  /** A selection to quote in the message box, waiting for the session to load. */
+  private pendingQuote: string | null = null
 
   private statusEl!: HTMLElement
   private titleEl!: HTMLElement
@@ -176,6 +178,26 @@ export class ChatView extends ItemView {
     this.draw()
   }
 
+  /**
+   * Put quoted text ahead of the message box's draft, for "Ask LoreIQ about the selection". It
+   * waits for a session to load if there's none yet, and goes in then.
+   */
+  quote(text: string): void {
+    this.pendingQuote = (this.pendingQuote ?? '') + text
+    this.applyQuote()
+  }
+
+  private applyQuote(): void {
+    const session = this.session
+    if (!this.pendingQuote || !session?.loaded || session.streaming) return
+    session.setDraft(this.pendingQuote + session.draft)
+    this.pendingQuote = null
+    this.input.value = session.draft
+    this.drawControls()
+    this.input.focus()
+    this.input.setSelectionRange(this.input.value.length, this.input.value.length)
+  }
+
   /** A session bound to one server and campaign, so it never sends a conversation elsewhere. */
   private openSession(campaign: CampaignRef, serverUrl: string): void {
     const { plugin } = this
@@ -225,6 +247,7 @@ export class ChatView extends ItemView {
   }
 
   private draw(): void {
+    this.applyQuote()
     const session = this.session
     this.drawTurns(session?.turns ?? [])
     this.problemEl.setText(session?.problem ? problemText(session.problem) : '')

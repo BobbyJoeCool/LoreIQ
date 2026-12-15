@@ -1,5 +1,6 @@
-// The chat's calls to the LoreIQ server: the campaign's latest saved chat, and a reply streamed as
-// JSON Lines. Replies use fetch, so they stream; the server's CORS rule lets Obsidian read them.
+// The plugin's calls to the LoreIQ server that answer with the model: the chat (and the campaign's
+// latest saved chat), a quick button and Continue here, each reply streamed as JSON Lines. Replies
+// use fetch, so they stream; the server's CORS rule lets Obsidian read them.
 
 import type { components } from '../api/schema'
 import { readJsonLines } from '../api/ndjson'
@@ -21,6 +22,8 @@ export type ChatErrorCode =
   | ErrorCode
   | 'campaign_not_found'
   | 'conversation_not_found'
+  | 'quick_button_not_found'
+  | 'continue_not_offered'
   | 'api_unreachable'
   | 'api_error'
   | 'history_unavailable'
@@ -67,6 +70,12 @@ export async function failure(response: Response): Promise<ChatError> {
   if (response.status === 404 && code === 'conversation_not_found') {
     return new ChatError('conversation_not_found', 'This chat was deleted. Start a new chat.')
   }
+  if (response.status === 404 && code === 'quick_button_not_found') {
+    return new ChatError('quick_button_not_found', "LoreIQ doesn't have that quick button any more.")
+  }
+  if (response.status === 404 && code === 'continue_not_offered') {
+    return new ChatError('continue_not_offered', "This campaign's pack doesn't offer Continue here.")
+  }
   if (response.status === 503) {
     if (code && body?.detail?.message) {
       return new ChatError(code as ErrorCode, body.detail.message)
@@ -88,7 +97,7 @@ export async function failure(response: Response): Promise<ChatError> {
  * ends unfinished throws a ChatError; Stop (the signal) throws an AbortError. `focusFile`, the open
  * note's vault path, goes with the message when there is one, so the server ranks that note first.
  */
-export async function* streamChat(
+export function streamChat(
   serverUrl: string,
   campaignId: number,
   conversationId: number | null,
@@ -103,9 +112,50 @@ export async function* streamChat(
     mode: 'prep',
     ...(focusFile ? { focus_file: focusFile } : {}),
   }
+  return streamReply(`${serverUrl}/api/campaigns/${campaignId}/chat`, body, signal, fetchFn)
+}
+
+/**
+ * A quick button's reply for a note: the button's Prep prompt with Prep's model, and not saved in
+ * the Live feed. `input` is the button's one-line context (the selection, if any).
+ */
+export function streamQuick(
+  serverUrl: string,
+  campaignId: number,
+  button: string,
+  input: string,
+  focusFile: string | null,
+  signal: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): AsyncGenerator<ChatEvent, void, undefined> {
+  const body = { input, mode: 'prep', save: false, ...(focusFile ? { focus_file: focusFile } : {}) }
+  const url = `${serverUrl}/api/campaigns/${campaignId}/quick/${encodeURIComponent(button)}`
+  return streamReply(url, body, signal, fetchFn)
+}
+
+/** The next lines of a note, from its text before the cursor. Saved nowhere. */
+export function streamContinue(
+  serverUrl: string,
+  campaignId: number,
+  text: string,
+  focusFile: string | null,
+  signal: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): AsyncGenerator<ChatEvent, void, undefined> {
+  const body = { text, ...(focusFile ? { focus_file: focusFile } : {}) }
+  return streamReply(`${serverUrl}/api/campaigns/${campaignId}/continue`, body, signal, fetchFn)
+}
+
+/** Post a reply request and yield its events as they arrive (see streamChat). */
+async function* streamReply(
+  url: string,
+  body: unknown,
+  signal: AbortSignal,
+  fetchFn: typeof fetch,
+): AsyncGenerator<ChatEvent, void, undefined> {
   let response: Response
   try {
-    response = await fetchFn(`${serverUrl}/api/campaigns/${campaignId}/chat`, {
+    response = await fetchFn(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

@@ -240,6 +240,26 @@ def test_a_reply_that_fails_partway_ends_with_an_error_and_saves_no_card(client)
 # --- The feed --------------------------------------------------------------------------
 
 
+def test_a_tap_asked_not_to_be_saved_makes_no_card(recording):
+    """The Obsidian plugin's taps go into a note, not the Live feed."""
+    _, client = recording
+    campaign = new_campaign(client)
+
+    response = client.post(f"/api/campaigns/{campaign}/quick/npc", json={"save": False})
+
+    assert events(response)[-1] == {"type": "done"}
+    assert cards(client, campaign)["cards"] == []
+
+
+def test_a_tap_is_saved_unless_asked_not_to(recording):
+    _, client = recording
+    campaign = new_campaign(client)
+
+    client.post(f"/api/campaigns/{campaign}/quick/npc", json={"save": True})
+
+    assert len(cards(client, campaign)["cards"]) == 1
+
+
 def test_a_finished_reply_is_saved_as_a_card(recording):
     _, client = recording
     campaign = new_campaign(client)
@@ -350,3 +370,30 @@ def test_pressing_stop_saves_the_reply_so_far_as_stopped(settings):
         (card,) = found
         assert card["state"] == "stopped"
         assert card["reply"].startswith("word ")
+
+
+def test_stop_on_a_tap_asked_not_to_be_saved_makes_no_card(settings):
+    """Stop mid-reply with save false: still nothing in the feed."""
+    closed = threading.Event()
+
+    class Endless(RecordingModel):
+        async def chat_stream(self, model, messages, options=None):
+            try:
+                while True:
+                    yield "word "
+                    await asyncio.sleep(0.01)
+            finally:
+                closed.set()
+
+    with running_server(create_app(settings, chat_model=Endless())) as port:
+        base = f"http://127.0.0.1:{port}"
+        with httpx2.Client(base_url=base) as http:
+            campaign = new_campaign(http)
+            path = f"/api/campaigns/{campaign}/quick/npc"
+            with http.stream("POST", path, json={"save": False}) as response:
+                lines = response.iter_lines()
+                assert json.loads(next(lines))["type"] == "sources"
+                assert json.loads(next(lines)) == {"type": "token", "text": "word "}
+            assert closed.wait(timeout=5)
+            time.sleep(0.2)
+            assert cards(http, campaign)["cards"] == []

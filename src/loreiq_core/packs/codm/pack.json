@@ -23,7 +23,8 @@
     "loose-threads": "templates/loose-threads.md",
     "stress-test": "templates/stress-test.md",
     "generate": "templates/generate.md",
-    "recap-to-prep": "templates/recap-to-prep.md"
+    "recap-to-prep": "templates/recap-to-prep.md",
+    "continue": "templates/continue.md"
   },
   "quick_buttons": [
     {
