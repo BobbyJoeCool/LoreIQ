@@ -94,12 +94,15 @@ A template is a Markdown prompt with placeholders that LoreIQ fills in:
 | `{input}` | The DM's one-line context, such as "in the docks", or `nothing` when they gave none |
 | `{choice}` | A Prep action's choice, such as "Encounter" (only in a Prep action's template) |
 | `{names}` | The names the campaign already uses: its lore entries' names, then their aliases, up to 200 and an eighth of the mode's context window (at most 1,000 tokens), or `(none yet)` (only in a quick button's template, so it can ask for new names) |
+| `{note}` | The text the DM asked to have edited: a whole note, frontmatter included, or their selection, up to 8,000 characters (only in the `suggest-edit` template) |
 
 A quick button's template is the DM's message; the persona (Live's on the Live screen, Prep's at the start of a chat), the campaign and the lore go in the system message, as in the chat. A template that uses `{lore}` gets the lore in its own text instead. The CoDM pack's templates use only `{input}`, and `{names}` in the NPC and Name buttons' templates, which tell the model each name it suggests must be new to the campaign.
 
 A template named `title`, if the pack has one, writes the titles of saved chats: after a new chat's first reply, LoreIQ fills its `{input}` with that first exchange ("The DM asked: … The Co-DM answered: …") and sends it to the Prep model on its own, with no persona. The answer's first line becomes the chat's title, without quotes or ending punctuation. A pack without a `title` template leaves each chat titled by its first message, shortened. The CoDM pack's asks for 3 to 6 words in sentence case.
 
 A template named `continue`, if the pack has one, powers the Obsidian plugin's **Continue here**: its `{input}` gets the note's text before the DM's cursor (up to 2,000 characters), and the Prep model answers under the Prep persona, with the lore found from that text (the open note first) in the system message, or wherever the template places `{lore}`. The reply goes into the note at the cursor and is saved nowhere else. A pack without a `continue` template doesn't offer it. The CoDM pack's asks for about a paragraph in the note's own voice and format.
+
+A template named `suggest-edit`, if the pack has one, powers the Obsidian plugin's **Suggest an edit**: `{note}` gets the text to edit (the whole note or the DM's selection) and `{input}` what the DM wants changed. The Prep model answers under the Prep persona, with the lore found from both in the system message (or wherever the template places `{lore}`), and its reply should be the full rewritten text and nothing else. LoreIQ never writes it to the vault: the plugin shows the DM a diff, and only the changes they tick are applied, through Obsidian. A pack without a `suggest-edit` template doesn't offer it. Only this template may use `{note}`.
 
 Any other name in braces stops the pack from loading. So do positional (`{}`, `{0}`) and formatted (`{lore:>10}`) placeholders. Write `{{` and `}}` for a literal brace. Templates hold text, not logic: there are no conditions or loops.
 

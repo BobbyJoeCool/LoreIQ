@@ -24,6 +24,7 @@ export type ChatErrorCode =
   | 'conversation_not_found'
   | 'quick_button_not_found'
   | 'continue_not_offered'
+  | 'edit_not_offered'
   | 'api_unreachable'
   | 'api_error'
   | 'history_unavailable'
@@ -72,6 +73,9 @@ export async function failure(response: Response): Promise<ChatError> {
   }
   if (response.status === 404 && code === 'quick_button_not_found') {
     return new ChatError('quick_button_not_found', "LoreIQ doesn't have that quick button any more.")
+  }
+  if (response.status === 404 && code === 'edit_not_offered') {
+    return new ChatError('edit_not_offered', "This campaign's pack doesn't offer suggested edits.")
   }
   if (response.status === 404 && code === 'continue_not_offered') {
     return new ChatError('continue_not_offered', "This campaign's pack doesn't offer Continue here.")
@@ -144,6 +148,23 @@ export function streamContinue(
 ): AsyncGenerator<ChatEvent, void, undefined> {
   const body = { text, ...(focusFile ? { focus_file: focusFile } : {}) }
   return streamReply(`${serverUrl}/api/campaigns/${campaignId}/continue`, body, signal, fetchFn)
+}
+
+/**
+ * The Co-DM's proposed rewrite of `note` (the whole note or a selection) with `request` made.
+ * The server never writes it anywhere: the plugin shows it as a diff.
+ */
+export function streamSuggestEdit(
+  serverUrl: string,
+  campaignId: number,
+  note: string,
+  request: string,
+  focusFile: string | null,
+  signal: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): AsyncGenerator<ChatEvent, void, undefined> {
+  const body = { note, request, ...(focusFile ? { focus_file: focusFile } : {}) }
+  return streamReply(`${serverUrl}/api/campaigns/${campaignId}/suggest-edit`, body, signal, fetchFn)
 }
 
 /** Post a reply request and yield its events as they arrive (see streamChat). */

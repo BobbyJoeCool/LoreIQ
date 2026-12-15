@@ -1078,6 +1078,102 @@
         }
       }
     },
+    "/api/campaigns/{campaign_id}/suggest-edit": {
+      "post": {
+        "tags": [
+          "prep"
+        ],
+        "summary": "Suggest Edit",
+        "description": "Stream the proposed new text. Nothing is saved, and the vault is never written.",
+        "operationId": "suggest_edit_api_campaigns__campaign_id__suggest_edit_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/jsonl": {
+                "itemSchema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SourcesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DoneEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEvent"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                      "sources": "#/components/schemas/SourcesEvent",
+                      "token": "#/components/schemas/TokenEvent",
+                      "done": "#/components/schemas/DoneEvent",
+                      "error": "#/components/schemas/ErrorEvent"
+                    }
+                  },
+                  "title": "Streamitem Suggest Edit Api Campaigns  Campaign Id  Suggest Edit Post"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or the pack doesn't offer it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestEditErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ollama failed before the reply began",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns/{campaign_id}/live-days": {
       "get": {
         "tags": [
@@ -5535,6 +5631,77 @@
         ],
         "title": "StoredField",
         "description": "A field as stored. Imported notes aren't held to the editor's limits (D67)."
+      },
+      "SuggestEditErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "edit_not_offered",
+              "campaign_not_found"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SuggestEditErrorDetail"
+      },
+      "SuggestEditErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/SuggestEditErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "SuggestEditErrorResponse"
+      },
+      "SuggestEditRequest": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Note",
+            "description": "The text to edit: the whole note, frontmatter included, or the DM's selection"
+          },
+          "request": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Request",
+            "description": "What the DM wants changed, such as \"add a rumor about the mayor\""
+          },
+          "focus_file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus File",
+            "description": "The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "request"
+        ],
+        "title": "SuggestEditRequest"
       },
       "Tag": {
         "properties": {

@@ -123,3 +123,53 @@
 .loreiq-chat-composer button {
   align-self: flex-end;
 }
+
+/* Suggest an edit: the request, then the proposed changes as a diff. */
+.loreiq-edit-modal .loreiq-edit-request {
+  width: 100%;
+  resize: vertical;
+}
+
+.loreiq-edit-message {
+  margin-top: var(--size-4-2);
+  color: var(--text-muted);
+}
+
+.loreiq-edit-summary {
+  margin-bottom: var(--size-4-2);
+  color: var(--text-muted);
+}
+
+.loreiq-diff {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.loreiq-diff-change {
+  margin-bottom: var(--size-4-3);
+}
+
+.loreiq-diff-lines {
+  margin: var(--size-4-1) 0 0;
+  padding: var(--size-4-2);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-smaller);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.loreiq-diff-same {
+  color: var(--text-faint);
+}
+
+.loreiq-diff-del {
+  color: var(--text-error);
+  background: rgba(var(--color-red-rgb), 0.1);
+  text-decoration: line-through;
+}
+
+.loreiq-diff-add {
+  color: var(--text-success);
+  background: rgba(var(--color-green-rgb), 0.1);
+}

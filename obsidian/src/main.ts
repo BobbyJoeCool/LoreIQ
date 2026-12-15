@@ -6,17 +6,23 @@ import {
   type Editor,
   FileSystemAdapter,
   type MarkdownFileInfo,
-  type MarkdownView,
+  MarkdownView,
   Notice,
   Plugin,
   requestUrl,
+  type TFile,
 } from 'obsidian'
 import { CampaignPicker } from './campaignPicker'
+import { streamSuggestEdit } from './chat/api'
 import { CHAT_VIEW, ChatView, chatCampaign } from './chat/ChatView'
 import { type CampaignRef, type Connection, checkConnection, nextStep, statusBarText } from './connection'
 import { followStreams } from './editor/streamInsert'
 import { quoteSelection } from './editor/text'
 import { Writer } from './editor/writer'
+import { applyProposal, type NoteAccess } from './edit/apply'
+import { EditModal } from './edit/EditModal'
+import { EditFlow } from './edit/flow'
+import { cantSend, editTarget, partOf } from './edit/proposal'
 import type { GetJson } from './health'
 import { type LoreIQSettings, settingsFromData } from './settings'
 import { LoreIQSettingTab } from './settingsTab'
@@ -108,6 +114,14 @@ export default class LoreIQPlugin extends Plugin {
       },
     })
     this.addCommand({
+      id: 'suggest-edit',
+      name: 'Suggest an edit',
+      editorCallback: (editor, view) => {
+        const cm = codeMirror(editor)
+        if (cm && view.file) this.suggestEdit(cm, view.file)
+      },
+    })
+    this.addCommand({
       id: 'stop-writing',
       name: 'Stop writing',
       checkCallback: (checking) => {
@@ -141,6 +155,53 @@ export default class LoreIQPlugin extends Plugin {
         },
       })
     }
+  }
+
+  /**
+   * Suggest an edit: ask the Co-DM to rewrite the selection (or the whole note), show the diff,
+   * and apply the changes the DM ticks. The server never writes the vault: this does, through
+   * Obsidian, and only if the note is still as it was.
+   */
+  suggestEdit(editor: EditorView, file: TFile): void {
+    const campaign = chatCampaign(this.connection)
+    if (!campaign) {
+      void this.checkAndExplain()
+      return
+    }
+    const { from, to } = editor.state.selection.main
+    const target = editTarget(editor.state.doc.toString(), from, to)
+    const problem = cantSend(target)
+    if (problem) {
+      new Notice(problem, NOTICE_MS)
+      return
+    }
+    const access: NoteAccess = {
+      editor: () => this.editorFor(file),
+      process: async (change) => {
+        await this.app.vault.process(file, change)
+      },
+    }
+    const flow = new EditFlow(target, {
+      open: (request, signal) =>
+        streamSuggestEdit(this.settings.serverUrl, campaign.id, partOf(target), request, file.path, signal),
+      apply: (proposal, keep) => applyProposal(access, proposal, keep),
+      notice: (message) => new Notice(message, NOTICE_MS),
+      onFailure: () => void this.refresh(),
+    })
+    const what = target.selection ? 'the selection in ' : ''
+    new EditModal(this.app, flow, `Suggest an edit to ${what}${file.basename}`).open()
+  }
+
+  /** The editor showing `file`, if one is open. */
+  private editorFor(file: TFile): EditorView | null {
+    let found: EditorView | null = null
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      const view = leaf.view
+      if (!found && view instanceof MarkdownView && view.file?.path === file.path) {
+        found = (view.editor as unknown as { cm?: EditorView }).cm ?? null
+      }
+    })
+    return found
   }
 
   /** Open the chat panel with `text` ahead of the message box's draft. */

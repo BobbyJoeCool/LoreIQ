@@ -347,6 +347,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/suggest-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Edit
+         * @description Stream the proposed new text. Nothing is saved, and the vault is never written.
+         */
+        post: operations["suggest_edit_api_campaigns__campaign_id__suggest_edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/live-days": {
         parameters: {
             query?: never;
@@ -2016,6 +2036,38 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** SuggestEditErrorDetail */
+        SuggestEditErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "edit_not_offered" | "campaign_not_found";
+            /** Message */
+            message: string;
+        };
+        /** SuggestEditErrorResponse */
+        SuggestEditErrorResponse: {
+            detail: components["schemas"]["SuggestEditErrorDetail"];
+        };
+        /** SuggestEditRequest */
+        SuggestEditRequest: {
+            /**
+             * Note
+             * @description The text to edit: the whole note, frontmatter included, or the DM's selection
+             */
+            note: string;
+            /**
+             * Request
+             * @description What the DM wants changed, such as "add a rumor about the mayor"
+             */
+            request: string;
+            /**
+             * Focus File
+             * @description The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored
+             */
+            focus_file?: string | null;
+        };
         /** Tag */
         Tag: {
             /** Name */
@@ -2859,6 +2911,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContinueErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Ollama failed before the reply began */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suggest_edit_api_campaigns__campaign_id__suggest_edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/jsonl": unknown;
+                };
+            };
+            /** @description No such campaign, or the pack doesn't offer it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestEditErrorResponse"];
                 };
             };
             /** @description Validation Error */

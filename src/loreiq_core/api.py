@@ -23,6 +23,7 @@ from loreiq_core import (
     prep,
     quick,
     status,
+    suggest_edit,
     vault_api,
 )
 
@@ -39,6 +40,7 @@ def build_api_router() -> APIRouter:
     router.include_router(quick.router)
     router.include_router(prep.router)
     router.include_router(continuation.router)
+    router.include_router(suggest_edit.router)
     router.include_router(live_days.router)
     router.include_router(campaign_transfer.router)
     router.include_router(vault_api.lookup_router)  # before /campaigns/{campaign_id}

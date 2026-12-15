@@ -149,6 +149,18 @@ export class SuggestModal<T> {
   onChooseSuggestion(_item: T): void {}
 }
 
+export class Modal {
+  readonly app: unknown
+  constructor(app: unknown) {
+    this.app = app
+  }
+  open(): void {}
+  close(): void {}
+}
+
+/** A Markdown view; the plugin checks views against it. */
+export class MarkdownView {}
+
 export type App = object
 
 export function debounce<T extends unknown[]>(callback: (...args: T) => void): (...args: T) => void {
