@@ -64,10 +64,22 @@ export class FakeWorkspace {
   }
 }
 
+/** The elements Obsidian makes in a view's constructor. Some aren't in Obsidian's type definitions,
+ * so TypeScript can't stop a subclass from redeclaring one, which would wipe it. */
+export const VIEW_ELEMENTS = ['containerEl', 'headerEl', 'titleContainerEl', 'titleParentEl', 'titleEl', 'iconEl', 'actionsEl', 'contentEl'] as const
+
+/** The elements Obsidian makes in a modal's constructor. */
+export const MODAL_ELEMENTS = ['containerEl', 'modalEl', 'bgEl', 'headerEl', 'titleEl', 'closeButtonEl', 'contentEl'] as const
+
+function makeElements(owner: object, names: readonly string[]): void {
+  for (const name of names) Object.assign(owner, { [name]: new FakeElement() })
+}
+
 export class ItemView {
   readonly leaf: unknown
   constructor(leaf: unknown) {
     this.leaf = leaf
+    makeElements(this, VIEW_ELEMENTS)
   }
 }
 
@@ -153,6 +165,7 @@ export class Modal {
   readonly app: unknown
   constructor(app: unknown) {
     this.app = app
+    makeElements(this, MODAL_ELEMENTS)
   }
   open(): void {}
   close(): void {}
