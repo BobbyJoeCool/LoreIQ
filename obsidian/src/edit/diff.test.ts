@@ -96,6 +96,19 @@ describe('cleanProposal', () => {
     expect(cleanProposal('The smith.\n', '  \n')).toBe('The smith.\n')
   })
 
+  it('keeps the fences of a selected fenced block', () => {
+    const mermaid = '```mermaid\ngraph TD; A-->B\n```'
+
+    expect(cleanProposal(mermaid, mermaid)).toBe(mermaid)
+    expect(cleanProposal(mermaid, '```mermaid\ngraph TD; A-->C\n```')).toBe('```mermaid\ngraph TD; A-->C\n```')
+  })
+
+  it('unwraps a fence the model put around a selected fenced block', () => {
+    const mermaid = '```mermaid\ngraph TD; A-->B\n```'
+
+    expect(cleanProposal(mermaid, `\`\`\`markdown\n${mermaid}\n\`\`\``)).toBe(mermaid)
+  })
+
   it('leaves a fence inside the text alone', () => {
     const text = 'Intro\n```\ncode\n```\nOutro\n'
 

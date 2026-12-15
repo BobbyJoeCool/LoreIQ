@@ -98,6 +98,11 @@ export function applyChanges(diff: Diff, keep: boolean[]): string {
   return out.join('')
 }
 
+/** The text inside a code fence that wraps all of `text`, or null when it isn't one. */
+function unfenced(text: string): string | null {
+  return text.match(/^\s*```[\w-]*\n([\s\S]*?)\n?```\s*$/)?.[1] ?? null
+}
+
 /**
  * The model's reply as text to compare: a code fence around the whole of it taken off, and the
  * whitespace at its start and end made the original's, so a selection's boundary spaces and the
@@ -105,8 +110,10 @@ export function applyChanges(diff: Diff, keep: boolean[]): string {
  */
 export function cleanProposal(original: string, proposal: string): string {
   let text = proposal
-  const fenced = text.match(/^\s*```[\w-]*\n([\s\S]*?)\n?```\s*$/)
-  if (fenced) text = fenced[1]
+  // Unwrap only a fence the model added: not one the original itself is (a selected Mermaid
+  // block, say), unless the reply wraps that again.
+  const inner = unfenced(text)
+  if (inner !== null && (unfenced(original) === null || unfenced(inner) !== null)) text = inner
   const head = original.match(/^\s*/)?.[0] ?? ''
   const tail = original.slice(head.length).match(/\s*$/)?.[0] ?? ''
   const body = text.trim()
