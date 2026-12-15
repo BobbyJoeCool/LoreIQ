@@ -3,6 +3,7 @@
 
 import { FileSystemAdapter, Notice, Plugin, requestUrl } from 'obsidian'
 import { CampaignPicker } from './campaignPicker'
+import { CHAT_VIEW, ChatView } from './chat/ChatView'
 import { type CampaignRef, type Connection, checkConnection, nextStep, statusBarText } from './connection'
 import type { GetJson } from './health'
 import { type LoreIQSettings, settingsFromData } from './settings'
@@ -19,6 +20,7 @@ export default class LoreIQPlugin extends Plugin {
   /** Counts checks, so one overtaken by a newer check (a new address) can't show its result. */
   private checks = 0
   private latest: Promise<Connection> | null = null
+  private readonly connectionListeners = new Set<(connection: Connection) => void>()
 
   /** Load the settings, add the settings page, status bar and commands, then check LoreIQ. */
   async onload(): Promise<void> {
@@ -41,8 +43,32 @@ export default class LoreIQPlugin extends Plugin {
       callback: () => void this.chooseCampaign(),
     })
 
+    this.registerView(CHAT_VIEW, (leaf) => new ChatView(leaf, this))
+    this.addRibbonIcon('message-square', 'Open LoreIQ chat', () => void this.openChat())
+    this.addCommand({
+      id: 'open-chat',
+      name: 'Open chat',
+      callback: () => void this.openChat(),
+    })
+
     this.showStatus()
     this.app.workspace.onLayoutReady(() => void this.refresh())
+  }
+
+  /** Show the chat panel in the right sidebar, opening it there the first time. */
+  async openChat(): Promise<void> {
+    const { workspace } = this.app
+    const open = workspace.getLeavesOfType(CHAT_VIEW)[0]
+    const leaf = open ?? workspace.getRightLeaf(false)
+    if (!leaf) return
+    if (!open) await leaf.setViewState({ type: CHAT_VIEW, active: true })
+    await workspace.revealLeaf(leaf)
+  }
+
+  /** Call `listener` with each new check's result; returns a function that stops it. */
+  onConnectionChange(listener: (connection: Connection) => void): () => void {
+    this.connectionListeners.add(listener)
+    return () => this.connectionListeners.delete(listener)
   }
 
   /** Store the settings in the plugin's data.json in the vault. */
@@ -73,6 +99,7 @@ export default class LoreIQPlugin extends Plugin {
       if (check === this.checks) {
         this.connection = result
         this.showStatus()
+        for (const listener of this.connectionListeners) listener(result)
       }
       return result
     })

@@ -39,14 +39,47 @@ export class Notice {
   }
 }
 
-export class Plugin {
-  app: {
-    vault: { adapter: unknown }
-    workspace: { onLayoutReady: (callback: () => void) => void }
-  } = {
-    vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus') },
-    workspace: { onLayoutReady: () => {} },
+/** A sidebar leaf that records the view it was given. */
+export class FakeLeaf {
+  viewState: unknown = null
+  async setViewState(state: unknown): Promise<void> {
+    this.viewState = state
   }
+}
+
+/** The workspace's leaves of one view type, and the right sidebar's free leaf. */
+export class FakeWorkspace {
+  open: FakeLeaf[] = []
+  right = new FakeLeaf()
+  revealed: FakeLeaf[] = []
+  onLayoutReady(_callback: () => void): void {}
+  getLeavesOfType(_type: string): FakeLeaf[] {
+    return this.open
+  }
+  getRightLeaf(_split: boolean): FakeLeaf {
+    return this.right
+  }
+  async revealLeaf(leaf: FakeLeaf): Promise<void> {
+    this.revealed.push(leaf)
+  }
+}
+
+export class ItemView {
+  readonly leaf: unknown
+  constructor(leaf: unknown) {
+    this.leaf = leaf
+  }
+}
+
+export const MarkdownRenderer = { render: async () => {} }
+
+export class Plugin {
+  app: { vault: { adapter: unknown }; workspace: FakeWorkspace } = {
+    vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus') },
+    workspace: new FakeWorkspace(),
+  }
+  views = new Map<string, (leaf: unknown) => unknown>()
+  ribbon: { icon: string; title: string; callback: () => void }[] = []
   statusBarItems: FakeElement[] = []
   commands: { id: string; name: string; callback: () => void }[] = []
   async loadData(): Promise<unknown> {
@@ -61,6 +94,12 @@ export class Plugin {
   }
   addCommand(command: { id: string; name: string; callback: () => void }): void {
     this.commands.push(command)
+  }
+  registerView(type: string, create: (leaf: unknown) => unknown): void {
+    this.views.set(type, create)
+  }
+  addRibbonIcon(icon: string, title: string, callback: () => void): void {
+    this.ribbon.push({ icon, title, callback })
   }
   registerDomEvent(element: FakeElement, type: string, callback: () => void): void {
     element.listeners.set(type, callback)

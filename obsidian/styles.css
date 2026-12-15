@@ -17,3 +17,89 @@
   display: block;
   margin-top: var(--size-4-2);
 }
+
+/* The chat panel. */
+.loreiq-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  height: 100%;
+}
+
+.loreiq-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.loreiq-chat-title {
+  font-weight: var(--font-semibold);
+}
+
+.loreiq-chat-status:empty,
+.loreiq-chat-problem:empty {
+  display: none;
+}
+
+.loreiq-chat-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.loreiq-chat-problem {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+}
+
+.loreiq-chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3);
+}
+
+.loreiq-turn-user .loreiq-turn-body {
+  white-space: pre-wrap;
+  padding: var(--size-4-2);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.loreiq-turn-note,
+.loreiq-thinking,
+.loreiq-sources {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.loreiq-dm-only {
+  margin-left: var(--size-4-1);
+  padding: 0 var(--size-4-1);
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-smaller);
+}
+
+.loreiq-score {
+  color: var(--text-faint);
+}
+
+.loreiq-chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+}
+
+.loreiq-chat-composer textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.loreiq-chat-composer button {
+  align-self: flex-end;
+}

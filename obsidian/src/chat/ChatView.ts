@@ -1,0 +1,265 @@
+// The chat panel in Obsidian's right sidebar: the campaign's conversation, its sources (each a
+// link to its note), Stop, New chat, and the message box. It draws a ChatSession; the plugin
+// tells it when the connection (and so the campaign) changes.
+
+import { ItemView, MarkdownRenderer, type WorkspaceLeaf } from 'obsidian'
+import type { CampaignRef, Connection } from '../connection'
+import type LoreIQPlugin from '../main'
+import { getLatestConversation, type Source, streamChat } from './api'
+import { problemText, reasonText, searchedWithout, usedLine } from './messages'
+import { ChatSession, MAX_MESSAGE_LENGTH, type Turn } from './session'
+
+export const CHAT_VIEW = 'loreiq-chat'
+
+/** The campaign a connection lets the panel chat in: ready, or found with Ollama off. */
+export function chatCampaign(connection: Connection | null): CampaignRef | null {
+  if (connection?.kind === 'ready') return connection.campaign
+  if (connection?.kind === 'ollama-off') return connection.campaign
+  return null
+}
+
+export class ChatView extends ItemView {
+  private readonly plugin: LoreIQPlugin
+  private session: ChatSession | null = null
+  private campaign: CampaignRef | null = null
+  private unsubscribe: (() => void) | null = null
+  private stopListening: (() => void) | null = null
+  /** The reply's last drawn text and state, so streaming re-renders only what changed. */
+  private drawn = new Map<number, string>()
+  private frame: number | null = null
+
+  private statusEl!: HTMLElement
+  private titleEl!: HTMLElement
+  private newChatButton!: HTMLButtonElement
+  private messagesEl!: HTMLElement
+  private problemEl!: HTMLElement
+  private input!: HTMLTextAreaElement
+  private sendButton!: HTMLButtonElement
+
+  constructor(leaf: WorkspaceLeaf, plugin: LoreIQPlugin) {
+    super(leaf)
+    this.plugin = plugin
+  }
+
+  getViewType(): string {
+    return CHAT_VIEW
+  }
+
+  getDisplayText(): string {
+    return 'LoreIQ chat'
+  }
+
+  getIcon(): string {
+    return 'message-square'
+  }
+
+  /** Build the panel and follow the plugin's connection. */
+  async onOpen(): Promise<void> {
+    const root = this.contentEl
+    root.empty()
+    root.addClass('loreiq-chat')
+
+    const header = root.createDiv({ cls: 'loreiq-chat-header' })
+    this.titleEl = header.createDiv({ cls: 'loreiq-chat-title', text: 'LoreIQ' })
+    this.newChatButton = header.createEl('button', { text: 'New chat' })
+    this.newChatButton.addEventListener('click', () => this.session?.newChat())
+
+    this.statusEl = root.createDiv({ cls: 'loreiq-chat-status' })
+    this.messagesEl = root.createDiv({ cls: 'loreiq-chat-messages' })
+    this.messagesEl.setAttribute('aria-live', 'polite')
+    this.problemEl = root.createDiv({ cls: 'loreiq-chat-problem' })
+
+    const composer = root.createDiv({ cls: 'loreiq-chat-composer' })
+    this.input = composer.createEl('textarea', {
+      attr: { placeholder: 'Message the Co-DM', 'aria-label': 'Message the Co-DM', rows: '3' },
+    })
+    this.input.maxLength = MAX_MESSAGE_LENGTH
+    this.input.addEventListener('input', () => {
+      this.session?.setDraft(this.input.value)
+      this.drawControls()
+    })
+    this.input.addEventListener('keydown', (event) => {
+      // Enter sends; Shift+Enter is a new line. Never send mid-composition (IME).
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault()
+        void this.session?.send()
+      }
+    })
+    this.sendButton = composer.createEl('button', { cls: 'mod-cta', text: 'Send' })
+    this.sendButton.addEventListener('click', () => {
+      if (this.session?.streaming) this.session.stop()
+      else void this.session?.send()
+    })
+
+    this.stopListening = this.plugin.onConnectionChange((connection) => this.follow(connection))
+    this.follow(this.plugin.connection)
+  }
+
+  /** Stop any reply and let go of the session. */
+  async onClose(): Promise<void> {
+    this.stopListening?.()
+    this.closeSession()
+  }
+
+  /** Switch to the connection's campaign (a new session), or show why there's none. */
+  private follow(connection: Connection | null): void {
+    const campaign = chatCampaign(connection)
+    if (campaign?.id !== this.campaign?.id) {
+      this.closeSession()
+      this.campaign = campaign
+      if (campaign) this.openSession(campaign)
+    }
+    this.titleEl.setText(campaign ? campaign.name : 'LoreIQ')
+    this.statusEl.empty()
+    if (connection === null) {
+      this.statusEl.setText('Checking LoreIQ…')
+    } else if (connection.kind !== 'ready') {
+      this.statusEl.createSpan({ text: connection.message })
+      const again = this.statusEl.createEl('button', { text: 'Check again' })
+      again.addEventListener('click', () => void this.plugin.checkAndExplain())
+    } else if (connection.warning) {
+      this.statusEl.setText(connection.warning)
+    }
+    this.draw()
+  }
+
+  private openSession(campaign: CampaignRef): void {
+    const { plugin } = this
+    this.session = new ChatSession(
+      (conversationId, message, signal) =>
+        streamChat(plugin.settings.serverUrl, campaign.id, conversationId, message, signal),
+      () => getLatestConversation(plugin.settings.serverUrl, campaign.id, plugin.getJson),
+      // A failed request may mean LoreIQ or Ollama went away: check, so the status bar says so.
+      () => void plugin.refresh(),
+    )
+    this.unsubscribe = this.session.subscribe(() => this.scheduleDraw())
+    this.input.value = ''
+    void this.session.load()
+  }
+
+  private closeSession(): void {
+    this.unsubscribe?.()
+    this.session?.dispose()
+    this.session = null
+    this.unsubscribe = null
+    this.drawn.clear()
+    this.messagesEl?.empty()
+  }
+
+  /** Redraw at most once a frame while text streams in. */
+  private scheduleDraw(): void {
+    if (this.frame !== null) return
+    this.frame = window.requestAnimationFrame(() => {
+      this.frame = null
+      this.draw()
+    })
+  }
+
+  private draw(): void {
+    const session = this.session
+    this.drawTurns(session?.turns ?? [])
+    this.problemEl.setText(session?.problem ? problemText(session.problem) : '')
+    // A message the server didn't take comes back to the box.
+    if (session && !session.streaming && this.input.value !== session.draft) {
+      this.input.value = session.draft
+    }
+    this.drawControls()
+  }
+
+  private drawControls(): void {
+    const session = this.session
+    const streaming = session?.streaming ?? false
+    this.sendButton.setText(streaming ? 'Stop' : 'Send')
+    this.sendButton.disabled = !session || (!streaming && !session.canSend())
+    this.input.disabled = !session?.loaded
+    this.newChatButton.disabled = !session || streaming || session.turns.length === 0
+  }
+
+  /** Draw new turns and redraw changed ones; turns no longer there are removed. */
+  private drawTurns(turns: Turn[]): void {
+    const keep = new Set(turns.map((turn) => String(turn.id)))
+    for (const el of Array.from(this.messagesEl.children)) {
+      const id = (el as HTMLElement).dataset.turn
+      if (!id || !keep.has(id)) {
+        el.remove()
+        if (id) this.drawn.delete(Number(id))
+      }
+    }
+    const atBottom =
+      this.messagesEl.scrollHeight - this.messagesEl.scrollTop - this.messagesEl.clientHeight < 40
+    for (const turn of turns) {
+      const signature = `${turn.state}|${turn.content.length}|${turn.sources?.entries.length ?? -1}`
+      if (this.drawn.get(turn.id) === signature) continue
+      this.drawn.set(turn.id, signature)
+      let el = this.messagesEl.querySelector<HTMLElement>(`[data-turn="${turn.id}"]`)
+      if (!el) {
+        el = this.messagesEl.createDiv({ cls: `loreiq-turn loreiq-turn-${turn.role}` })
+        el.dataset.turn = String(turn.id)
+        el.setAttribute('aria-label', turn.role === 'user' ? 'You' : 'Co-DM')
+      }
+      this.drawTurn(el, turn)
+    }
+    if (atBottom) this.messagesEl.scrollTop = this.messagesEl.scrollHeight
+  }
+
+  private drawTurn(el: HTMLElement, turn: Turn): void {
+    el.empty()
+    const body = el.createDiv({ cls: 'loreiq-turn-body' })
+    if (turn.role === 'user') {
+      body.setText(turn.content)
+      return
+    }
+    if (turn.content) {
+      void MarkdownRenderer.render(this.app, turn.content, body, '', this)
+    } else if (turn.state === 'streaming') {
+      body.createSpan({ cls: 'loreiq-thinking', text: 'Thinking…' })
+    }
+    if (turn.state === 'stopped') el.createDiv({ cls: 'loreiq-turn-note', text: 'Stopped.' })
+    if (turn.state === 'failed') el.createDiv({ cls: 'loreiq-turn-note', text: 'This reply broke off.' })
+    if (turn.sources && turn.state !== 'streaming') this.drawSources(el, turn.sources.entries, turn.sources.searchNote)
+  }
+
+  /** "Used:" with each note as a link, and the reasons behind "Why these notes". */
+  private drawSources(el: HTMLElement, entries: Source[], searchNote: string | null): void {
+    const box = el.createDiv({ cls: 'loreiq-sources' })
+    if (entries.length === 0) {
+      box.createDiv({ text: 'No campaign notes used' })
+      if (searchNote) box.createDiv({ text: searchedWithout(searchNote) })
+      return
+    }
+    const { shown, more } = usedLine(entries)
+    const used = box.createDiv({ cls: 'loreiq-sources-used' })
+    used.appendText('Used: ')
+    shown.forEach((entry, index) => {
+      if (index > 0) used.appendText(', ')
+      this.sourceLink(used, entry)
+    })
+    if (more > 0) used.appendText(` +${more} more`)
+
+    const details = box.createEl('details')
+    details.createEl('summary', { text: 'Why these notes' })
+    const list = details.createEl('ul')
+    for (const entry of entries) {
+      const item = list.createEl('li')
+      this.sourceLink(item, entry)
+      item.appendText(` (${entry.type}): ${entry.reasons.map(reasonText).join(', ')} `)
+      item.createSpan({ cls: 'loreiq-score', text: `(${entry.score.toFixed(3)})` })
+    }
+    if (searchNote) details.createEl('p', { text: searchedWithout(searchNote) })
+  }
+
+  /** A source's name: a link to its note, or plain text for an entry written in LoreIQ. */
+  private sourceLink(parent: HTMLElement, entry: Source): void {
+    if (entry.vault_file) {
+      const path = entry.vault_file
+      const link = parent.createEl('a', { cls: 'internal-link', text: entry.name, href: path })
+      link.addEventListener('click', (event) => {
+        event.preventDefault()
+        void this.app.workspace.openLinkText(path, '', event.metaKey || event.ctrlKey)
+      })
+    } else {
+      parent.createSpan({ text: entry.name })
+    }
+    if (entry.dm_only) parent.createSpan({ cls: 'loreiq-dm-only', text: 'DM only' })
+  }
+}
