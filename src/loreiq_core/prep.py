@@ -106,7 +106,9 @@ def list_recaps(campaign_id: int, db: Db) -> RecapList:
 def recap_entry(db: sqlite3.Connection, recap: Recap, budget: int) -> RetrievedEntry | None:
     """A recap as lore: its chunks in order, as many as fit `budget` (at least its
     heading and one chunk, or None when not even that fits)."""
-    row = db.execute("SELECT dm_only FROM lore_entries WHERE id = ?", (recap.id,)).fetchone()
+    row = db.execute(
+        "SELECT dm_only, vault_file FROM lore_entries WHERE id = ?", (recap.id,)
+    ).fetchone()
     chunks = db.execute(
         "SELECT id, position, heading, text FROM lore_chunks WHERE entry_id = ? ORDER BY position",
         (recap.id,),
@@ -131,6 +133,7 @@ def recap_entry(db: sqlite3.Connection, recap: Recap, budget: int) -> RetrievedE
         score=1.0,
         reasons=[Reason("recap")],
         chunks=kept,
+        vault_file=row["vault_file"],
     )
 
 

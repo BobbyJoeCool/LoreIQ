@@ -291,3 +291,16 @@ def test_a_hand_written_entrys_source_has_no_note_path(client):
 
     [harl] = sources(response)
     assert harl["vault_file"] is None
+
+
+@pytest.mark.parametrize("action", ["loose-threads", "recap-to-prep"])
+def test_recap_sources_carry_their_notes_vault_path(client, vellmark, action):
+    response = client.post(f"/api/campaigns/{vellmark}/chat", json={"prep": {"action": action}})
+
+    found = sources(response)
+    assert found
+    assert all(s["reasons"] == [{"kind": "recap", "via": None}] for s in found)
+    assert all(s["vault_file"] and s["vault_file"].endswith(".md") for s in found)
+    saved = client.get(f"/api/campaigns/{vellmark}/conversations/latest").json()["messages"][1]
+    paths = [s["vault_file"] for s in found]
+    assert [s["vault_file"] for s in saved["sources"]["entries"]] == paths
