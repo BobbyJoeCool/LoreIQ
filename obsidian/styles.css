@@ -1,0 +1,14 @@
+/* LoreIQ plugin styles. Obsidian's CSS variables keep it matching the user's theme. */
+
+.loreiq-test-result {
+  margin-top: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+
+.loreiq-test-result.is-ok {
+  color: var(--text-success);
+}
+
+.loreiq-test-result.is-error {
+  color: var(--text-error);
+}

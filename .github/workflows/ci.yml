@@ -77,6 +77,40 @@ jobs:
       - name: Unit tests
         run: npm test
 
+  # The Obsidian plugin. Playwright can't drive Obsidian, so its flows get a manual check
+  # before each release; CI covers its unit tests and that it builds.
+  obsidian:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: obsidian
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: obsidian/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: API types are up to date
+        run: |
+          npm run gen:api
+          git diff --exit-code src/api/schema.d.ts
+
+      - name: Unit tests
+        run: npm test
+
+      # Type checks, then bundles main.js.
+      - name: Build
+        run: npm run build
+
   # The whole stack (API + built UI + fake Ollama) in a real browser. Needs no GPU:
   # the fake Ollama answers instantly.
   e2e:

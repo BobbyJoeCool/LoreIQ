@@ -173,11 +173,13 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 
 ```bash
 npm run dev        # API with auto-reload on :8000, Vite dev server on :5173
-npm test           # Python and web unit tests
+npm test           # Python, web and Obsidian plugin unit tests
 npm run test:e2e   # end-to-end tests (Playwright, against a fake Ollama)
 ```
 
 Open <http://127.0.0.1:5173> while `npm run dev` runs. Ctrl+C stops both servers. The first E2E run needs the Playwright browser: `npm --prefix web exec -- playwright install chromium`.
+
+The Obsidian plugin (v1.1.0, in progress) lives in [`obsidian/`](obsidian/). `npm --prefix obsidian run dev` rebuilds it on save, and `npm --prefix obsidian run dev-vault` makes a test vault from the fixture notes with the plugin installed, at `obsidian/.dev-vault`.
 
 #### Prompt eval set
 

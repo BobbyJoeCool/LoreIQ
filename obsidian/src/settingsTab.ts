@@ -1,0 +1,62 @@
+// The plugin's page in Obsidian's settings: the server address and a Test button.
+
+import { type App, PluginSettingTab, Setting } from 'obsidian'
+import { testServerAddress } from './health'
+import type LoreIQPlugin from './main'
+import { normalizeServerUrl } from './settings'
+
+export class LoreIQSettingTab extends PluginSettingTab {
+  private readonly plugin: LoreIQPlugin
+
+  constructor(app: App, plugin: LoreIQPlugin) {
+    super(app, plugin)
+    this.plugin = plugin
+  }
+
+  /** Draw the page: the address field, which saves only a valid address, and Test. */
+  display(): void {
+    const { containerEl } = this
+    containerEl.empty()
+
+    const result = containerEl.createDiv({ cls: 'loreiq-test-result' })
+    const show = (text: string, ok: boolean) => {
+      result.setText(text)
+      result.toggleClass('is-ok', ok)
+      result.toggleClass('is-error', !ok)
+    }
+
+    // What the field shows, valid or not: Test checks this, never an older saved address.
+    let typed = this.plugin.settings.serverUrl
+
+    new Setting(containerEl)
+      .setName('LoreIQ server')
+      .setDesc('Where LoreIQ is running on this Mac. The plugin talks to nothing else.')
+      .addText((text) =>
+        text
+          .setPlaceholder('http://127.0.0.1:8000')
+          .setValue(this.plugin.settings.serverUrl)
+          .onChange(async (value) => {
+            typed = value
+            const check = normalizeServerUrl(value)
+            if (!check.ok) {
+              show(check.message, false)
+              return
+            }
+            result.setText('')
+            this.plugin.settings.serverUrl = check.url
+            await this.plugin.saveSettings()
+          }),
+      )
+      .addButton((button) =>
+        button.setButtonText('Test').onClick(async () => {
+          button.setDisabled(true)
+          show('Checking…', true)
+          const result = await testServerAddress(typed, this.plugin.getJson)
+          show(result.message, result.ok)
+          button.setDisabled(false)
+        }),
+      )
+
+    containerEl.appendChild(result)
+  }
+}

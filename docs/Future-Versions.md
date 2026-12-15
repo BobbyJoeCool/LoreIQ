@@ -38,6 +38,7 @@ flowchart LR
 
 - **A chat panel** in Obsidian's sidebar. Replies stream in, and each one lists the notes it drew on. Clicking a source opens that note.
 - **The open note as context:** a toggle, on by default, that puts the note being edited first in the lore the Co-DM sees.
+- **Approved edits:** the Co-DM can propose a change to the open note, shown as a diff the DM accepts or rejects.
 - **Editor commands**, each bindable to a hotkey: ask about the selected text, continue writing at the cursor, and the quick buttons (NPC, Tavern, Rumor, Complication, Name) with the result inserted where the cursor is. Nothing runs while typing; every request starts from a command.
 
 ### How v1.1.0 fits the design
@@ -47,34 +48,39 @@ flowchart LR
 - Desktop only. At the table, the phone uses LoreIQ's mobile Live screen.
 - Groundwork is built into v1 so the plugin needs no server rework later: chat sources carry each note's path in the vault and requests name their mode (Prep or Live).
 
-### Still to decide for v1.1.0
+### Settled for v1.1.0
 
-- Whether the plugin's code lives in this repository or its own.
-- How it's installed: from a GitHub release at first, and possibly Obsidian's community plugin directory later.
-- Whether the Co-DM may propose edits to notes that Bob approves from a diff.
+- The plugin's code lives in this repository, in `obsidian/`, so it shares the API types and stream reader with the web app and one CI checks both.
+- Chats from the plugin are saved in LoreIQ's History like any other, marked as coming from Obsidian.
+- The Co-DM can propose an edit to the open note. It's shown as a diff and changes the note only when the DM accepts it, through Obsidian's own API.
+- Installed from a GitHub release at first; Obsidian's community plugin directory may come later.
+- Playwright can't drive Obsidian, so the plugin has unit tests in CI and a written manual check before each release.
+
+Tracked in [#106](https://github.com/BobbyJoeCool/LoreIQ/issues/106).
 
 ## v1.2.0 — Cloud model providers
 
-**Goal:** let the DM choose where replies come from: the local Ollama model (still the default), or a hosted model through Groq or OpenRouter, both of which have free tiers. Useful when the Mac's own model is too slow for the table.
+**Goal:** let the DM choose where replies come from: the local Ollama model (still the default), or free hosted models through [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway that routes OpenAI-style requests to free tiers (Groq, OpenRouter, Gemini and others) and moves to the next one when a tier runs out. Useful when the Mac's own model is too slow for the table. Tracked in [#105](https://github.com/BobbyJoeCool/LoreIQ/issues/105).
 
 ### What v1.2.0 adds
 
-- **A provider and model per mode,** building on v1's per-mode model settings. For example, Live could use Groq for speed while Prep stays local.
-- **Automatic fallback to Ollama** if the cloud provider fails or hits a free-tier rate limit before the reply starts, with a small notice saying so. Once text is on screen, an error is shown instead of switching mid-reply.
+- **A provider and model per mode,** building on v1's per-mode model settings. For example, Live could use HailIQ's `fast` alias for speed while Prep stays local.
+- **Free calls only:** every HailIQ request asks for free models (`mode: free`).
+- **A privacy choice** for HailIQ requests: `no-train` by default (only providers whose terms say they don't train on API data), or `open` for more free models, with a plain warning.
+- **Automatic fallback to Ollama** if HailIQ fails or its free models are used up before the reply starts, with a small notice saying so. Once text is on screen, an error is shown instead of switching mid-reply.
 - **A badge** on each reply, in the web app and the Obsidian plugin, showing which provider answered.
 
 ### How v1.2.0 fits the design
 
-- Both providers speak the OpenAI chat format, so one new client covers them. It plugs in behind the same interface the Ollama client uses; the routes don't change.
-- **Nothing leaves the Mac unless the DM turns a provider on.** With no keys set, LoreIQ behaves exactly as v1 does.
+- HailIQ speaks the OpenAI chat format, so one new client covers it. It plugs in behind the same interface the Ollama client uses; the routes don't change.
+- **Nothing leaves the Mac unless the DM turns HailIQ on.** With no HailIQ URL and key set, LoreIQ behaves exactly as v1 does.
 - **Embeddings stay local.** Vectors from different models can't be mixed, and switching would force re-embedding every note.
-- API keys come from the `.env` file or environment variables only. The UI shows whether a key is set, never the key itself, and keys never appear in logs.
-- Turning a cloud provider on for the first time asks for confirmation, saying in plain words what gets sent.
+- LoreIQ holds only its own HailIQ app key, from the `.env` file or environment variables. Provider keys stay on the HailIQ server. The UI shows whether the key is set, never the key itself, and it never appears in logs.
+- Turning HailIQ on for the first time asks for confirmation, saying in plain words what gets sent.
 
 ### Still to decide for v1.2.0
 
-- Which modes may use the cloud: Prep, Live, or both.
-- Whether DM-only notes are left out of prompts sent to a cloud provider (the planned default) or included when the DM allows it.
+- Whether DM-only notes are left out of prompts sent through HailIQ (the planned default) or included when the DM allows it.
 - Whether fallback happens silently with a notice, or asks first.
 
 ## v1.3.0 — Session log and recaps
