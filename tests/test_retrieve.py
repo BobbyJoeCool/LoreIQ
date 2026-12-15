@@ -2,6 +2,7 @@
 tests are questions a DM might ask, with the entries that should come back."""
 
 import shutil
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -543,3 +544,19 @@ def test_each_entry_carries_its_notes_vault_path(client, db, vellmark):
     assert entry(found, "Borin Ironhand").vault_file == vault_file(db, "Borin Ironhand")
     assert entry(found, "Borin Ironhand").vault_file.endswith(".md")
     assert entry(found, "Hand-Written Harl").vault_file is None
+
+
+def test_an_open_note_sent_with_decomposed_accents_is_found(client, db, cid, tmp_path):
+    """macOS may spell an accented name decomposed (NFD); vault paths are stored in NFC."""
+    vault = tmp_path / "Accents"
+    (vault / "Locations").mkdir(parents=True)
+    (vault / "Locations" / "Café Noir.md").write_text("A smoky café by the docks.\n")
+    (vault / "Locations" / "Harbor.md").write_text("Ships, ropes and gulls.\n")
+    import_into(client, cid, vault)
+    decomposed = unicodedata.normalize("NFD", "Locations/Café Noir.md")
+    assert decomposed != "Locations/Café Noir.md"
+
+    found = ask(db, cid, "Where do the ships dock?", focus_file=decomposed)
+
+    assert names(found)[0] == "Café Noir"
+    assert found.entries[0].reasons[0] == Reason("open")

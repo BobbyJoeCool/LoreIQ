@@ -251,7 +251,8 @@ def retrieve(
     if focus_file:
         row = db.execute(
             "SELECT id FROM lore_entries WHERE campaign_id = ? AND vault_file = ?",
-            (campaign_id, focus_file),
+            # Paths are stored in NFC; macOS may send an accented name decomposed.
+            (campaign_id, nfc(focus_file)),
         ).fetchone()
         found = candidate(row["id"]) if row else None
         if found is not None:
