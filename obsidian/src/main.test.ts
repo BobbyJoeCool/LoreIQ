@@ -1,6 +1,6 @@
 import * as obsidian from 'obsidian'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeElement, notices, SuggestModal } from '../test/obsidian'
+import { FakeElement, FakeLeaf, type FakeWorkspace, notices, SuggestModal } from '../test/obsidian'
 import type { CampaignPicker } from './campaignPicker'
 import LoreIQPlugin from './main'
 
@@ -87,7 +87,38 @@ describe('LoreIQPlugin', () => {
     expect(statusBar(p).text).toBe('LoreIQ: checking…')
     expect(statusBar(p).classes).toContain('mod-clickable')
     const ids = (p as unknown as { commands: { id: string }[] }).commands.map((c) => c.id)
-    expect(ids).toEqual(['check-connection', 'choose-campaign'])
+    expect(ids).toEqual(['check-connection', 'choose-campaign', 'open-chat'])
+  })
+
+  it('opens the chat panel in the right sidebar, or reveals the one already open', async () => {
+    const p = await loaded()
+    const workspace = p.app.workspace as unknown as FakeWorkspace
+    const plugin = p as unknown as { views: Map<string, unknown>; ribbon: { title: string }[] }
+    expect(plugin.views.has('loreiq-chat')).toBe(true)
+    expect(plugin.ribbon.map((r) => r.title)).toEqual(['Open LoreIQ chat'])
+
+    await p.openChat()
+    expect(workspace.right.viewState).toEqual({ type: 'loreiq-chat', active: true })
+    expect(workspace.revealed).toEqual([workspace.right])
+
+    const already = new FakeLeaf()
+    workspace.open = [already]
+    await p.openChat()
+    expect(already.viewState).toBeNull()
+    expect(workspace.revealed.at(-1)).toBe(already)
+  })
+
+  it('tells listeners each check\'s result until they stop listening', async () => {
+    serve(campaigns('Zaonus'))
+    const p = await loaded()
+    const seen: string[] = []
+    const stop = p.onConnectionChange((connection) => seen.push(connection.kind))
+
+    await p.refresh()
+    stop()
+    await p.refresh()
+
+    expect(seen).toEqual(['ready'])
   })
 
   it('shows the campaign for this vault after a check', async () => {
