@@ -37,19 +37,24 @@ describe('normalizeServerUrl', () => {
 
 describe('settingsFromData', () => {
   it('uses the default when nothing is saved', () => {
-    expect(settingsFromData(null)).toEqual({ serverUrl: DEFAULT_SERVER_URL })
+    expect(settingsFromData(null)).toEqual({ serverUrl: DEFAULT_SERVER_URL, campaignId: null })
   })
 
   it('keeps a saved address', () => {
-    expect(settingsFromData({ serverUrl: 'http://localhost:9000/' })).toEqual({
+    expect(settingsFromData({ serverUrl: 'http://localhost:9000/', campaignId: 7 })).toEqual({
       serverUrl: 'http://localhost:9000',
+      campaignId: 7,
     })
   })
 
   it.each([[{ serverUrl: 42 }], [{ serverUrl: 'not a url' }], ['a string'], [{}]])(
     'falls back to the default for %j',
     (data) => {
-      expect(settingsFromData(data)).toEqual({ serverUrl: DEFAULT_SERVER_URL })
+      expect(settingsFromData(data)).toEqual({ serverUrl: DEFAULT_SERVER_URL, campaignId: null })
     },
   )
+
+  it.each([[0], [-3], [1.5], ['7'], [null]])('forgets an unusable campaign id %j', (campaignId) => {
+    expect(settingsFromData({ campaignId }).campaignId).toBeNull()
+  })
 })

@@ -1374,6 +1374,77 @@
         }
       }
     },
+    "/api/campaigns/for-vault": {
+      "get": {
+        "tags": [
+          "vault"
+        ],
+        "summary": "Campaigns For Vault",
+        "description": "The campaigns whose vault is this folder, most recently opened first. The path is\nresolved as the vault setting resolves it and compared in one Unicode form, so a\nlink to the folder or a decomposed accent still matches. Mac only: a phone never\nlearns the Mac's folders.",
+        "operationId": "campaigns_for_vault_api_campaigns_for_vault_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "description": "The vault folder's full path, as Obsidian has it open",
+              "title": "Path"
+            },
+            "description": "The vault folder's full path, as Obsidian has it open"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Campaign"
+                  },
+                  "title": "Response Campaigns For Vault Api Campaigns For Vault Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only this Mac may set the vault path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The path isn't a vault folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns": {
       "get": {
         "tags": [

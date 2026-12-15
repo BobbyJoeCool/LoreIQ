@@ -12,3 +12,8 @@
 .loreiq-test-result.is-error {
   color: var(--text-error);
 }
+
+.loreiq-notice-button {
+  display: block;
+  margin-top: var(--size-4-2);
+}

@@ -39,6 +39,7 @@ def build_api_router() -> APIRouter:
     router.include_router(prep.router)
     router.include_router(live_days.router)
     router.include_router(campaign_transfer.router)
+    router.include_router(vault_api.lookup_router)  # before /campaigns/{campaign_id}
     router.include_router(campaigns.router)
     router.include_router(lore.router)
     router.include_router(pack_api.router)

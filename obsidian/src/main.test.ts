@@ -1,26 +1,210 @@
 import * as obsidian from 'obsidian'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeElement, notices, SuggestModal } from '../test/obsidian'
+import type { CampaignPicker } from './campaignPicker'
 import LoreIQPlugin from './main'
 
-function plugin(): LoreIQPlugin {
-  return new (LoreIQPlugin as unknown as new () => LoreIQPlugin)()
+const READY = [
+  ['/api/health', 200, { status: 'ok', version: '1.1.0' }],
+  [
+    '/api/status',
+    200,
+    {
+      ollama: {
+        reachable: true,
+        url: '',
+        prep_model: 'p',
+        prep_model_installed: true,
+        live_model: 'l',
+        live_model_installed: true,
+        embed_model: 'e',
+        embed_model_installed: true,
+      },
+    },
+  ],
+] as const
+
+function campaigns(...names: string[]) {
+  return names.map((name, i) => ({ id: i + 1, name, lore_count: 0 }))
 }
 
-afterEach(() => vi.restoreAllMocks())
+/** requestUrl answering like a LoreIQ server with these campaigns for the vault. */
+function serve(found: unknown[] | null) {
+  return vi.spyOn(obsidian, 'requestUrl').mockImplementation((async (request: { url: string }) => {
+    const path = new URL(request.url).pathname
+    if (found === null) throw new Error('ECONNREFUSED')
+    if (path === '/api/campaigns/for-vault') return { status: 200, json: found }
+    const answer = READY.find(([p]) => p === path)
+    return { status: answer![1], json: answer![2] }
+  }) as never)
+}
+
+/** A fragment with Obsidian's createSpan and createEl, which tests can read back. */
+class FakeFragment {
+  parts: { tag: string; text: string; listeners: Map<string, () => void> }[] = []
+  createSpan({ text }: { text: string }) {
+    this.parts.push({ tag: 'span', text, listeners: new Map() })
+  }
+  createEl(tag: string, { text }: { text: string }) {
+    const part = { tag, text, listeners: new Map<string, () => void>() }
+    this.parts.push(part)
+    return { addEventListener: (type: string, fn: () => void) => part.listeners.set(type, fn) }
+  }
+}
+
+async function loaded(saved: unknown = null): Promise<LoreIQPlugin> {
+  const p = new (LoreIQPlugin as unknown as new () => LoreIQPlugin)()
+  vi.spyOn(p, 'loadData').mockResolvedValue(saved)
+  await p.onload()
+  return p
+}
+
+const statusBar = (p: LoreIQPlugin) =>
+  (p as unknown as { statusBarItems: FakeElement[] }).statusBarItems[0]
+
+beforeEach(() => {
+  notices.length = 0
+  SuggestModal.opened.length = 0
+  vi.stubGlobal('document', { createDocumentFragment: () => new FakeFragment() })
+  vi.stubGlobal('window', { open: vi.fn() })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('LoreIQPlugin', () => {
   it('loads saved settings, falling back to the default', async () => {
-    const p = plugin()
-    vi.spyOn(p, 'loadData').mockResolvedValue({ serverUrl: 'http://localhost:9000/' })
-    await p.onload()
-    expect(p.settings).toEqual({ serverUrl: 'http://localhost:9000' })
+    serve([])
+    const p = await loaded({ serverUrl: 'http://localhost:9000/' })
+    expect(p.settings).toEqual({ serverUrl: 'http://localhost:9000', campaignId: null })
+  })
+
+  it('adds the status bar item and the commands', async () => {
+    const p = await loaded()
+
+    expect(statusBar(p).text).toBe('LoreIQ: checking…')
+    expect(statusBar(p).classes).toContain('mod-clickable')
+    const ids = (p as unknown as { commands: { id: string }[] }).commands.map((c) => c.id)
+    expect(ids).toEqual(['check-connection', 'choose-campaign'])
+  })
+
+  it('shows the campaign for this vault after a check', async () => {
+    const request = serve(campaigns('Zaonus'))
+    const p = await loaded()
+
+    await p.refresh()
+
+    expect(statusBar(p).text).toBe('LoreIQ: Zaonus')
+    expect(statusBar(p).attributes.get('aria-label')).toBe('Connected to LoreIQ: Zaonus.')
+    const lookup = request.mock.calls
+      .map(([r]) => (r as { url: string }).url)
+      .find((url) => url.includes('for-vault'))!
+    expect(new URL(lookup).searchParams.get('path')).toBe('/Users/dm/Vaults/Zaonus')
+  })
+
+  it('checks again on a click and says what it found', async () => {
+    serve(null)
+    const p = await loaded()
+
+    await p.checkAndExplain()
+
+    expect(statusBar(p).text).toBe('LoreIQ: not running')
+    const [{ message, duration }] = notices
+    expect((message as FakeFragment).parts.map((part) => part.text)).toEqual([
+      "LoreIQ isn't running at http://127.0.0.1:8000. Start it with npm start in the LoreIQ folder.",
+    ])
+    expect(duration).toBe(10_000)
+  })
+
+  it('offers to open LoreIQ when no campaign uses this vault', async () => {
+    serve([])
+    const p = await loaded()
+
+    await p.checkAndExplain()
+
+    const parts = (notices[0].message as FakeFragment).parts
+    expect(parts[1]).toMatchObject({ tag: 'button', text: 'Open LoreIQ' })
+    parts[1].listeners.get('click')!()
+    expect(window.open).toHaveBeenCalledWith('http://127.0.0.1:8000/campaigns')
+  })
+
+  it('asks which campaign when several use the vault, and remembers the choice', async () => {
+    serve(campaigns('Zaonus', 'Zaonus (test)'))
+    const p = await loaded()
+    const save = vi.spyOn(p, 'saveData')
+
+    await p.checkAndExplain()
+
+    expect(notices).toEqual([])
+    const [picker] = SuggestModal.opened as unknown as CampaignPicker[]
+    expect(picker.getSuggestions('').map((c) => c.name)).toEqual(['Zaonus', 'Zaonus (test)'])
+    picker.onChooseSuggestion({ id: 2, name: 'Zaonus (test)' })
+    await vi.waitFor(() => expect(statusBar(p).text).toBe('LoreIQ: Zaonus (test)'))
+    expect(p.settings.campaignId).toBe(2)
+    expect(save).toHaveBeenCalledWith({ serverUrl: 'http://127.0.0.1:8000', campaignId: 2 })
+  })
+
+  it('lets the DM switch campaigns after one was remembered', async () => {
+    serve(campaigns('Zaonus', 'Zaonus (test)'))
+    const p = await loaded({ campaignId: 2 })
+    await p.refresh()
+    expect(statusBar(p).text).toBe('LoreIQ: Zaonus (test)')
+
+    await p.chooseCampaign()
+
+    const [picker] = SuggestModal.opened as unknown as CampaignPicker[]
+    expect(picker.getSuggestions('').map((c) => c.id)).toEqual([1, 2])
+    picker.onChooseSuggestion({ id: 1, name: 'Zaonus' })
+    await vi.waitFor(() => expect(statusBar(p).text).toBe('LoreIQ: Zaonus'))
+    expect(p.settings.campaignId).toBe(1)
+  })
+
+  it('shows the newest check when an older one finishes last', async () => {
+    let finishOld!: (value: unknown) => void
+    vi.spyOn(obsidian, 'requestUrl').mockImplementation((async (request: { url: string }) => {
+      const url = new URL(request.url)
+      // The old address answers its health check only once the new check is done.
+      if (url.port === '8000' && url.pathname === '/api/health') {
+        await new Promise((resolve) => (finishOld = resolve))
+      }
+      if (url.pathname === '/api/campaigns/for-vault') {
+        return { status: 200, json: campaigns(url.port === '8000' ? 'Old' : 'New') }
+      }
+      const answer = READY.find(([path]) => path === url.pathname)
+      return { status: answer![1], json: answer![2] }
+    }) as never)
+    const p = await loaded()
+
+    const old = p.refresh()
+    p.settings.serverUrl = 'http://127.0.0.1:9000'
+    const newest = await p.refresh()
+    finishOld(undefined)
+    const overtaken = await old
+
+    expect(newest).toMatchObject({ kind: 'ready', campaign: { name: 'New' } })
+    expect(overtaken).toBe(newest)
+    expect(p.connection).toBe(newest)
+    expect(statusBar(p).text).toBe('LoreIQ: New')
+  })
+
+  it('says only one campaign uses the vault when asked to choose', async () => {
+    serve(campaigns('Zaonus'))
+    const p = await loaded()
+
+    await p.chooseCampaign()
+
+    expect(SuggestModal.opened).toEqual([])
+    expect(notices[0].message).toBe('Only Zaonus uses this vault.')
   })
 
   it('getJson returns the status and JSON without throwing on an error status', async () => {
     const request = vi
       .spyOn(obsidian, 'requestUrl')
       .mockResolvedValue({ status: 503, json: { detail: 'down' } } as never)
-    expect(await plugin().getJson('http://x/api/health')).toEqual({
+    const p = await loaded()
+    expect(await p.getJson('http://x/api/health')).toEqual({
       status: 503,
       json: { detail: 'down' },
     })
@@ -35,6 +219,7 @@ describe('LoreIQPlugin', () => {
       },
     }
     vi.spyOn(obsidian, 'requestUrl').mockResolvedValue(response as never)
-    expect(await plugin().getJson('http://x/')).toEqual({ status: 200, json: null })
+    const p = await loaded()
+    expect(await p.getJson('http://x/')).toEqual({ status: 200, json: null })
   })
 })

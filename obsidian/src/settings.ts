@@ -3,11 +3,16 @@
 export interface LoreIQSettings {
   /** The LoreIQ server's address, without a trailing slash. */
   serverUrl: string
+  /**
+   * The campaign the DM picked when several use this vault. Settings live in the vault's own
+   * .obsidian folder, so each vault remembers its own.
+   */
+  campaignId: number | null
 }
 
 export const DEFAULT_SERVER_URL = 'http://127.0.0.1:8000'
 
-export const DEFAULT_SETTINGS: LoreIQSettings = { serverUrl: DEFAULT_SERVER_URL }
+export const DEFAULT_SETTINGS: LoreIQSettings = { serverUrl: DEFAULT_SERVER_URL, campaignId: null }
 
 export type ServerUrlCheck = { ok: true; url: string } | { ok: false; message: string }
 
@@ -41,5 +46,9 @@ export function normalizeServerUrl(input: string): ServerUrlCheck {
 export function settingsFromData(data: unknown): LoreIQSettings {
   const saved = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {}
   const check = typeof saved.serverUrl === 'string' ? normalizeServerUrl(saved.serverUrl) : null
-  return { serverUrl: check?.ok ? check.url : DEFAULT_SERVER_URL }
+  const campaignId =
+    typeof saved.campaignId === 'number' && Number.isInteger(saved.campaignId) && saved.campaignId > 0
+      ? saved.campaignId
+      : null
+  return { serverUrl: check?.ok ? check.url : DEFAULT_SERVER_URL, campaignId }
 }

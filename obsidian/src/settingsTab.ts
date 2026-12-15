@@ -1,16 +1,19 @@
 // The plugin's page in Obsidian's settings: the server address and a Test button.
 
-import { type App, PluginSettingTab, Setting } from 'obsidian'
+import { type App, debounce, PluginSettingTab, Setting } from 'obsidian'
 import { testServerAddress } from './health'
 import type LoreIQPlugin from './main'
 import { normalizeServerUrl } from './settings'
 
 export class LoreIQSettingTab extends PluginSettingTab {
   private readonly plugin: LoreIQPlugin
+  /** Check the new address once typing pauses, not on every key. */
+  private readonly refreshSoon: () => void
 
   constructor(app: App, plugin: LoreIQPlugin) {
     super(app, plugin)
     this.plugin = plugin
+    this.refreshSoon = debounce(() => void plugin.refresh(), 800, true)
   }
 
   /** Draw the page: the address field, which saves only a valid address, and Test. */
@@ -43,8 +46,10 @@ export class LoreIQSettingTab extends PluginSettingTab {
               return
             }
             result.setText('')
+            const changed = check.url !== this.plugin.settings.serverUrl
             this.plugin.settings.serverUrl = check.url
             await this.plugin.saveSettings()
+            if (changed) this.refreshSoon()
           }),
       )
       .addButton((button) =>
