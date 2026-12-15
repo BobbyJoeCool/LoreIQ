@@ -146,6 +146,21 @@ describe('LoreIQPlugin', () => {
     expect(save).toHaveBeenCalledWith({ serverUrl: 'http://127.0.0.1:8000', campaignId: 2 })
   })
 
+  it('lets the DM switch campaigns after one was remembered', async () => {
+    serve(campaigns('Zaonus', 'Zaonus (test)'))
+    const p = await loaded({ campaignId: 2 })
+    await p.refresh()
+    expect(statusBar(p).text).toBe('LoreIQ: Zaonus (test)')
+
+    await p.chooseCampaign()
+
+    const [picker] = SuggestModal.opened as unknown as CampaignPicker[]
+    expect(picker.getSuggestions('').map((c) => c.id)).toEqual([1, 2])
+    picker.onChooseSuggestion({ id: 1, name: 'Zaonus' })
+    await vi.waitFor(() => expect(statusBar(p).text).toBe('LoreIQ: Zaonus'))
+    expect(p.settings.campaignId).toBe(1)
+  })
+
   it('says only one campaign uses the vault when asked to choose', async () => {
     serve(campaigns('Zaonus'))
     const p = await loaded()

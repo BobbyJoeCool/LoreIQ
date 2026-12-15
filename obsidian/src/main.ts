@@ -84,10 +84,13 @@ export default class LoreIQPlugin extends Plugin {
     new Notice(message, NOTICE_MS)
   }
 
-  /** The Choose campaign command: the picker when several campaigns use this vault. */
+  /**
+   * The Choose campaign command: the picker whenever several campaigns use this vault, even after
+   * one was picked, so the DM can switch.
+   */
   async chooseCampaign(): Promise<void> {
     const connection = await this.refresh()
-    if (connection.kind === 'choose') {
+    if (connection.kind === 'choose' || (connection.kind === 'ready' && connection.campaigns.length > 1)) {
       this.pick(connection.campaigns)
       return
     }

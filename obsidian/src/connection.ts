@@ -20,7 +20,14 @@ export type Connection =
   | { kind: 'no-vault-path'; message: string }
   | { kind: 'no-campaign'; message: string }
   | { kind: 'choose'; message: string; campaigns: CampaignRef[] }
-  | { kind: 'ready'; message: string; campaign: CampaignRef; warning: string | null }
+  | {
+      kind: 'ready'
+      message: string
+      campaign: CampaignRef
+      /** Every campaign using this vault, so the DM can switch to another. */
+      campaigns: CampaignRef[]
+      warning: string | null
+    }
   | { kind: 'error'; message: string }
 
 const OLLAMA_OFF =
@@ -126,6 +133,7 @@ export async function checkConnection(
     kind: 'ready',
     message: warning ?? `Connected to LoreIQ: ${chosen.name}.`,
     campaign: chosen,
+    campaigns,
     warning,
   }
 }

@@ -66,6 +66,7 @@ describe('checkConnection', () => {
       kind: 'ready',
       message: 'Connected to LoreIQ: Zaonus.',
       campaign: { id: 3, name: 'Zaonus' },
+      campaigns: [{ id: 3, name: 'Zaonus' }],
       warning: null,
     })
     expect(statusBarText(connection)).toBe('LoreIQ: Zaonus')
@@ -138,7 +139,11 @@ describe('checkConnection', () => {
       up([campaign(3, 'Zaonus'), campaign(5, 'Zaonus (test)')]),
     )
 
-    expect(connection).toMatchObject({ kind: 'ready', campaign: { id: 5 } })
+    expect(connection).toMatchObject({
+      kind: 'ready',
+      campaign: { id: 5 },
+      campaigns: [{ id: 3 }, { id: 5 }],
+    })
   })
 
   it('asks again when the campaign picked before no longer uses the vault', async () => {
@@ -263,7 +268,7 @@ describe('statusBarText and nextStep', () => {
     [{ kind: 'not-running', message: '' }],
     [{ kind: 'ollama-off', message: '', campaign: null }],
     [{ kind: 'error', message: '' }],
-    [{ kind: 'ready', message: '', campaign: { id: 1, name: 'Z' }, warning: null }],
+    [{ kind: 'ready', message: '', campaign: { id: 1, name: 'Z' }, campaigns: [], warning: null }],
   ])('has no next step for %j', (connection) => {
     expect(nextStep(connection)).toBeNull()
   })
