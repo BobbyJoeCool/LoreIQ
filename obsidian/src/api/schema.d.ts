@@ -842,6 +842,11 @@ export interface components {
              * @enum {string}
              */
             mode?: "prep" | "live";
+            /**
+             * Focus File
+             * @description The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored
+             */
+            focus_file?: string | null;
         };
         /** ControlErrorDetail */
         ControlErrorDetail: {
@@ -870,6 +875,13 @@ export interface components {
              * @description When its newest message was saved
              */
             updated_at: string;
+            /**
+             * Client
+             * @description The app it was started in: the web app or the Obsidian plugin
+             * @default web
+             * @enum {string}
+             */
+            client?: "web" | "obsidian";
             /**
              * Messages
              * @description Oldest first
@@ -924,6 +936,13 @@ export interface components {
              * @description When its newest message was saved
              */
             updated_at: string;
+            /**
+             * Client
+             * @description The app it was started in: the web app or the Obsidian plugin
+             * @default web
+             * @enum {string}
+             */
+            client?: "web" | "obsidian";
         };
         /** DoneEvent */
         DoneEvent: {
@@ -1739,6 +1758,11 @@ export interface components {
              * @enum {string}
              */
             mode?: "prep" | "live";
+            /**
+             * Focus File
+             * @description The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored
+             */
+            focus_file?: string | null;
         };
         /**
          * QuickStart
@@ -1864,6 +1888,11 @@ export interface components {
             score: number;
             /** Reasons */
             reasons: components["schemas"]["SourceReason"][];
+            /**
+             * Vault File
+             * @description Its note's path in the Obsidian vault; null for an entry written in LoreIQ (and in sources saved before v1.1.0)
+             */
+            vault_file?: string | null;
         };
         /** SourceReason */
         SourceReason: {
@@ -1871,7 +1900,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "named" | "keyword" | "meaning" | "linked" | "recap";
+            kind: "open" | "named" | "keyword" | "meaning" | "linked" | "recap";
             /**
              * Via
              * @description For "linked": the entry linking here

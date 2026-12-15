@@ -19,6 +19,7 @@ import { parseId } from '../ui/parseId'
 import { QueryProblem } from '../ui/QueryProblem'
 import { useCurrentChatId } from './currentChat'
 import { HistoryActions } from './HistoryActions'
+import { ObsidianBadge } from './ObsidianBadge'
 import styles from './History.module.css'
 import { historyPath } from './historyPath'
 import { lastActive } from './when'
@@ -88,6 +89,7 @@ function SavedChat({ campaign, conversationId }: { campaign: Campaign; conversat
       </div>
       <p className={styles.when}>
         Last active <time dateTime={chat.data.updated_at}>{lastActive(chat.data.updated_at)}</time>
+        {chat.data.client === 'obsidian' && <ObsidianBadge />}
       </p>
       <div className={styles.messages}>
         <MessageList campaignId={campaign.id} turns={turns} streaming={false} follow={false} />

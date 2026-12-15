@@ -17,6 +17,8 @@ const searchedWithout = (note: string) => `Searched by names and keywords only: 
 /** Why an entry was picked, in words, for Why these notes. */
 function reasonText(reason: SourceReason): string {
   switch (reason.kind) {
+    case 'open':
+      return 'the note open in Obsidian'
     case 'named':
       return 'named in your message'
     case 'keyword':

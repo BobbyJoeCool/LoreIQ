@@ -16,6 +16,11 @@ Every request passes one check (AccessMiddleware):
 - A request from one of the Mac's own addresses is the Mac (D112). Anything else
   needs the pairing cookie for the API; without it the API answers 401
   `not_paired`, and the UI shows how to pair (D110).
+- Obsidian's desktop app (origin `app://obsidian.md`) is the one other origin
+  allowed, and only on the Mac itself, for the LoreIQ plugin (#108). Its API
+  requests get CORS headers, its preflights are answered here, and the request
+  is marked as coming from Obsidian (`client`), so its chats are labelled.
+  From any other address that origin is another site like any other.
 - Admin stays with the Mac (D72): `require_mac` guards settings, pairing and
   deleting a campaign; the vault path has its own check (vault_api.py).
 
@@ -39,7 +44,7 @@ from urllib.parse import parse_qs, urlsplit
 import segno
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -66,7 +71,15 @@ OPEN_PATHS = {"/api/health", "/api/access"}
 # Requests that change nothing; any other method is checked for its Origin.
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
+# The Obsidian desktop app's pages, the LoreIQ plugin's included.
+OBSIDIAN_ORIGIN = "app://obsidian.md"
+# What a preflight from Obsidian may ask for: the API's methods, and JSON bodies.
+CORS_METHODS = "GET, POST, PUT, PATCH, DELETE"
+CORS_HEADERS = "content-type"
+CORS_MAX_AGE = "600"
+
 Device = Literal["mac", "paired", "unpaired"]
+Client = Literal["web", "obsidian"]
 
 
 def lan_enabled(settings: Settings) -> bool:
@@ -243,8 +256,9 @@ class AccessMiddleware:
         self.access = access
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Check each HTTP request: a known Host, a same-origin change, and a device allowed the
-        path. Records the device on the request for the routes."""
+        """Check each HTTP request: a known Host, a same-origin change (or Obsidian on this Mac),
+        and a device allowed the path. Records the device and the client app on the request
+        for the routes."""
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
@@ -252,9 +266,13 @@ class AccessMiddleware:
         if not self.access.allowed_host(headers.get("host")):
             await PlainTextResponse("Invalid host header", status_code=400)(scope, receive, send)
             return
-        if scope.get("method", "GET") not in SAFE_METHODS and not self.access.allowed_origin(
-            headers.get("origin")
-        ):
+        client = scope.get("client")
+        is_mac = self.access.is_mac(client[0] if client else None)
+        path: str = scope["path"]
+        origin = headers.get("origin")
+        obsidian = origin == OBSIDIAN_ORIGIN and is_mac and path.startswith("/api/")
+        method = scope.get("method", "GET")
+        if method not in SAFE_METHODS and not obsidian and not self.access.allowed_origin(origin):
             response = JSONResponse(
                 {
                     "detail": {
@@ -266,11 +284,14 @@ class AccessMiddleware:
             )
             await response(scope, receive, send)
             return
+        if obsidian:
+            if method == "OPTIONS" and "access-control-request-method" in headers:
+                await preflight(headers)(scope, receive, send)
+                return
+            send = with_cors(send)
 
-        client = scope.get("client")
-        path: str = scope["path"]
         device: Device
-        if self.access.is_mac(client[0] if client else None):
+        if is_mac:
             device = "mac"
         else:
             if path == "/pair":
@@ -291,7 +312,9 @@ class AccessMiddleware:
                 )
                 await response(scope, receive, send)
                 return
-        scope.setdefault("state", {})["device"] = device
+        state = scope.setdefault("state", {})
+        state["device"] = device
+        state["client"] = "obsidian" if obsidian else "web"
         await self.app(scope, receive, send)
 
     async def pair(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -306,6 +329,35 @@ class AccessMiddleware:
         else:
             response = RedirectResponse("/?pairing=expired", status_code=303)
         await response(scope, receive, send)
+
+
+def preflight(headers: Headers) -> Response:
+    """The answer to Obsidian's CORS preflight: which methods and headers it may send. Chromium asks
+    separately before a page reaches a local address; that's allowed too."""
+    allow = {
+        "access-control-allow-origin": OBSIDIAN_ORIGIN,
+        "access-control-allow-methods": CORS_METHODS,
+        "access-control-allow-headers": CORS_HEADERS,
+        "access-control-max-age": CORS_MAX_AGE,
+        "vary": "Origin",
+    }
+    if headers.get("access-control-request-private-network") == "true":
+        allow["access-control-allow-private-network"] = "true"
+    return Response(status_code=204, headers=allow)
+
+
+def with_cors(send: Send) -> Send:
+    """`send`, adding the headers that let Obsidian read the response, streamed ones included."""
+
+    async def send_with_cors(message) -> None:
+        """Add the CORS headers to the response's start."""
+        if message["type"] == "http.response.start":
+            headers = MutableHeaders(scope=message)
+            headers["access-control-allow-origin"] = OBSIDIAN_ORIGIN
+            headers.append("vary", "Origin")
+        await send(message)
+
+    return send_with_cors
 
 
 def _cookie(header: str | None, name: str) -> str | None:
@@ -325,6 +377,11 @@ def get_access(request: Request) -> Access:
 def device_of(request: Request) -> Device:
     """Who made the request (mac, paired or unpaired), as the middleware decided."""
     return getattr(request.state, "device", "unpaired")
+
+
+def client_of(request: Request) -> Client:
+    """Which app made the request: the Obsidian plugin, or the web app (anything else)."""
+    return getattr(request.state, "client", "web")
 
 
 def require_mac(request: Request) -> None:

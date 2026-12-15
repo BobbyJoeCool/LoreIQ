@@ -49,6 +49,33 @@ describe('the History list', () => {
     expect(path()).toBe('/campaigns/1/chat')
   })
 
+  it('marks a chat held in the Obsidian plugin, in the list and on its page', async () => {
+    const api = fakeApi([campaign(1, 'Zaonus')])
+    api.conversations.set(1, [
+      savedChat(10, 'From the desk', '2026-12-01T12:00:00.000Z', { client: 'obsidian' }),
+      savedChat(11, 'From the web', '2026-11-01T12:00:00.000Z', { client: 'web' }),
+      savedChat(12, 'From before v1.1', '2026-10-01T12:00:00.000Z'),
+    ])
+    renderRoute('/campaigns/1/history')
+
+    await screen.findByRole('heading', { name: 'History' })
+    expect(within(rows()[0]).getByText('Obsidian')).toHaveAttribute('title', 'Started in the Obsidian plugin')
+    expect(within(rows()[1]).queryByText('Obsidian')).not.toBeInTheDocument()
+    expect(within(rows()[2]).queryByText('Obsidian')).not.toBeInTheDocument()
+
+    await userEvent.click(within(rows()[0]).getByRole('link', { name: 'From the desk' }))
+    expect(await screen.findByRole('heading', { name: 'From the desk' })).toBeInTheDocument()
+    expect(screen.getByText('Obsidian')).toBeInTheDocument()
+  })
+
+  it('shows no Obsidian mark on a web chat\'s page', async () => {
+    withChats()
+    renderRoute('/campaigns/1/history/10')
+
+    expect(await screen.findByRole('heading', { name: 'Older rumor' })).toBeInTheDocument()
+    expect(screen.queryByText('Obsidian')).not.toBeInTheDocument()
+  })
+
   it('opens an older chat read-only', async () => {
     withChats()
     const { path } = renderRoute('/campaigns/1/history')

@@ -106,7 +106,9 @@ def list_recaps(campaign_id: int, db: Db) -> RecapList:
 def recap_entry(db: sqlite3.Connection, recap: Recap, budget: int) -> RetrievedEntry | None:
     """A recap as lore: its chunks in order, as many as fit `budget` (at least its
     heading and one chunk, or None when not even that fits)."""
-    row = db.execute("SELECT dm_only FROM lore_entries WHERE id = ?", (recap.id,)).fetchone()
+    row = db.execute(
+        "SELECT dm_only, vault_file FROM lore_entries WHERE id = ?", (recap.id,)
+    ).fetchone()
     chunks = db.execute(
         "SELECT id, position, heading, text FROM lore_chunks WHERE entry_id = ? ORDER BY position",
         (recap.id,),
@@ -131,6 +133,7 @@ def recap_entry(db: sqlite3.Connection, recap: Recap, budget: int) -> RetrievedE
         score=1.0,
         reasons=[Reason("recap")],
         chunks=kept,
+        vault_file=row["vault_file"],
     )
 
 
@@ -286,9 +289,11 @@ async def action_lore(
     embedder: EmbedModel,
     settings: Settings,
     num_ctx: int,
+    focus_file: str | None = None,
 ) -> Retrieval:
-    """The lore for an action, to fit Prep's context window. The eval set calls
-    this directly, as it does the chat's."""
+    """The lore for an action, to fit Prep's context window. An action that searches
+    puts the note open in Obsidian first; one built from recaps ignores it. The eval
+    set calls this directly, as it does the chat's."""
     template = pack.template(action.template)
     budget = lore_budget(
         campaign,
@@ -306,6 +311,7 @@ async def action_lore(
             settings,
             budget,
             "prep action",
+            focus_file,
         )
     connection = connect(db_path)
     try:

@@ -119,6 +119,20 @@ class SourceReason(BaseModel):
     via: str | None = Field(default=None, description='For "linked": the entry linking here')
 
 
+# The note open in Obsidian, sent by the plugin: a vault path, as lore entries keep it.
+MAX_FOCUS_FILE = 1024
+
+
+def focus_field():
+    """The `focus_file` request field shared by the chat and the quick buttons."""
+    return Field(
+        default=None,
+        max_length=MAX_FOCUS_FILE,
+        description="The note open in Obsidian, as a path in the vault: its entry goes first in"
+        " the lore, under the usual DM-only and size rules. A path matching no entry is ignored",
+    )
+
+
 class Source(BaseModel):
     id: int
     name: str
@@ -126,6 +140,11 @@ class Source(BaseModel):
     dm_only: bool
     score: float = Field(description="Its best chunk's retrieval score: higher is better")
     reasons: list[SourceReason]
+    vault_file: str | None = Field(
+        default=None,
+        description="Its note's path in the Obsidian vault; null for an entry written in LoreIQ"
+        " (and in sources saved before v1.1.0)",
+    )
 
 
 class SourcesEvent(BaseModel):
@@ -220,6 +239,7 @@ async def lore_for(
     request: Request,
     chat_model: ChatModel,
     num_ctx: int,
+    focus_file: str | None = None,
 ) -> Retrieval:
     """The lore for the conversation's latest message, as the request's app finds it."""
     return await chat_lore(
@@ -229,6 +249,7 @@ async def lore_for(
         chat_model,  # Ollama's client embeds too
         request.app.state.settings,
         num_ctx,
+        focus_file,
     )
 
 
@@ -239,10 +260,11 @@ async def chat_lore(
     embedder: EmbedModel,
     settings: Settings,
     num_ctx: int,
+    focus_file: str | None = None,
 ) -> Retrieval:
     """The lore for the conversation's latest message, to fit Prep's context window
-    (`num_ctx`). The eval set calls this directly, so it measures exactly what the
-    chat sends."""
+    (`num_ctx`), with the note open in Obsidian first if given. The eval set calls
+    this directly, so it measures exactly what the chat sends."""
     return await reply_lore(
         db_path,
         campaign,
@@ -251,6 +273,7 @@ async def chat_lore(
         settings,
         lore_budget(campaign, history, num_ctx),
         "chat",
+        focus_file,
     )
 
 
@@ -262,13 +285,21 @@ async def reply_lore(
     settings: Settings,
     budget: int,
     what: str,
+    focus_file: str | None = None,
 ) -> Retrieval:
-    """The lore for a reply, found from `query`. On a connection of its own, closed
-    before the reply streams (see chat_campaign)."""
+    """The lore for a reply, found from `query`, with the note open in Obsidian
+    (`focus_file`) first. On a connection of its own, closed before the reply
+    streams (see chat_campaign)."""
     connection = connect(db_path)
     try:
         found = await find_lore(
-            connection, campaign.id, query, embedder, settings.embed_model, budget=budget
+            connection,
+            campaign.id,
+            query,
+            embedder,
+            settings.embed_model,
+            budget=budget,
+            focus_file=focus_file,
         )
     finally:
         connection.close()
@@ -293,6 +324,7 @@ def sources_event(retrieval: Retrieval) -> SourcesEvent:
                 dm_only=entry.dm_only,
                 score=entry.score,
                 reasons=[SourceReason(kind=r.kind, via=r.via) for r in entry.reasons],
+                vault_file=entry.vault_file,
             )
             for entry in retrieval.entries
         ],
