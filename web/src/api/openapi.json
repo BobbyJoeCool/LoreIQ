@@ -2883,6 +2883,19 @@
             "title": "Mode",
             "description": "Whose model and options answer: Prep's (the chat's own) or Live's. The persona is the chat's either way",
             "default": "prep"
+          },
+          "focus_file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus File",
+            "description": "The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored"
           }
         },
         "type": "object",
@@ -2944,6 +2957,16 @@
             "type": "string",
             "title": "Updated At",
             "description": "When its newest message was saved"
+          },
+          "client": {
+            "type": "string",
+            "enum": [
+              "web",
+              "obsidian"
+            ],
+            "title": "Client",
+            "description": "The app it was started in: the web app or the Obsidian plugin",
+            "default": "web"
           },
           "messages": {
             "items": {
@@ -3053,6 +3076,16 @@
             "type": "string",
             "title": "Updated At",
             "description": "When its newest message was saved"
+          },
+          "client": {
+            "type": "string",
+            "enum": [
+              "web",
+              "obsidian"
+            ],
+            "title": "Client",
+            "description": "The app it was started in: the web app or the Obsidian plugin",
+            "default": "web"
           }
         },
         "type": "object",
@@ -4866,6 +4899,19 @@
             "title": "Mode",
             "description": "Whose model and options answer: Live's (the buttons' own) or Prep's, for a bigger model. The persona and template are the button's either way",
             "default": "live"
+          },
+          "focus_file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus File",
+            "description": "The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored"
           }
         },
         "type": "object",
@@ -5130,6 +5176,18 @@
             },
             "type": "array",
             "title": "Reasons"
+          },
+          "vault_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault File",
+            "description": "Its note's path in the Obsidian vault; null for an entry written in LoreIQ (and in sources saved before v1.1.0)"
           }
         },
         "type": "object",
@@ -5148,6 +5206,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "open",
               "named",
               "keyword",
               "meaning",

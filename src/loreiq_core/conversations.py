@@ -40,7 +40,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, model_validator
 
-from loreiq_core.access import MAC_ONLY, require_mac
+from loreiq_core.access import MAC_ONLY, Client, client_of, require_mac
 from loreiq_core.campaigns import Campaign, fetch
 from loreiq_core.chat import (
     MAX_HISTORY,
@@ -56,6 +56,7 @@ from loreiq_core.chat import (
     chat_campaign,
     check_user_message,
     error_code,
+    focus_field,
     lore_for,
     start_reply,
 )
@@ -143,6 +144,7 @@ class ChatRequest(BaseModel):
         description="Whose model and options answer: Prep's (the chat's own) or Live's."
         " The persona is the chat's either way",
     )
+    focus_file: str | None = focus_field()
 
     @model_validator(mode="after")
     def check_request(self) -> "ChatRequest":
@@ -207,6 +209,9 @@ class ConversationSummary(BaseModel):
     title: str
     created_at: str
     updated_at: str = Field(description="When its newest message was saved")
+    client: Client = Field(
+        default="web", description="The app it was started in: the web app or the Obsidian plugin"
+    )
 
 
 class ConversationList(BaseModel):
@@ -301,7 +306,7 @@ HAS_MESSAGES = "EXISTS (SELECT 1 FROM conversation_messages m WHERE m.conversati
 def summaries(connection: sqlite3.Connection, campaign_id: int, limit: int | None = None):
     """The campaign's saved chats that have messages, newest activity first, up to limit."""
     rows = connection.execute(
-        "SELECT id, title, created_at, updated_at FROM conversations c"
+        "SELECT id, title, created_at, updated_at, client FROM conversations c"
         f" WHERE campaign_id = ? AND {HAS_MESSAGES} ORDER BY updated_at DESC, id DESC LIMIT ?",
         (campaign_id, -1 if limit is None else limit),
     ).fetchall()
@@ -311,7 +316,7 @@ def summaries(connection: sqlite3.Connection, campaign_id: int, limit: int | Non
 def read_conversation(connection: sqlite3.Connection, conversation_id: int) -> Conversation:
     """A saved chat with its messages, oldest first, each with the sources its reply was given."""
     row = connection.execute(
-        "SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?",
+        "SELECT id, title, created_at, updated_at, client FROM conversations WHERE id = ?",
         (conversation_id,),
     ).fetchone()
     messages = connection.execute(
@@ -339,9 +344,16 @@ def read_conversation(connection: sqlite3.Connection, conversation_id: int) -> C
 # --- Saving --------------------------------------------------------------------------------
 
 
-def open_conversation(db_path: Path, campaign_id: int, conversation_id: int | None, title: str):
-    """The conversation a starting reply is saved in: the one named, or a new one.
-    None if it (or its campaign) was deleted since the request came in."""
+def open_conversation(
+    db_path: Path,
+    campaign_id: int,
+    conversation_id: int | None,
+    title: str,
+    client: Client = "web",
+):
+    """The conversation a starting reply is saved in: the one named, or a new one,
+    marked with the app it started in. None if it (or its campaign) was deleted
+    since the request came in."""
     connection = connect(db_path)
     try:
         if conversation_id is not None:
@@ -352,9 +364,9 @@ def open_conversation(db_path: Path, campaign_id: int, conversation_id: int | No
             return row["id"] if row else None
         now = utc_now()
         cursor = connection.execute(
-            "INSERT INTO conversations (campaign_id, title, created_at, updated_at)"
-            " SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM campaigns WHERE id = ?)",
-            (campaign_id, title, now, now, campaign_id),
+            "INSERT INTO conversations (campaign_id, title, created_at, updated_at, client)"
+            " SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM campaigns WHERE id = ?)",
+            (campaign_id, title, now, now, client, campaign_id),
         )
         connection.commit()
         return cursor.lastrowid if cursor.rowcount else None
@@ -490,7 +502,7 @@ async def open_chat(
         request,
         chat_model,
         config,
-        lambda: lore_for(campaign, history, request, chat_model, config.num_ctx),
+        lambda: lore_for(campaign, history, request, chat_model, config.num_ctx, body.focus_file),
         lambda retrieval: build_messages(history, campaign, retrieval, config.num_ctx),
     )
     return OpenChat(campaign, body, reply, body.message)
@@ -535,6 +547,7 @@ async def open_prep_chat(
             chat_model,
             request.app.state.settings,
             config.num_ctx,
+            body.focus_file,
         ),
         build,
     )
@@ -577,6 +590,7 @@ async def open_quick_chat(
             request.app.state.settings,
             config.num_ctx,
             "prep",
+            body.focus_file,
         ),
         build,
     )
@@ -598,7 +612,11 @@ async def chat(
     body, reply = opened.body, opened.reply
     asked_at = utc_now()
     conversation_id = open_conversation(
-        db_path, opened.campaign.id, body.conversation_id, body.title(opened.shown)
+        db_path,
+        opened.campaign.id,
+        body.conversation_id,
+        body.title(opened.shown),
+        client_of(request),
     )
     pieces: list[str] = []
     saved = False
@@ -721,7 +739,7 @@ def rename_conversation(
         raise conversation_not_found(conversation_id)
     db.commit()
     row = db.execute(
-        "SELECT id, title, created_at, updated_at FROM conversations WHERE id = ?",
+        "SELECT id, title, created_at, updated_at, client FROM conversations WHERE id = ?",
         (conversation_id,),
     ).fetchone()
     return ConversationSummary(**dict(row))

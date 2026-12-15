@@ -9,6 +9,7 @@ import { Loading, Page } from '../ui/Page'
 import pageStyles from '../ui/Page.module.css'
 import { QueryProblem } from '../ui/QueryProblem'
 import { useCurrentChatId } from './currentChat'
+import { ObsidianBadge } from './ObsidianBadge'
 import styles from './History.module.css'
 import { historyPath, liveDayPath } from './historyPath'
 import { lastActive, liveDayTitle } from './when'
@@ -19,6 +20,8 @@ type Entry = {
   updatedAt: string
   to: string
   tag?: 'Current' | 'Live'
+  /** A chat held in the Obsidian plugin. */
+  obsidian?: boolean
 }
 
 /** The History tab: saved chats and days of Live play, newest first, with the current chat marked. */
@@ -52,6 +55,7 @@ export function HistoryList() {
         updatedAt: chat.updated_at,
         to: historyPath(campaign.id, chat.id),
         tag: current ? 'Current' : undefined,
+        obsidian: chat.client === 'obsidian',
       }
     }),
     ...days.data.map(
@@ -86,6 +90,7 @@ export function HistoryList() {
                 {entry.title}
               </Link>
               <span className={styles.meta}>
+                {entry.obsidian && <ObsidianBadge />}
                 {entry.tag && (
                   <span className={entry.tag === 'Live' ? styles.live : styles.current}>{entry.tag}</span>
                 )}

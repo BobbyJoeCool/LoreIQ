@@ -56,6 +56,31 @@ test.describe('history', () => {
     await expect(replies(page)).toHaveCount(2)
   })
 
+  test('marks a chat started in the Obsidian plugin', async ({ page, campaign, request }) => {
+    // The plugin's request as Obsidian sends it: from this Mac, with Obsidian's origin.
+    const response = await request.post(`/api/campaigns/${campaign.id}/chat`, {
+      headers: { origin: 'app://obsidian.md' },
+      data: { message: 'from the desk' },
+    })
+    expect(response.ok()).toBe(true)
+    expect(response.headers()['access-control-allow-origin']).toBe('app://obsidian.md')
+    await response.body()
+    // The Chat screen continues the newest chat, the plugin's included: start a new one.
+    await page.goto(`/campaigns/${campaign.id}/chat`)
+    await expect(page.getByRole('article', { name: 'You' })).toHaveText('from the desk')
+    await page.getByRole('button', { name: 'New chat' }).click()
+    await chat(page, 'from the web')
+
+    await page.goto(`/campaigns/${campaign.id}/history`)
+    await expect(saved(page)).toHaveCount(2)
+    const fromObsidian = saved(page).filter({ hasText: /from the desk/ })
+    await expect(fromObsidian.getByText('Obsidian', { exact: true })).toBeVisible()
+    await expect(saved(page).filter({ hasText: /from the web/ }).getByText('Obsidian', { exact: true })).toHaveCount(0)
+
+    await fromObsidian.getByRole('link').click()
+    await expect(page.getByText('Obsidian', { exact: true })).toBeVisible()
+  })
+
   test('New chat leaves the last chat in the history, no longer current', async ({ page, campaign }) => {
     await page.goto(`/campaigns/${campaign.id}/chat`)
     await chat(page, 'a rumor')

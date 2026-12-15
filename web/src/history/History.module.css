@@ -105,6 +105,19 @@
   font-size: 0.75rem;
 }
 
+/* A chat held in the Obsidian plugin: muted like Live, so Current stays the one that stands out. */
+.obsidian {
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.when .obsidian {
+  margin-left: 0.5rem;
+}
+
 .cards {
   display: flex;
   flex-direction: column;

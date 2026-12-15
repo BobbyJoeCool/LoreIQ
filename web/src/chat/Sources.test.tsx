@@ -66,6 +66,16 @@ describe('Sources', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent('Session 2: a session recap')
   })
 
+  it('says the note open in Obsidian was put first', async () => {
+    show([source(6, 'Borin Ironhand', [{ kind: 'open', via: null }, { kind: 'named', via: null }])])
+
+    await userEvent.click(screen.getByText('Why these notes'))
+
+    expect(screen.getByRole('listitem')).toHaveTextContent(
+      'Borin Ironhand: the note open in Obsidian, named in your message',
+    )
+  })
+
   it('says so when no notes were used', () => {
     show([])
 

@@ -286,9 +286,11 @@ async def action_lore(
     embedder: EmbedModel,
     settings: Settings,
     num_ctx: int,
+    focus_file: str | None = None,
 ) -> Retrieval:
-    """The lore for an action, to fit Prep's context window. The eval set calls
-    this directly, as it does the chat's."""
+    """The lore for an action, to fit Prep's context window. An action that searches
+    puts the note open in Obsidian first; one built from recaps ignores it. The eval
+    set calls this directly, as it does the chat's."""
     template = pack.template(action.template)
     budget = lore_budget(
         campaign,
@@ -306,6 +308,7 @@ async def action_lore(
             settings,
             budget,
             "prep action",
+            focus_file,
         )
     connection = connect(db_path)
     try:

@@ -48,7 +48,7 @@ STOPWORDS = frozenset(
     " were what when where which who whom why will with would you your".split()
 )
 
-ReasonKind = Literal["named", "keyword", "meaning", "linked", "recap"]
+ReasonKind = Literal["open", "named", "keyword", "meaning", "linked", "recap"]
 
 
 @dataclass(frozen=True)
@@ -75,6 +75,7 @@ class RetrievedEntry:
     score: float  # its best chunk's
     reasons: list[Reason]
     chunks: list[RetrievedChunk]  # in the entry's order
+    vault_file: str | None = None  # its note's path in the vault; None if written in LoreIQ
 
 
 @dataclass
@@ -189,7 +190,7 @@ def vector_chunks(
 @dataclass
 class Candidate:
     entry: RetrievedEntry
-    named_at: int | None  # its place among the named entries, if named
+    named_at: int | None  # its place among the named entries, if named; -1 for the open note
     hits: dict[int, float] = field(default_factory=dict)  # chunk id -> score
     opening: list[int] = field(default_factory=list)  # a named entry's opening chunks
 
@@ -202,9 +203,12 @@ def retrieve(
     *,
     include_dm_only: bool = True,
     budget: int = LORE_BUDGET,
+    focus_file: str | None = None,
 ) -> Retrieval:
     """The lore for `query`, best entries first. `vector` is the query embedded by
-    the index's model, or None to search without it."""
+    the index's model, or None to search without it. `focus_file` is the note open
+    in Obsidian (a vault path): its entry goes first, as a named entry does, under
+    the same DM-only and budget rules. A path matching no entry changes nothing."""
     named = named_entries(db, campaign_id, query)
     scores: dict[int, float] = {}
     found_by: dict[int, set[ReasonKind]] = {}
@@ -225,21 +229,42 @@ def retrieve(
         or a DM-only entry when those are left out."""
         if entry_id not in candidates:
             row = db.execute(
-                "SELECT name, type, dm_only FROM lore_entries WHERE id = ? AND campaign_id = ?",
+                "SELECT name, type, dm_only, vault_file FROM lore_entries"
+                " WHERE id = ? AND campaign_id = ?",
                 (entry_id, campaign_id),
             ).fetchone()
             if row is None or (row["dm_only"] and not include_dm_only):
                 return None
             entry = RetrievedEntry(
-                entry_id, row["name"], row["type"], bool(row["dm_only"]), 0, [], []
+                entry_id,
+                row["name"],
+                row["type"],
+                bool(row["dm_only"]),
+                0,
+                [],
+                [],
+                row["vault_file"],
             )
             candidates[entry_id] = Candidate(entry, None)
         return candidates[entry_id]
 
+    if focus_file:
+        row = db.execute(
+            "SELECT id FROM lore_entries WHERE campaign_id = ? AND vault_file = ?",
+            (campaign_id, focus_file),
+        ).fetchone()
+        found = candidate(row["id"]) if row else None
+        if found is not None:
+            found.named_at = -1
+            found.entry.reasons.append(Reason("open"))
+            found.opening = opening_chunks(db, found.entry.id)
+            for chunk_id in found.opening:
+                found.hits[chunk_id] = 0.0
     for place, entry_id in enumerate(named):
         found = candidate(entry_id)
         if found is not None:
-            found.named_at = place
+            if found.named_at is None:  # the open note stays first
+                found.named_at = place
             found.entry.reasons.append(Reason("named"))
             # Score 0: being named puts an entry first, but its links rank by
             # what the searches found. A named hub (a town) links to dozens.
@@ -393,9 +418,10 @@ async def find_lore(
     *,
     include_dm_only: bool = True,
     budget: int = LORE_BUDGET,
+    focus_file: str | None = None,
 ) -> Retrieval:
     """retrieve() for a conversation, with the query embedded when the index was
-    built by `model_name` and Ollama answers."""
+    built by `model_name` and Ollama answers. `focus_file` as in retrieve()."""
     query = query_text(messages)
     vector, problem = None, None
     built = vector_model(db)
@@ -413,7 +439,15 @@ async def find_lore(
             [vector] = await model.embed(model_name, [query_prefix(model_name) + query])
         except ModelError as error:
             problem = vector_problem(error, model_name)
-    found = retrieve(db, campaign_id, query, vector, include_dm_only=include_dm_only, budget=budget)
+    found = retrieve(
+        db,
+        campaign_id,
+        query,
+        vector,
+        include_dm_only=include_dm_only,
+        budget=budget,
+        focus_file=focus_file,
+    )
     found.vector_problem = problem
     return found
 

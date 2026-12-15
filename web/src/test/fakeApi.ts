@@ -785,7 +785,13 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
         const one = sorted.find((item) => item.id === Number(conversations[2]))
         return one ? Response.json(one) : error(404, 'conversation_not_found', 'No such conversation.')
       }
-      const summaries = sorted.map(({ id, title, created_at, updated_at }) => ({ id, title, created_at, updated_at }))
+      const summaries = sorted.map(({ id, title, created_at, updated_at, client }) => ({
+        id,
+        title,
+        created_at,
+        updated_at,
+        client: client ?? 'web',
+      }))
       return Response.json({ conversations: summaries })
     }
     const match = path.match(/^\/api\/campaigns\/(\d+)(\/open)?$/)

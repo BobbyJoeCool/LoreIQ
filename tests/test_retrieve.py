@@ -451,3 +451,95 @@ async def test_find_lore_in_a_campaign_with_no_lore_asks_nothing(db, cid):
     found = await find_lore(db, cid, chat("Who runs the forge?"), embedder, "other-embed")
 
     assert (found.entries, found.vector_problem, embedder.sent) == ([], None, [])
+
+
+# --- The note open in Obsidian (focus_file) ---------------------------------------------
+
+
+def vault_file(db, name: str) -> str:
+    [(path,)] = db.execute("SELECT vault_file FROM lore_entries WHERE name = ?", (name,)).fetchall()
+    return path
+
+
+def test_the_open_note_comes_first_with_its_opening(db, vellmark):
+    open_note = vault_file(db, "Borin Ironhand")
+
+    found = ask(db, vellmark, "Who guides ships through the shoals?", focus_file=open_note)
+
+    borin = found.entries[0]
+    assert borin.name == "Borin Ironhand"
+    assert borin.reasons[0] == Reason("open")
+    assert [chunk.heading for chunk in borin.chunks][:2] == ["", "Who He Is"]
+    # The question's own answer is still found, after the open note.
+    assert "Ysolde Venn" in names(found)[1:]
+
+
+def test_the_open_note_comes_before_entries_the_question_names(db, vellmark):
+    open_note = vault_file(db, "Ysolde Venn")
+
+    found = ask(db, vellmark, "Does Borin Ironhand trust anyone?", focus_file=open_note)
+
+    assert names(found)[:2] == ["Ysolde Venn", "Borin Ironhand"]
+
+
+def test_an_open_note_the_question_also_names_stays_first_with_both_reasons(db, vellmark):
+    open_note = vault_file(db, "Borin Ironhand")
+
+    found = ask(db, vellmark, "Ysolde Venn and Borin Ironhand", focus_file=open_note)
+
+    assert names(found)[0] == "Borin Ironhand"
+    assert found.entries[0].reasons[:2] == [Reason("open"), Reason("named")]
+
+
+def test_an_unknown_open_note_changes_nothing(db, vellmark):
+    question = "Who guides ships through the shoals?"
+
+    without = ask(db, vellmark, question)
+    unknown = ask(db, vellmark, question, focus_file="Nowhere/Not a note.md")
+
+    assert names(unknown) == names(without)
+    assert all(Reason("open") not in e.reasons for e in unknown.entries)
+
+
+def test_another_campaigns_note_is_never_the_open_note(client, db, vellmark, tmp_path):
+    other = client.post("/api/campaigns", json={"name": "Other"}).json()["id"]
+    open_note = vault_file(db, "Borin Ironhand")
+
+    found = ask(db, other, "Borin", focus_file=open_note)
+
+    assert found.entries == []
+
+
+def test_a_dm_only_open_note_stays_out_when_dm_only_lore_is_left_out(db, vellmark):
+    open_note = vault_file(db, "The Grey Surveyor")
+
+    shown = ask(db, vellmark, "Who watches the harbor?", focus_file=open_note)
+    hidden = ask(
+        db, vellmark, "Who watches the harbor?", focus_file=open_note, include_dm_only=False
+    )
+
+    assert names(shown)[0] == "The Grey Surveyor"
+    assert "The Grey Surveyor" not in names(hidden)
+
+
+def test_the_open_note_still_fits_the_budget(db, vellmark):
+    open_note = "Locations/Brinemoor.md"
+
+    for budget in (50, 300):
+        found = ask(db, vellmark, "Who runs the forge?", focus_file=open_note, budget=budget)
+        used = sum(
+            retriever.entry_heading_tokens(e.name, e.type)
+            + sum(retriever.chunk_tokens(c.heading, c.text) for c in e.chunks)
+            for e in found.entries
+        )
+        assert used <= budget
+
+
+def test_each_entry_carries_its_notes_vault_path(client, db, vellmark):
+    create(client, vellmark, type="npc", name="Hand-Written Harl", body="Harl sells eels.")
+
+    found = ask(db, vellmark, "Borin Ironhand sells eels like Hand-Written Harl")
+
+    assert entry(found, "Borin Ironhand").vault_file == vault_file(db, "Borin Ironhand")
+    assert entry(found, "Borin Ironhand").vault_file.endswith(".md")
+    assert entry(found, "Hand-Written Harl").vault_file is None

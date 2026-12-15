@@ -117,6 +117,7 @@ class ExportChat(BaseModel):
     title: str
     created_at: Time
     updated_at: Time
+    client: Literal["web", "obsidian"] = "web"  # missing in files from before v1.1.0
     messages: list[ExportMessage] = []
 
 
@@ -233,7 +234,7 @@ def read_campaign(db: sqlite3.Connection, campaign_id: int) -> dict[str, Any]:
     ]
     chats = []
     for chat in db.execute(
-        "SELECT id, title, created_at, updated_at FROM conversations"
+        "SELECT id, title, created_at, updated_at, client FROM conversations"
         " WHERE campaign_id = ? ORDER BY id",
         (campaign_id,),
     ).fetchall():
@@ -256,6 +257,7 @@ def read_campaign(db: sqlite3.Connection, campaign_id: int) -> dict[str, Any]:
                 "title": chat["title"],
                 "created_at": chat["created_at"],
                 "updated_at": chat["updated_at"],
+                "client": chat["client"],
                 "messages": messages,
             }
         )
@@ -369,13 +371,16 @@ def free_name(db: sqlite3.Connection, name: str) -> str:
 
 def remap_sources(sources: SourcesEvent, ids: dict[int, int]) -> str:
     """Saved sources, as stored, with each entry's id changed to its new one; an
-    entry that wasn't in the file is dropped."""
+    entry that wasn't in the file is dropped. Fields the file left out stay out
+    (sources saved before v1.1.0 have no vault_file), so a re-export matches."""
     entries = [
         source.model_copy(update={"id": ids[source.id]})
         for source in sources.entries
         if source.id in ids
     ]
-    return sources.model_copy(update={"entries": entries}).model_dump_json(exclude={"type"})
+    return sources.model_copy(update={"entries": entries}).model_dump_json(
+        exclude={"type"}, exclude_unset=True
+    )
 
 
 def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
@@ -453,9 +458,9 @@ def import_campaign(db: sqlite3.Connection, export: ExportFile) -> int:
 
     for chat in export.chats:
         chat_id = db.execute(
-            "INSERT INTO conversations (campaign_id, title, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?)",
-            (campaign_id, chat.title, chat.created_at, chat.updated_at),
+            "INSERT INTO conversations (campaign_id, title, created_at, updated_at, client)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (campaign_id, chat.title, chat.created_at, chat.updated_at, chat.client),
         ).lastrowid
         for message in chat.messages:
             sources = remap_sources(message.sources, ids) if message.sources is not None else None

@@ -380,7 +380,11 @@ def test_expand_saves_the_card_as_the_conversations_opening_turns(client):
         ("assistant", "1. Mara\n2. Tobin\n3. Wex"),
         ("user", "Tell me more about option 2."),
     ]
-    assert saved["messages"][1]["sources"] == CARD_SOURCES
+    # Read back with every field, vault_file included (null: the card didn't send one).
+    assert saved["messages"][1]["sources"] == {
+        **CARD_SOURCES,
+        "entries": [{**e, "vault_file": None} for e in CARD_SOURCES["entries"]],
+    }
     assert saved["messages"][1]["state"] == "done"
     assert len(saved["messages"]) == 4
 

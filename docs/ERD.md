@@ -2,7 +2,7 @@
 
 How LoreIQ stores what it knows: the tables, how they relate, and why they're shaped this way. The diagram below is [`ERD.mmd`](ERD.mmd), embedded; a test fails if the two ever differ, or if either drifts from the real schema.
 
-**Schema version 11** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, `0008_app_settings.sql`, `0009_conversations.sql`, `0010_live_days.sql`, then `0011_message_labels.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
+**Schema version 12** (`src/loreiq_core/migrations/0001_campaigns_and_lore.sql`, `0002_ids_never_reused.sql`, `0003_obsidian_vault.sql`, `0004_lore_links.sql`, `0005_search_index.sql`, `0006_search_rules.sql`, `0007_live_cards.sql`, `0008_app_settings.sql`, `0009_conversations.sql`, `0010_live_days.sql`, `0011_message_labels.sql`, then `0012_conversation_client.sql`), plus `lore_vectors`, which LoreIQ creates itself once it knows the embedding model.
 
 ## Contents
 
@@ -152,6 +152,7 @@ erDiagram
         TEXT title "the first message, shortened"
         TEXT created_at "UTC, ISO 8601"
         TEXT updated_at "its newest message"
+        TEXT client "web or obsidian"
     }
 
     conversation_messages {
@@ -281,6 +282,8 @@ Every Prep chat, saved so the DM can look back on it. The server holds the conve
 A message is the DM's (`user`) or a reply (`assistant`), in the order of its `id`. Replies are saved when their stream ends, the way the chat screen shows them: `done`; `stopped` with the text so far when the DM pressed Stop; or `failed` when the model failed partway, kept to read but never sent to the model again. A stop or a failure before any text saves neither the message nor the reply, because the chat screen puts the message back in the text box to try again. A reply's `sources` is a JSON snapshot of the lore it was given, as in `live_cards`. A `CHECK` keeps `state` and `sources` on replies only.
 
 A chat can start from a quick button. That first message's `content` is the button's full Prep request, so later turns send the model exactly what it saw even if the pack's template changes, and `label` is the short form the chat screen and the history show ("🧑 NPC — a dwarf smith"). `label` is NULL for every typed message, and a `CHECK` keeps it on the DM's messages only. The conversation's stand-in `title` comes from the label.
+
+`client` says which app the chat was held in: `web`, or `obsidian` for the Obsidian plugin (migration 12; earlier chats are `web`). The server sets it from the request's Origin header, not from anything the client sends, and History marks the plugin's chats.
 
 ### `app_settings`
 

@@ -37,6 +37,7 @@ from loreiq_core.chat import (
     build_messages,
     chat_campaign,
     error_code,
+    focus_field,
     lore_budget,
     reply_lore,
     start_reply,
@@ -85,6 +86,7 @@ class QuickRequest(BaseModel):
         description="Whose model and options answer: Live's (the buttons' own) or Prep's, for a"
         " bigger model. The persona and template are the button's either way",
     )
+    focus_file: str | None = focus_field()
 
 
 class QuickErrorDetail(BaseModel):
@@ -215,6 +217,7 @@ async def quick_lore(
     settings: Settings,
     num_ctx: int,
     mode: Mode = "live",
+    focus_file: str | None = None,
 ) -> Retrieval:
     """The lore for a tap, to fit the mode's context window (`num_ctx`) beside its
     persona and template, with the campaign's names when the template lists them.
@@ -230,7 +233,14 @@ async def quick_lore(
         pack.persona(mode),
     )
     retrieval = await reply_lore(
-        db_path, campaign, query_for(button, text), embedder, settings, budget, "quick"
+        db_path,
+        campaign,
+        query_for(button, text),
+        embedder,
+        settings,
+        budget,
+        "quick",
+        focus_file,
     )
     retrieval.names = names
     return retrieval
@@ -274,6 +284,7 @@ async def open_quick_reply(
             chat_model,
             settings,
             config.num_ctx,
+            focus_file=body.focus_file if body else None,
         ),
         lambda retrieval: quick_messages(pack, found, campaign, text, retrieval),
     )
