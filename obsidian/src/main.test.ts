@@ -5,6 +5,7 @@ import {
   FakeElement,
   FakeLeaf,
   type FakeWorkspace,
+  Modal,
   MarkdownView as FakeMarkdownView,
   notices,
   SuggestModal,
@@ -86,6 +87,7 @@ const statusBar = (p: LoreIQPlugin) =>
 beforeEach(() => {
   notices.length = 0
   SuggestModal.opened.length = 0
+  Modal.opened.length = 0
   vi.stubGlobal('document', { createDocumentFragment: () => new FakeFragment() })
   vi.stubGlobal('window', { open: vi.fn() })
 })
@@ -114,6 +116,7 @@ describe('LoreIQPlugin', () => {
       'ask-about-selection',
       'continue-here',
       'suggest-edit',
+      'fill-template',
       'stop-writing',
     ])
     expect((p as unknown as { editorExtensions: unknown[] }).editorExtensions).toHaveLength(1)
@@ -154,6 +157,126 @@ describe('LoreIQPlugin', () => {
       'Open the note in the editor to edit it.',
       'Open the note in the editor to edit it.',
     ])
+  })
+
+  describe('filling out a note from its template', () => {
+    const PERSON = '---\ntags: NPC\n---\n**Race:**\n\n### Description\n\n### Backstory\n'
+    const files: Record<string, string> = {
+      'Templates/Person.md': PERSON,
+      'Templates/Place.md': '### Climate\n\n### People\n\n### History\n',
+      'Templates/Guides/Person.md': 'Description: looks. Backstory: where from.',
+    }
+    const file = (path: string) => ({ path, basename: path.split('/').pop()!.replace(/\.md$/, '') })
+    const editor = (text: string) => ({ state: { doc: { toString: () => text } } }) as never
+
+    /** A plugin with LoreIQ ready, the vault's templates, and fetch recording what was sent. */
+    async function filling(have: Record<string, string> = files) {
+      serve(campaigns('Zaonus'))
+      const p = await loaded()
+      await p.refresh()
+      const vault = p.app.vault
+      vi.spyOn(vault.adapter, 'read').mockResolvedValue('{"folder":"Templates"}')
+      vi.spyOn(vault, 'getMarkdownFiles').mockReturnValue(Object.keys(have).map(file) as never)
+      vi.spyOn(vault, 'getFileByPath').mockImplementation((path) => (path in have ? file(path) : null) as never)
+      vi.spyOn(vault, 'cachedRead').mockImplementation(async (f) => have[(f as { path: string }).path])
+      const sent: Record<string, unknown>[] = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init: { body: string }) => {
+          sent.push(JSON.parse(init.body))
+          return new Response('{"type":"done"}\n', { status: 200 })
+        }),
+      )
+      return { p, sent }
+    }
+
+    /** Press Fill in the dialog that opened, with what the DM typed in its box. */
+    async function pressFill(instruction = '') {
+      await vi.waitFor(() => expect(Modal.opened).toHaveLength(1))
+      const [dialog] = Modal.opened as unknown as { flow: { submit(request: string): Promise<void> } }[]
+      await dialog.flow.submit(instruction)
+    }
+
+    it('fills from the template the frontmatter names, with its guide and the open parts', async () => {
+      const { p, sent } = await filling()
+      const note = '---\ntemplate: Person\n---\n**Race:** Dwarf\n\n### Description\n\n### Backstory\nFrom the hills.\n'
+
+      expect(await p.fillTemplate(editor(note), file('People/Borin.md') as never)).toBe(true)
+      await vi.waitFor(() => expect(Modal.opened).toHaveLength(1))
+      expect(sent).toEqual([])
+      await pressFill()
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+
+      expect(sent[0]).toEqual({
+        note,
+        template: 'Person',
+        guide: 'Description: looks. Backstory: where from.',
+        open: ['### Description'],
+        focus_file: 'People/Borin.md',
+      })
+    })
+
+    it("matches the template by headings when the frontmatter doesn't name one it knows", async () => {
+      const { p, sent } = await filling()
+      const note = '---\ntemplate: Gone\n---\n### Climate\nWet.\n\n### People\n\n### History\n'
+
+      await p.fillTemplate(editor(note), file('Places/Brinemoor.md') as never)
+      await pressFill()
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+
+      expect(sent[0]).toMatchObject({ template: 'Place', guide: null, open: ['### People', '### History'] })
+      expect(notices.map((n) => n.message)).toContain(
+        'No guide for Place at Templates/Guides/Place.md: filling from its headings.',
+      )
+    })
+
+    it('waits for the DM to press Fill, so an extra instruction can go with it', async () => {
+      const { p, sent } = await filling()
+      const note = '---\ntemplate: Person\n---\n**Race:**\n\n### Description\n\n### Backstory\n'
+
+      await p.fillTemplate(editor(note), file('People/Borin.md') as never)
+      await pressFill('make her a smuggler')
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+
+      expect(sent[0]).toMatchObject({ template: 'Person', request: 'make her a smuggler' })
+    })
+
+    it('asks the DM which template when nothing matches', async () => {
+      const { p, sent } = await filling()
+
+      expect(await p.fillTemplate(editor('# Odd note\n## Bits\n'), file('Misc/Odd.md') as never)).toBe(true)
+
+      expect(SuggestModal.opened).toHaveLength(1)
+      expect(sent).toEqual([])
+    })
+
+    it('says so when every part already has text', async () => {
+      const { p, sent } = await filling()
+      const note = '---\ntemplate: Person\n---\n**Race:** Dwarf\n### Description\nBroad.\n### Backstory\nHills.\n'
+
+      await p.fillTemplate(editor(note), file('People/Borin.md') as never)
+
+      await vi.waitFor(() =>
+        expect(notices.map((n) => n.message)).toContain('Nothing to fill in Borin: every heading and field has text.'),
+      )
+      expect(sent).toEqual([])
+    })
+
+    it('says so when the vault has no templates', async () => {
+      const { p } = await filling({})
+
+      expect(await p.fillTemplate(editor('### Description\n'), file('People/Borin.md') as never)).toBe(false)
+      expect(notices.map((n) => n.message)).toEqual([
+        'No templates found in Templates. Set the folder in Settings → Templates.',
+      ])
+    })
+
+    it("won't fill a note from the chat panel unless it's open in an editor", async () => {
+      const { p } = await filling()
+
+      p.fillNote('People/Gone.md')
+      expect(notices.map((n) => n.message)).toEqual(['Open the note in the editor to fill it out.'])
+    })
   })
 
   it('settles a reply still writing when the plugin unloads', async () => {

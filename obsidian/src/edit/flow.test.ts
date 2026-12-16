@@ -35,6 +35,20 @@ describe('EditFlow', () => {
     expect(flow.state.stage === 'review' && flow.state.keep).toEqual([true, true])
   })
 
+  it('asks with nothing typed only when the request is optional, as filling a template is', async () => {
+    const { flow, deps } = setup()
+    await flow.submit('   ')
+    expect(deps.open).not.toHaveBeenCalled()
+    expect(flow.state.stage).toBe('ask')
+
+    const optional = new EditFlow(editTarget(NOTE, 0, 0), { ...deps, requestOptional: true })
+    await optional.submit('   ')
+    expect(deps.open).toHaveBeenCalledWith('', expect.any(AbortSignal))
+    expect(optional.state.stage).toBe('review')
+    await optional.submit('x'.repeat(MAX_REQUEST + 1))
+    expect(deps.open).toHaveBeenCalledTimes(1)
+  })
+
   it('applies only the ticked changes and says how many', async () => {
     const { flow, deps } = setup()
     await flow.submit('add a rumor')

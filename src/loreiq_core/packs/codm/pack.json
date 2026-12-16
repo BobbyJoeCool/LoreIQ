@@ -25,7 +25,8 @@
     "generate": "templates/generate.md",
     "recap-to-prep": "templates/recap-to-prep.md",
     "continue": "templates/continue.md",
-    "suggest-edit": "templates/suggest-edit.md"
+    "suggest-edit": "templates/suggest-edit.md",
+    "fill-template": "templates/fill-template.md"
   },
   "quick_buttons": [
     {

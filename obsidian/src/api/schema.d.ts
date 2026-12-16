@@ -367,6 +367,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/campaigns/{campaign_id}/fill-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill Template
+         * @description Stream the filled note. Nothing is saved, and the vault is never written.
+         */
+        post: operations["fill_template_api_campaigns__campaign_id__fill_template_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/campaigns/{campaign_id}/live-days": {
         parameters: {
             query?: never;
@@ -1083,6 +1103,53 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             detail: components["schemas"]["ErrorDetail"];
+        };
+        /** FillTemplateErrorDetail */
+        FillTemplateErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "fill_not_offered" | "campaign_not_found";
+            /** Message */
+            message: string;
+        };
+        /** FillTemplateErrorResponse */
+        FillTemplateErrorResponse: {
+            detail: components["schemas"]["FillTemplateErrorDetail"];
+        };
+        /** FillTemplateRequest */
+        FillTemplateRequest: {
+            /**
+             * Note
+             * @description The whole note, frontmatter included
+             */
+            note: string;
+            /**
+             * Template
+             * @description The template's name, such as "Person"
+             */
+            template: string;
+            /**
+             * Guide
+             * @description The template's guide note: what each heading and field holds; null if none
+             */
+            guide?: string | null;
+            /**
+             * Open
+             * @description The headings and fields still to fill, such as "### Backstory" or "Race"
+             */
+            open: string[];
+            /**
+             * Request
+             * @description Anything else the DM asks for
+             */
+            request?: string | null;
+            /**
+             * Focus File
+             * @description The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored
+             */
+            focus_file?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2964,6 +3031,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuggestEditErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Ollama failed before the reply began */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fill_template_api_campaigns__campaign_id__fill_template_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FillTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/jsonl": unknown;
+                };
+            };
+            /** @description No such campaign, or the pack doesn't offer it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FillTemplateErrorResponse"];
                 };
             };
             /** @description Validation Error */

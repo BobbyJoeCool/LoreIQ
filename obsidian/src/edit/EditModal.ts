@@ -8,16 +8,29 @@ import { type EditFlow, MAX_REQUEST } from './flow'
 /** Unchanged lines shown around each change. */
 const CONTEXT = 2
 
+/** The words on the question step: the box's placeholder and the button that asks. */
+export interface AskWords {
+  placeholder: string
+  button: string
+}
+
+const SUGGEST_WORDS: AskWords = {
+  placeholder: 'What should change? For example: add a rumor about the mayor',
+  button: 'Suggest',
+}
+
 export class EditModal extends Modal {
   private readonly flow: EditFlow
   private readonly heading: string
+  private readonly words: AskWords
   private unsubscribe: (() => void) | null = null
   private drawnStage: string | null = null
 
-  constructor(app: App, flow: EditFlow, heading: string) {
+  constructor(app: App, flow: EditFlow, heading: string, words: AskWords = SUGGEST_WORDS) {
     super(app)
     this.flow = flow
     this.heading = heading
+    this.words = words
   }
 
   onOpen(): void {
@@ -54,13 +67,13 @@ export class EditModal extends Modal {
   private drawAsk(message: string | null): void {
     const box = this.contentEl.createEl('textarea', {
       cls: 'loreiq-edit-request',
-      attr: { placeholder: 'What should change? For example: add a rumor about the mayor', rows: '3' },
+      attr: { placeholder: this.words.placeholder, rows: '3' },
     })
     box.maxLength = MAX_REQUEST
     box.value = this.flow.request
     if (message) this.contentEl.createDiv({ cls: 'loreiq-edit-message', text: message })
     const buttons = this.contentEl.createDiv({ cls: 'modal-button-container' })
-    const suggest = buttons.createEl('button', { cls: 'mod-cta', text: 'Suggest' })
+    const suggest = buttons.createEl('button', { cls: 'mod-cta', text: this.words.button })
     const send = () => void this.flow.submit(box.value)
     suggest.addEventListener('click', send)
     box.addEventListener('keydown', (event) => {

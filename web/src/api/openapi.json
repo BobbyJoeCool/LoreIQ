@@ -1174,6 +1174,102 @@
         }
       }
     },
+    "/api/campaigns/{campaign_id}/fill-template": {
+      "post": {
+        "tags": [
+          "prep"
+        ],
+        "summary": "Fill Template",
+        "description": "Stream the filled note. Nothing is saved, and the vault is never written.",
+        "operationId": "fill_template_api_campaigns__campaign_id__fill_template_post",
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FillTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/jsonl": {
+                "itemSchema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SourcesEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TokenEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DoneEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEvent"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                      "sources": "#/components/schemas/SourcesEvent",
+                      "token": "#/components/schemas/TokenEvent",
+                      "done": "#/components/schemas/DoneEvent",
+                      "error": "#/components/schemas/ErrorEvent"
+                    }
+                  },
+                  "title": "Streamitem Fill Template Api Campaigns  Campaign Id  Fill Template Post"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such campaign, or the pack doesn't offer it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FillTemplateErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ollama failed before the reply began",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns/{campaign_id}/live-days": {
       "get": {
         "tags": [
@@ -3531,6 +3627,116 @@
           "detail"
         ],
         "title": "ErrorResponse"
+      },
+      "FillTemplateErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "fill_not_offered",
+              "campaign_not_found"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "FillTemplateErrorDetail"
+      },
+      "FillTemplateErrorResponse": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/FillTemplateErrorDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "FillTemplateErrorResponse"
+      },
+      "FillTemplateRequest": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Note",
+            "description": "The whole note, frontmatter included"
+          },
+          "template": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Template",
+            "description": "The template's name, such as \"Person\""
+          },
+          "guide": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guide",
+            "description": "The template's guide note: what each heading and field holds; null if none"
+          },
+          "open": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Open",
+            "description": "The headings and fields still to fill, such as \"### Backstory\" or \"Race\""
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request",
+            "description": "Anything else the DM asks for"
+          },
+          "focus_file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus File",
+            "description": "The note open in Obsidian, as a path in the vault: its entry goes first in the lore, under the usual DM-only and size rules. A path matching no entry is ignored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "template",
+          "open"
+        ],
+        "title": "FillTemplateRequest"
       },
       "HTTPValidationError": {
         "properties": {

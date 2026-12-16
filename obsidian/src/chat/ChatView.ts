@@ -5,7 +5,7 @@
 import { ItemView, MarkdownRenderer, type WorkspaceLeaf } from 'obsidian'
 import type { CampaignRef, Connection } from '../connection'
 import type LoreIQPlugin from '../main'
-import { editButton } from './editButton'
+import { editButton, fillButton } from './editButton'
 import { getLatestConversation, type Source, streamChat } from './api'
 import { problemText, reasonText, searchedWithout, usedLine } from './messages'
 import { focusFile, type OpenNote, OpenNoteTracker } from './openNote'
@@ -67,6 +67,7 @@ export class ChatView extends ItemView {
   private input!: HTMLTextAreaElement
   private sendButton!: HTMLButtonElement
   private editButton!: HTMLButtonElement
+  private fillButton!: HTMLButtonElement
 
   constructor(leaf: WorkspaceLeaf, plugin: LoreIQPlugin) {
     super(leaf)
@@ -134,6 +135,8 @@ export class ChatView extends ItemView {
     // What's typed becomes a Suggest an edit request for the open note; nothing goes to the chat.
     this.editButton = buttons.createEl('button', { text: 'Edit note' })
     this.editButton.addEventListener('click', () => this.editOpenNote())
+    this.fillButton = buttons.createEl('button', { text: 'Fill template' })
+    this.fillButton.addEventListener('click', () => this.fillOpenNote())
     this.sendButton = buttons.createEl('button', { cls: 'mod-cta', text: 'Send' })
     this.sendButton.addEventListener('click', () => {
       if (this.session?.streaming) this.session.stop()
@@ -156,6 +159,13 @@ export class ChatView extends ItemView {
 
   private send(): void {
     if (this.available) void this.session?.send()
+  }
+
+  /** Fill out the open note from its template. */
+  private fillOpenNote(): void {
+    this.openNote?.update()
+    const note = this.openNote?.note ?? null
+    if (note && fillButton(note, this.available).enabled) this.plugin.fillNote(note.path)
   }
 
   /** Hand the box's text to Suggest an edit for the open note, and empty the box if it started. */
@@ -288,6 +298,9 @@ export class ChatView extends ItemView {
     const edit = editButton(this.openNote?.note ?? null, session?.draft ?? '', this.available && !!session?.loaded)
     this.editButton.disabled = !edit.enabled
     this.editButton.setAttribute('aria-label', edit.hint)
+    const fill = fillButton(this.openNote?.note ?? null, this.available && !!session?.loaded)
+    this.fillButton.disabled = !fill.enabled
+    this.fillButton.setAttribute('aria-label', fill.hint)
   }
 
   /** Draw new turns and redraw changed ones; turns no longer there are removed. */

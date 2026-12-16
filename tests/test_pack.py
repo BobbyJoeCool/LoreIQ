@@ -565,7 +565,7 @@ def test_a_prep_action_cant_ask_for_the_names_in_use(broken):
     assert "uses {names}, which only a quick button's template gets" in error_of(folder)
 
 
-# --- {note}: only the suggest-edit template ---------------------------------------------
+# --- {note}, {guide} and {open}: only the edit templates -----------------------------------
 
 
 def test_only_the_suggest_edit_template_may_use_note(broken):
@@ -576,7 +576,25 @@ def test_only_the_suggest_edit_template_may_use_note(broken):
     allowed = broken(templates={"rumor": rumor, "suggest-edit": "templates/edit.md"})
     assert load(allowed).template("suggest-edit").slots == {"note", "input"}
     message = error_of(broken(templates={"rumor": "templates/other.md"}))
-    assert "template rumor uses {note}, which only the suggest-edit template gets" in message
+    assert (
+        "template rumor uses {note}, which only the suggest-edit and fill-template templates get"
+        in message
+    )
+
+
+@pytest.mark.parametrize("slot", ["guide", "open"])
+def test_only_the_fill_template_template_may_use_guide_and_open(broken, slot):
+    (broken.folder / "templates" / "fill.md").write_text("{note}\n{guide}\n{open}")
+    (broken.folder / "templates" / "edit.md").write_text(f"{{note}} {{{slot}}}")
+
+    rumor = "templates/rumor.md"
+    allowed = broken(templates={"rumor": rumor, "fill-template": "templates/fill.md"})
+    assert load(allowed).template("fill-template").slots == {"note", "guide", "open"}
+    message = error_of(broken(templates={"rumor": rumor, "suggest-edit": "templates/edit.md"}))
+    assert (
+        f"template suggest-edit uses {{{slot}}}, which only the fill-template template gets"
+        in message
+    )
 
 
 def test_the_codm_pack_offers_continue_and_suggest_edit():
@@ -584,3 +602,4 @@ def test_the_codm_pack_offers_continue_and_suggest_edit():
 
     assert "continue" in codm.templates
     assert codm.template("suggest-edit").slots == {"note", "input"}
+    assert codm.template("fill-template").slots == {"note", "guide", "open", "input"}
