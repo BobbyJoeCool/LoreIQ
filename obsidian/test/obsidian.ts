@@ -45,6 +45,7 @@ export class Notice {
 /** A sidebar leaf that records the view it was given. */
 export class FakeLeaf {
   viewState: unknown = null
+  view: unknown = null
   async setViewState(state: unknown): Promise<void> {
     this.viewState = state
   }
@@ -55,6 +56,10 @@ export class FakeWorkspace {
   open: FakeLeaf[] = []
   right = new FakeLeaf()
   revealed: FakeLeaf[] = []
+  recent: FakeLeaf | null = null
+  getMostRecentLeaf(): FakeLeaf | null {
+    return this.recent
+  }
   onLayoutReady(_callback: () => void): void {}
   getLeavesOfType(_type: string): FakeLeaf[] {
     return this.open
@@ -183,17 +188,27 @@ export class SuggestModal<T> {
 }
 
 export class Modal {
+  static opened: Modal[] = []
   readonly app: unknown
   constructor(app: unknown) {
     this.app = app
     makeElements(this, MODAL_ELEMENTS)
   }
-  open(): void {}
+  open(): void {
+    Modal.opened.push(this)
+  }
   close(): void {}
 }
 
 /** A Markdown view; the plugin checks views against it. */
-export class MarkdownView {}
+export class MarkdownView {
+  file: { path: string } | null
+  editor: { cm?: unknown }
+  constructor(file: { path: string } | null = null, cm?: unknown) {
+    this.file = file
+    this.editor = { cm }
+  }
+}
 
 export type App = object
 

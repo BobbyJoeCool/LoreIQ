@@ -99,6 +99,21 @@ def test_the_lore_comes_from_the_campaign_with_the_open_note_first(client, vellm
     assert events(response)[0]["entries"][0]["name"] == "Borin Ironhand"
 
 
+def test_the_lore_found_includes_what_the_instruction_names(recording):
+    model, client = recording
+    campaign = new_campaign(client)
+    client.post(
+        f"/api/campaigns/{campaign}/lore",
+        json={"type": "npc", "name": "The Mayor", "body": "Secretly a smuggler.", "dm_only": True},
+    )
+
+    response = fill(client, campaign, request="tie her to The Mayor")
+
+    (entry,) = events(response)[0]["entries"]
+    assert entry["name"] == "The Mayor"
+    assert "Secretly a smuggler." in model.sent[0].content
+
+
 def test_it_never_writes_to_the_vault_and_saves_nothing(client, vellmark, tmp_path):  # noqa: F811
     vault = tmp_path / "Vellmark"
     before = {p: p.read_bytes() for p in vault.rglob("*") if p.is_file()}

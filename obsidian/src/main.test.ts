@@ -5,6 +5,8 @@ import {
   FakeElement,
   FakeLeaf,
   type FakeWorkspace,
+  Modal,
+  MarkdownView as FakeMarkdownView,
   notices,
   SuggestModal,
 } from '../test/obsidian'
@@ -85,6 +87,7 @@ const statusBar = (p: LoreIQPlugin) =>
 beforeEach(() => {
   notices.length = 0
   SuggestModal.opened.length = 0
+  Modal.opened.length = 0
   vi.stubGlobal('document', { createDocumentFragment: () => new FakeFragment() })
   vi.stubGlobal('window', { open: vi.fn() })
 })
@@ -117,6 +120,28 @@ describe('LoreIQPlugin', () => {
       'stop-writing',
     ])
     expect((p as unknown as { editorExtensions: unknown[] }).editorExtensions).toHaveLength(1)
+  })
+
+  it('edits the note in the pane the DM was last in when it is open in two', async () => {
+    serve(campaigns('Zaonus'))
+    const p = await loaded()
+    await p.refresh()
+    const note = { path: 'People/Borin Ironhand.md', basename: 'Borin Ironhand' }
+    const [older, recent] = [new FakeLeaf(), new FakeLeaf()]
+    older.view = new FakeMarkdownView(note, 'older editor')
+    recent.view = new FakeMarkdownView(note, 'recent editor')
+    const workspace = p.app.workspace as unknown as FakeWorkspace
+    workspace.open = [older, recent]
+    workspace.recent = recent
+    vi.spyOn(p.app.vault, 'getFileByPath').mockReturnValue(note as never)
+    const suggest = vi.spyOn(p, 'suggestEdit').mockReturnValue(true)
+
+    expect(p.editNote(note.path, 'add a rumor')).toBe(true)
+    expect(suggest).toHaveBeenCalledWith('recent editor', note, 'add a rumor')
+
+    workspace.recent = null
+    p.editNote(note.path, 'add a rumor')
+    expect(suggest).toHaveBeenLastCalledWith('older editor', note, 'add a rumor')
   })
 
   it("won't edit a note from the chat panel unless it's open in an editor", async () => {
@@ -165,11 +190,21 @@ describe('LoreIQPlugin', () => {
       return { p, sent }
     }
 
+    /** Press Fill in the dialog that opened, with what the DM typed in its box. */
+    async function pressFill(instruction = '') {
+      await vi.waitFor(() => expect(Modal.opened).toHaveLength(1))
+      const [dialog] = Modal.opened as unknown as { flow: { submit(request: string): Promise<void> } }[]
+      await dialog.flow.submit(instruction)
+    }
+
     it('fills from the template the frontmatter names, with its guide and the open parts', async () => {
       const { p, sent } = await filling()
       const note = '---\ntemplate: Person\n---\n**Race:** Dwarf\n\n### Description\n\n### Backstory\nFrom the hills.\n'
 
       expect(await p.fillTemplate(editor(note), file('People/Borin.md') as never)).toBe(true)
+      await vi.waitFor(() => expect(Modal.opened).toHaveLength(1))
+      expect(sent).toEqual([])
+      await pressFill()
       await vi.waitFor(() => expect(sent).toHaveLength(1))
 
       expect(sent[0]).toEqual({
@@ -186,12 +221,24 @@ describe('LoreIQPlugin', () => {
       const note = '---\ntemplate: Gone\n---\n### Climate\nWet.\n\n### People\n\n### History\n'
 
       await p.fillTemplate(editor(note), file('Places/Brinemoor.md') as never)
+      await pressFill()
       await vi.waitFor(() => expect(sent).toHaveLength(1))
 
       expect(sent[0]).toMatchObject({ template: 'Place', guide: null, open: ['### People', '### History'] })
       expect(notices.map((n) => n.message)).toContain(
         'No guide for Place at Templates/Guides/Place.md: filling from its headings.',
       )
+    })
+
+    it('waits for the DM to press Fill, so an extra instruction can go with it', async () => {
+      const { p, sent } = await filling()
+      const note = '---\ntemplate: Person\n---\n**Race:**\n\n### Description\n\n### Backstory\n'
+
+      await p.fillTemplate(editor(note), file('People/Borin.md') as never)
+      await pressFill('make her a smuggler')
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+
+      expect(sent[0]).toMatchObject({ template: 'Person', request: 'make her a smuggler' })
     })
 
     it('asks the DM which template when nothing matches', async () => {

@@ -157,7 +157,8 @@ async def open_fill(
         lambda: reply_lore(
             request.app.state.db_path,
             campaign,
-            [Message("user", body.note)],
+            # The DM's instruction can name lore the note doesn't yet, so it's searched too.
+            [Message("user", f"{body.request}\n\n{body.note}" if body.request else body.note)],
             chat_model,
             request.app.state.settings,
             lore_budget(campaign, measure, config.num_ctx),
