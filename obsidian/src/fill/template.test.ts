@@ -179,6 +179,30 @@ describe('openParts', () => {
     expect(openParts('**Motto**: \n**Founded**: Long ago\n', null)).toEqual(['**Motto:**'])
   })
 
+  it('keeps each placeholder of a repeated heading or field, and says which section each is under', () => {
+    const template = [
+      '## Act I',
+      '**Name:** Villain',
+      '### Summary',
+      'What happens first.',
+      '## Act II',
+      '**Name:** Ally',
+      '### Summary',
+      'What happens next.',
+      '',
+    ].join('\n')
+
+    expect(openParts(template, template)).toEqual([
+      '**Name:** (under Act I)',
+      '### Summary (under Act I)',
+      '**Name:** (under Act II)',
+      '### Summary (under Act II)',
+    ])
+
+    const written = template.replace('What happens first.', 'The heist.').replace('Villain', 'Odile')
+    expect(openParts(written, template)).toEqual(['**Name:** (under Act II)', '### Summary (under Act II)'])
+  })
+
   it('skips a heading straight above a deeper one, and a table under a heading is written', () => {
     expect(openParts(SHOP, SHOP)).toEqual(['## Owner Information'])
   })

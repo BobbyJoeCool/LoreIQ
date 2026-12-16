@@ -100,32 +100,55 @@ export function matchByHeadings(note: string, templates: TemplateNote[]): Templa
 /**
  * The note's open parts, as labels for the Co-DM: each heading with nothing under it, or only
  * the template's own placeholder text, and each `**Field:**` with no value, or only the
- * template's. A heading straight above a deeper one is a parent, not open. At most MAX_OPEN.
+ * template's. A heading straight above a deeper one is a parent, not open. A label open more than
+ * once names the heading it's under, so each can be told apart. At most MAX_OPEN.
  */
 export function openParts(note: string, template: string | null): string[] {
   const mine = parse(note)
   const theirs = template === null ? null : parse(template)
-  const placeholders = new Map(theirs?.headings.map((h) => [h.key, h.body]) ?? [])
-  const fieldValues = new Map(theirs?.fields.map((f) => [f.key, f.value]) ?? [])
-  const open: { line: number; label: string }[] = []
+  // A template can repeat a heading or field (a Summary under each act): keep every placeholder.
+  const placeholders = collect(theirs?.headings.map((h) => [h.key, h.body]) ?? [])
+  const fieldValues = collect(theirs?.fields.map((f) => [f.key, f.value]) ?? [])
+  const isPlaceholder = (known: Map<string, Set<string>>, key: string, text: string) =>
+    text !== '' && (known.get(key)?.has(text) ?? false)
+  const open: { line: number; label: string; section: string | null }[] = []
 
   for (const heading of mine.headings) {
     if (heading.parent || heading.structured) continue
-    const placeholder = placeholders.get(heading.key)
-    if (heading.body === '' || (placeholder !== undefined && placeholder !== '' && heading.body === placeholder)) {
-      open.push({ line: heading.line, label: `${'#'.repeat(heading.level)} ${heading.title}` })
+    if (heading.body === '' || isPlaceholder(placeholders, heading.key, heading.body)) {
+      const label = `${'#'.repeat(heading.level)} ${heading.title}`
+      open.push({ line: heading.line, label, section: heading.section })
     }
   }
   for (const field of mine.fields) {
-    const placeholder = fieldValues.get(field.key)
-    if (field.value === '' || (placeholder !== undefined && placeholder !== '' && field.value === placeholder)) {
-      open.push({ line: field.line, label: `**${field.label}:**` })
+    if (field.value === '' || isPlaceholder(fieldValues, field.key, field.value)) {
+      open.push({ line: field.line, label: `**${field.label}:**`, section: field.section })
     }
   }
+  // How often each label is in the note, open or not: a repeated one needs its section.
+  const count = new Map<string, number>()
+  const labels = [
+    ...mine.headings.map((h) => `${'#'.repeat(h.level)} ${h.title}`),
+    ...mine.fields.map((f) => `**${f.label}:**`),
+  ]
+  for (const label of labels) count.set(label, (count.get(label) ?? 0) + 1)
   return open
     .sort((a, b) => a.line - b.line)
     .slice(0, MAX_OPEN)
-    .map((part) => part.label)
+    .map((part) =>
+      (count.get(part.label) ?? 0) > 1 && part.section ? `${part.label} (under ${part.section})` : part.label,
+    )
+}
+
+/** Each key's texts, for a template that repeats a heading or field. */
+function collect(pairs: [string, string][]): Map<string, Set<string>> {
+  const known = new Map<string, Set<string>>()
+  for (const [key, text] of pairs) {
+    const texts = known.get(key) ?? new Set<string>()
+    texts.add(text)
+    known.set(key, texts)
+  }
+  return known
 }
 
 interface Heading {
@@ -140,6 +163,8 @@ interface Heading {
   structured: boolean
   /** Whether a deeper heading comes straight after it. */
   parent: boolean
+  /** The title of the heading it's under, if any. */
+  section: string | null
 }
 
 interface Field {
@@ -147,6 +172,8 @@ interface Field {
   label: string
   key: string
   value: string
+  /** The title of the heading it's under, if any. */
+  section: string | null
 }
 
 const HEADING = /^(?:>[ \t]?)*(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/
@@ -161,6 +188,8 @@ function parse(text: string): { headings: Heading[]; fields: Field[] } {
   const headings: Heading[] = []
   const fields: Field[] = []
   let current: { heading: Heading; body: string[] } | null = null
+  // The headings above the current line, outermost first, for each part's section.
+  const outer: Heading[] = []
   let inFence = false
 
   const finish = () => {
@@ -184,8 +213,20 @@ function parse(text: string): { headings: Heading[]; fields: Field[] } {
       if (current && current.body.length === 0 && level > current.heading.level) current.heading.parent = true
       finish()
       const title = heading[2]
-      const entry: Heading = { line: i, level, title, key: keyOf(title), body: '', structured: false, parent: false }
+      while (outer.length > 0 && outer[outer.length - 1].level >= level) outer.pop()
+      const section = outer.length > 0 ? outer[outer.length - 1].title : null
+      const entry: Heading = {
+        line: i,
+        level,
+        title,
+        key: keyOf(title),
+        body: '',
+        structured: false,
+        parent: false,
+        section,
+      }
       headings.push(entry)
+      outer.push(entry)
       current = { heading: entry, body: [] }
       continue
     }
@@ -193,7 +234,7 @@ function parse(text: string): { headings: Heading[]; fields: Field[] } {
     if (field) {
       const { label, value } = splitField(field[1], field[2])
       if (label) {
-        fields.push({ line: i, label, key: keyOf(label), value })
+        fields.push({ line: i, label, key: keyOf(label), value, section: current?.heading.title ?? null })
         if (current) current.heading.structured = true
         continue
       }
