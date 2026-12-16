@@ -118,6 +118,21 @@ describe('LoreIQPlugin', () => {
     expect((p as unknown as { editorExtensions: unknown[] }).editorExtensions).toHaveLength(1)
   })
 
+  it("won't edit a note from the chat panel unless it's open in an editor", async () => {
+    serve(campaigns('Zaonus'))
+    const p = await loaded()
+    await p.refresh()
+    const note = { path: 'People/Borin Ironhand.md', basename: 'Borin Ironhand' }
+
+    expect(p.editNote('People/Gone.md', 'add a rumor')).toBe(false)
+    vi.spyOn(p.app.vault, 'getFileByPath').mockReturnValue(note as never)
+    expect(p.editNote(note.path, 'add a rumor')).toBe(false)
+    expect(notices.map((n) => n.message)).toEqual([
+      'Open the note in the editor to edit it.',
+      'Open the note in the editor to edit it.',
+    ])
+  })
+
   it('settles a reply still writing when the plugin unloads', async () => {
     const p = await loaded()
     const dispose = vi.spyOn(p.writer, 'dispose')

@@ -56,6 +56,9 @@ export class FakeWorkspace {
   getLeavesOfType(_type: string): FakeLeaf[] {
     return this.open
   }
+  iterateAllLeaves(callback: (leaf: FakeLeaf) => void): void {
+    for (const leaf of this.open) callback(leaf)
+  }
   getRightLeaf(_split: boolean): FakeLeaf {
     return this.right
   }
@@ -96,8 +99,8 @@ export interface FakeCommand {
 }
 
 export class Plugin {
-  app: { vault: { adapter: unknown }; workspace: FakeWorkspace } = {
-    vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus') },
+  app: { vault: { adapter: unknown; getFileByPath: (path: string) => unknown }; workspace: FakeWorkspace } = {
+    vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus'), getFileByPath: (_path: string) => null },
     workspace: new FakeWorkspace(),
   }
   views = new Map<string, (leaf: unknown) => unknown>()

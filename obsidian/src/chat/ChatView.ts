@@ -5,6 +5,7 @@
 import { ItemView, MarkdownRenderer, type WorkspaceLeaf } from 'obsidian'
 import type { CampaignRef, Connection } from '../connection'
 import type LoreIQPlugin from '../main'
+import { editButton } from './editButton'
 import { getLatestConversation, type Source, streamChat } from './api'
 import { problemText, reasonText, searchedWithout, usedLine } from './messages'
 import { focusFile, type OpenNote, OpenNoteTracker } from './openNote'
@@ -65,6 +66,7 @@ export class ChatView extends ItemView {
   private noteNameEl!: HTMLElement
   private input!: HTMLTextAreaElement
   private sendButton!: HTMLButtonElement
+  private editButton!: HTMLButtonElement
 
   constructor(leaf: WorkspaceLeaf, plugin: LoreIQPlugin) {
     super(leaf)
@@ -128,7 +130,11 @@ export class ChatView extends ItemView {
         this.send()
       }
     })
-    this.sendButton = composer.createEl('button', { cls: 'mod-cta', text: 'Send' })
+    const buttons = composer.createDiv({ cls: 'loreiq-chat-buttons' })
+    // What's typed becomes a Suggest an edit request for the open note; nothing goes to the chat.
+    this.editButton = buttons.createEl('button', { text: 'Edit note' })
+    this.editButton.addEventListener('click', () => this.editOpenNote())
+    this.sendButton = buttons.createEl('button', { cls: 'mod-cta', text: 'Send' })
     this.sendButton.addEventListener('click', () => {
       if (this.session?.streaming) this.session.stop()
       else this.send()
@@ -150,6 +156,18 @@ export class ChatView extends ItemView {
 
   private send(): void {
     if (this.available) void this.session?.send()
+  }
+
+  /** Hand the box's text to Suggest an edit for the open note, and empty the box if it started. */
+  private editOpenNote(): void {
+    this.openNote?.update()
+    const note = this.openNote?.note ?? null
+    const draft = this.session?.draft ?? ''
+    if (!note || !editButton(note, draft, this.available).enabled) return
+    if (this.plugin.editNote(note.path, draft.trim())) {
+      this.session?.setDraft('')
+      this.draw()
+    }
   }
 
   /** Switch to the connection's server and campaign (a new session), or show why it can't chat. */
@@ -222,6 +240,7 @@ export class ChatView extends ItemView {
 
   /** Name the open note; dimmed while the toggle is off. */
   private drawOpenNote(note: OpenNote | null): void {
+    this.drawControls()
     this.noteNameEl.setText(note ? note.name : 'No note open')
     this.noteNameEl.toggleClass('is-off', !note || !this.plugin.settings.useOpenNote)
     if (note) this.noteNameEl.setAttribute('aria-label', note.path)
@@ -266,6 +285,9 @@ export class ChatView extends ItemView {
     this.sendButton.disabled = !session || (!streaming && (!this.available || !session.canSend()))
     this.input.disabled = !session?.loaded
     this.newChatButton.disabled = !session || !this.available || streaming || session.turns.length === 0
+    const edit = editButton(this.openNote?.note ?? null, session?.draft ?? '', this.available && !!session?.loaded)
+    this.editButton.disabled = !edit.enabled
+    this.editButton.setAttribute('aria-label', edit.hint)
   }
 
   /** Draw new turns and redraw changed ones; turns no longer there are removed. */

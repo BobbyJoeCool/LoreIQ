@@ -120,8 +120,10 @@
   resize: vertical;
 }
 
-.loreiq-chat-composer button {
-  align-self: flex-end;
+.loreiq-chat-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--size-4-2);
 }
 
 /* Suggest an edit: the request, then the proposed changes as a diff. */
