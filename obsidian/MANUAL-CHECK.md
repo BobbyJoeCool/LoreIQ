@@ -80,13 +80,13 @@ Bind a hotkey to one command in Settings → Hotkeys (search "LoreIQ") and use i
 
 The development vault has a Person template in `Templates/`, its guide in `Templates/Guides/Person.md`, and **Odile Varr** (in People) made from it, half filled.
 
-- [ ] Open **Odile Varr** and press **Fill template** in the chat panel. The dialog, titled from the Person template, shows **Writing a proposal…**, then a diff that fills Occupation, Voice, Personality, Backstory (in place of its placeholder question) and Connections, following the guide. Race and Description stay as they are. Accept: the note changes, and one undo puts it back.
+- [ ] Open **Odile Varr** and press **Fill template** in the chat panel. The dialog, titled from the Person template, opens with an empty box. Press **Fill**: it shows **Writing a proposal…**, then a diff that fills Occupation, Voice, Personality, Backstory (in place of its placeholder question) and Connections, following the guide. Race and Description stay as they are. Accept: the note changes, and one undo puts it back.
 - [ ] Run **Fill out the template** from the command palette: the same, as a command.
 - [ ] Delete the note's `template: Person` line and run it again: the note is matched by its headings, and it still fills from the Person template.
 - [ ] Make a note with headings no template has, and run it: a list asks which template the note is from.
 - [ ] Rename `Templates/Guides/Person.md` and run it on Odile: a notice says there's no guide, and it fills from the headings. Rename the guide back.
 - [ ] Fill every part, then run it: a notice says there's nothing to fill.
-- [ ] Press **Stop** while it writes, type "make her a smuggler" in the box and press **Fill**: the proposal takes it into account.
+- [ ] Press **Fill template** again, type "make her a smuggler" in the box and press **Fill**: the proposal takes it into account.
 - [ ] In the live campaign vault, against the real server: add `template: <name>` to a template, write its guide in `Templates/Guides/`, make a note from it, and fill it out. Note anything the Co-DM got wrong.
 
 ## 7. When something fails
