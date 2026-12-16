@@ -160,20 +160,21 @@ export default class LoreIQPlugin extends Plugin {
   /**
    * Suggest an edit: ask the Co-DM to rewrite the selection (or the whole note), show the diff,
    * and apply the changes the DM ticks. The server never writes the vault: this does, through
-   * Obsidian, and only if the note is still as it was.
+   * Obsidian, and only if the note is still as it was. With a `request` (the chat panel's Edit
+   * note button), the proposal is asked for at once. Returns whether the edit started.
    */
-  suggestEdit(editor: EditorView, file: TFile): void {
+  suggestEdit(editor: EditorView, file: TFile, request?: string): boolean {
     const campaign = chatCampaign(this.connection)
     if (!campaign) {
       void this.checkAndExplain()
-      return
+      return false
     }
     const { from, to } = editor.state.selection.main
     const target = editTarget(editor.state.doc.toString(), from, to)
     const problem = cantSend(target)
     if (problem) {
       new Notice(problem, NOTICE_MS)
-      return
+      return false
     }
     const access: NoteAccess = {
       editor: () => this.editorFor(file),
@@ -190,16 +191,36 @@ export default class LoreIQPlugin extends Plugin {
     })
     const what = target.selection ? 'the selection in ' : ''
     new EditModal(this.app, flow, `Suggest an edit to ${what}${file.basename}`).open()
+    if (request !== undefined) void flow.submit(request)
+    return true
   }
 
-  /** The editor showing `file`, if one is open. */
+  /**
+   * Suggest an edit to the note at `path`, or to its selection, for the chat panel's Edit note
+   * button. The note has to be open in an editor. Returns whether the edit started.
+   */
+  editNote(path: string, request: string): boolean {
+    const file = this.app.vault.getFileByPath(path)
+    const editor = file ? this.editorFor(file) : null
+    if (!file || !editor) {
+      new Notice('Open the note in the editor to edit it.', NOTICE_MS)
+      return false
+    }
+    return this.suggestEdit(editor, file, request)
+  }
+
+  /**
+   * The editor showing `file`, if one is open: the most recent pane's when it shows the note (the
+   * one the DM just left for the chat panel), else the first pane that does.
+   */
   private editorFor(file: TFile): EditorView | null {
-    let found: EditorView | null = null
+    const showing = (view: unknown): EditorView | null =>
+      view instanceof MarkdownView && view.file?.path === file.path
+        ? ((view.editor as unknown as { cm?: EditorView }).cm ?? null)
+        : null
+    let found = showing(this.app.workspace.getMostRecentLeaf()?.view)
     this.app.workspace.iterateAllLeaves((leaf) => {
-      const view = leaf.view
-      if (!found && view instanceof MarkdownView && view.file?.path === file.path) {
-        found = (view.editor as unknown as { cm?: EditorView }).cm ?? null
-      }
+      found ??= showing(leaf.view)
     })
     return found
   }

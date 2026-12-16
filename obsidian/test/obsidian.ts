@@ -42,6 +42,7 @@ export class Notice {
 /** A sidebar leaf that records the view it was given. */
 export class FakeLeaf {
   viewState: unknown = null
+  view: unknown = null
   async setViewState(state: unknown): Promise<void> {
     this.viewState = state
   }
@@ -52,9 +53,16 @@ export class FakeWorkspace {
   open: FakeLeaf[] = []
   right = new FakeLeaf()
   revealed: FakeLeaf[] = []
+  recent: FakeLeaf | null = null
+  getMostRecentLeaf(): FakeLeaf | null {
+    return this.recent
+  }
   onLayoutReady(_callback: () => void): void {}
   getLeavesOfType(_type: string): FakeLeaf[] {
     return this.open
+  }
+  iterateAllLeaves(callback: (leaf: FakeLeaf) => void): void {
+    for (const leaf of this.open) callback(leaf)
   }
   getRightLeaf(_split: boolean): FakeLeaf {
     return this.right
@@ -96,8 +104,8 @@ export interface FakeCommand {
 }
 
 export class Plugin {
-  app: { vault: { adapter: unknown }; workspace: FakeWorkspace } = {
-    vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus') },
+  app: { vault: { adapter: unknown; getFileByPath: (path: string) => unknown }; workspace: FakeWorkspace } = {
+    vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus'), getFileByPath: (_path: string) => null },
     workspace: new FakeWorkspace(),
   }
   views = new Map<string, (leaf: unknown) => unknown>()
@@ -172,7 +180,14 @@ export class Modal {
 }
 
 /** A Markdown view; the plugin checks views against it. */
-export class MarkdownView {}
+export class MarkdownView {
+  file: { path: string } | null
+  editor: { cm?: unknown }
+  constructor(file: { path: string } | null = null, cm?: unknown) {
+    this.file = file
+    this.editor = { cm }
+  }
+}
 
 export type App = object
 
