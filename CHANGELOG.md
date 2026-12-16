@@ -20,14 +20,15 @@ The Obsidian plugin: the Co-DM beside your notes, talking only to the LoreIQ ser
   - **Quick button: NPC, Tavern, Rumor, Complication, Name** write the button's ideas into the note, with the selection as their context, using the Prep model's fuller prompts. They don't add Live cards.
   - **Stop writing** stops a reply partway, keeping what arrived.
   - Text written into a note streams in as it arrives, and one undo removes it. A request that fails leaves the note as it was and says why.
-- **Suggest an edit**: say what to change, and the Co-DM proposes a rewrite of the selection or the whole note (frontmatter included, up to 6,000 characters). Review it as a diff, untick any change you don't want, and accept or reject. Nothing is written unless you accept, and never over a note that changed in the meantime.
+- **Suggest an edit**: say what to change, and the Co-DM proposes a rewrite of the selection or the whole note (frontmatter included, up to 6,000 characters). Review it as a diff, untick any change you don't want, and accept or reject. Nothing is written unless you accept, and never over a note that changed in the meantime. The chat panel's **Edit note** button does the same with the text in its message box.
+- **Fill out the template** (a command, and the chat panel's **Fill template** button): the Co-DM fills a note's empty headings and fields from the template it was made from, guided by a guide note per template in `Templates/Guides/`, and you review the result as a diff. The template is the one a `template:` frontmatter line names, else the one whose headings match, else the one you pick.
 
 #### Server
 
-- `POST /api/campaigns/{id}/continue` and `POST /api/campaigns/{id}/suggest-edit` for the plugin, answered by the Prep model and saved nowhere. The server never writes to the vault.
+- `POST /api/campaigns/{id}/continue`, `POST /api/campaigns/{id}/suggest-edit` and `POST /api/campaigns/{id}/fill-template` for the plugin, answered by the Prep model and saved nowhere. The server never writes to the vault.
 - Chat, quick button and Prep requests can name the note open in Obsidian (`focus_file`), which goes first in the lore, and every source names its vault note (`vault_file`).
 - Requests from Obsidian are allowed from this Mac only.
-- Edition packs can add `continue` and `suggest-edit` templates, and the new `{note}` placeholder fills the text to edit.
+- Edition packs can add `continue`, `suggest-edit` and `fill-template` templates. The new `{note}` placeholder fills the text to edit, and `{guide}` and `{open}` fill the template's guide and the parts still open.
 
 ### Changed
 

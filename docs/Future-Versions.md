@@ -40,7 +40,8 @@ flowchart LR
 
 - **A chat panel** in Obsidian's sidebar that continues the campaign's latest chat. Replies stream in, and each one lists the notes it drew on. Clicking a source opens that note. Chats are saved in LoreIQ's History with an Obsidian badge.
 - **The open note as context:** a toggle, on by default and remembered, that puts the note being edited first in the lore the Co-DM sees.
-- **Approved edits:** the Co-DM proposes a rewrite of the selection or the whole note (frontmatter included, up to 6,000 characters), shown as a diff with a checkbox per change. Only the ticked changes are applied, and never over a note that changed meanwhile.
+- **Approved edits:** the Co-DM proposes a rewrite of the selection or the whole note (frontmatter included, up to 6,000 characters), shown as a diff with a checkbox per change. Only the ticked changes are applied, and never over a note that changed meanwhile. Asked for from a command or the chat panel's Edit note button.
+- **Filling out a template:** the Co-DM fills a note's empty headings and fields from the template it came from, guided by a guide note per template, reviewed the same way.
 - **Editor commands**, each bindable to a hotkey: ask about the selected text, continue writing at the cursor (about a paragraph), the quick buttons (NPC, Tavern, Rumor, Complication, Name, with the Prep model's fuller prompts) with the result inserted where the cursor is, and Stop writing. One undo removes what was inserted. Nothing runs while typing; every request starts from a command.
 - **Finding the campaign:** the server matches the open vault to its campaign; a status bar item shows LoreIQ's state and what to do about it.
 
@@ -50,7 +51,7 @@ flowchart LR
 - The server allows requests from Obsidian's desktop app and nothing else new. It still listens only on the Mac unless LAN access is turned on.
 - Desktop only. At the table, the phone uses LoreIQ's mobile Live screen.
 - Groundwork is built into v1 so the plugin needs no server rework later: chat sources carry each note's path in the vault and requests name their mode (Prep or Live).
-- New server routes for the plugin (finding a vault's campaign, Continue here, Suggest an edit) answer only; none of them saves anything or writes to the vault.
+- New server routes for the plugin (finding a vault's campaign, Continue here, Suggest an edit, Fill out the template) answer only; none of them saves anything or writes to the vault.
 
 ### Settled for v1.1.0
 

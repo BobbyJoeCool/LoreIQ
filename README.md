@@ -163,7 +163,8 @@ The commands, each bindable to a hotkey in **Settings › Hotkeys** (nothing run
 - **Ask about the selection:** quotes the selection in the chat, ready for your question.
 - **Continue here:** writes about a paragraph at the cursor, carrying on from the text before it.
 - **Quick button: NPC, Tavern, Rumor, Complication, Name:** writes the button's ideas into the note, using the selection as their context. These don't add Live cards.
-- **Suggest an edit:** say what to change, and the Co-DM proposes a rewrite of the selection or the whole note (up to 6,000 characters). Untick any change you don't want in the diff, then accept or reject. Nothing is written unless you accept, and never over a note that changed meanwhile.
+- **Suggest an edit:** say what to change, and the Co-DM proposes a rewrite of the selection or the whole note (up to 6,000 characters). Untick any change you don't want in the diff, then accept or reject. Nothing is written unless you accept, and never over a note that changed meanwhile. The chat panel's **Edit note** button does the same with what you typed in its message box.
+- **Fill out the template:** the Co-DM fills the note's empty headings and fields (`**Race:**` and the like), leaving what you wrote alone, and you review it as a diff. The panel's **Fill template** button does the same. The template is the one named by a `template: Person` line in the note's frontmatter (add it to your templates so new notes carry it). Without that line, it's the template whose headings the note shares, or you pick one. For better results, write a guide for each template, saying what each heading and field should hold, as a note in `Templates/Guides/` with the template's name (for example `Templates/Guides/Person.md`).
 - **Stop writing:** stops a reply partway and keeps what arrived.
 
 Text written into a note streams in at the cursor, and one undo removes it. If a request fails, the note stays as it was, and a notice says why.

@@ -17,9 +17,11 @@ Playwright can't drive Obsidian, so the plugin has unit tests in CI and this che
    LOREIQ_DATA_DIR=obsidian/.dev-data LOREIQ_PORT=8765 npm start
    ```
 
+   If it says port 8765 is already in use, a test server is still running from an earlier run: use that one, or stop it first.
+
 3. Open <http://127.0.0.1:8765>, create a campaign named **Vellmark**, and connect its vault to the full path of `obsidian/.dev-vault`. Wait for the import to finish.
 4. Make sure Ollama is running with LoreIQ's models (Settings in LoreIQ shows them).
-5. In Obsidian, **Open folder as vault** and pick `obsidian/.dev-vault`. Trust the vault's plugins when asked.
+5. In Obsidian, **Open folder as vault** and pick `obsidian/.dev-vault`. Trust the vault's plugins when asked. The folder's name starts with a dot, so macOS hides it: in the file dialog, press Cmd-Shift-. to show it, or Cmd-Shift-G and paste its full path.
 
 ## 1. Connection
 
@@ -72,7 +74,22 @@ Bind a hotkey to one command in Settings → Hotkeys (search "LoreIQ") and use i
 - [ ] Press **Stop** while it writes: you're back at the question, with it still filled in.
 - [ ] Paste enough text to pass 6,000 characters and run it with nothing selected: a notice asks you to select a part.
 
-## 6. When something fails
+- [ ] In the chat panel, with **Borin Ironhand** open, type "add a rumor about the mayor" and press **Edit note**: the same review dialog opens with the proposal on its way, the box empties, and nothing is sent to the chat. **Edit note** is off with the box empty or no note open, and its tooltip says why.
+
+## 6. Fill out the template
+
+The development vault has a Person template in `Templates/`, its guide in `Templates/Guides/Person.md`, and **Odile Varr** (in People) made from it, half filled.
+
+- [ ] Open **Odile Varr** and press **Fill template** in the chat panel. The dialog, titled from the Person template, shows **Writing a proposal…**, then a diff that fills Occupation, Voice, Personality, Backstory (in place of its placeholder question) and Connections, following the guide. Race and Description stay as they are. Accept: the note changes, and one undo puts it back.
+- [ ] Run **Fill out the template** from the command palette: the same, as a command.
+- [ ] Delete the note's `template: Person` line and run it again: the note is matched by its headings, and it still fills from the Person template.
+- [ ] Make a note with headings no template has, and run it: a list asks which template the note is from.
+- [ ] Rename `Templates/Guides/Person.md` and run it on Odile: a notice says there's no guide, and it fills from the headings. Rename the guide back.
+- [ ] Fill every part, then run it: a notice says there's nothing to fill.
+- [ ] Press **Stop** while it writes, type "make her a smuggler" in the box and press **Fill**: the proposal takes it into account.
+- [ ] In the live campaign vault, against the real server: add `template: <name>` to a template, write its guide in `Templates/Guides/`, make a note from it, and fill it out. Note anything the Co-DM got wrong.
+
+## 7. When something fails
 
 - [ ] Quit Ollama. The status bar says Ollama isn't running after a click. Send a chat message: the problem line says Ollama can't be reached, and the message comes back to the box. **Continue here** and a quick button show a notice and add nothing to the note. Start Ollama again.
 - [ ] Stop the test server mid-reply in the panel: the reply is marked as broken off, and a click on the status bar says LoreIQ isn't running.
