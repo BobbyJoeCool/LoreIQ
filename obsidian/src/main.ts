@@ -209,14 +209,18 @@ export default class LoreIQPlugin extends Plugin {
     return this.suggestEdit(editor, file, request)
   }
 
-  /** The editor showing `file`, if one is open. */
+  /**
+   * The editor showing `file`, if one is open: the most recent pane's when it shows the note (the
+   * one the DM just left for the chat panel), else the first pane that does.
+   */
   private editorFor(file: TFile): EditorView | null {
-    let found: EditorView | null = null
+    const showing = (view: unknown): EditorView | null =>
+      view instanceof MarkdownView && view.file?.path === file.path
+        ? ((view.editor as unknown as { cm?: EditorView }).cm ?? null)
+        : null
+    let found = showing(this.app.workspace.getMostRecentLeaf()?.view)
     this.app.workspace.iterateAllLeaves((leaf) => {
-      const view = leaf.view
-      if (!found && view instanceof MarkdownView && view.file?.path === file.path) {
-        found = (view.editor as unknown as { cm?: EditorView }).cm ?? null
-      }
+      found ??= showing(leaf.view)
     })
     return found
   }

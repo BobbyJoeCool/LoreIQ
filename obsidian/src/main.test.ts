@@ -5,6 +5,7 @@ import {
   FakeElement,
   FakeLeaf,
   type FakeWorkspace,
+  MarkdownView as FakeMarkdownView,
   notices,
   SuggestModal,
 } from '../test/obsidian'
@@ -116,6 +117,28 @@ describe('LoreIQPlugin', () => {
       'stop-writing',
     ])
     expect((p as unknown as { editorExtensions: unknown[] }).editorExtensions).toHaveLength(1)
+  })
+
+  it('edits the note in the pane the DM was last in when it is open in two', async () => {
+    serve(campaigns('Zaonus'))
+    const p = await loaded()
+    await p.refresh()
+    const note = { path: 'People/Borin Ironhand.md', basename: 'Borin Ironhand' }
+    const [older, recent] = [new FakeLeaf(), new FakeLeaf()]
+    older.view = new FakeMarkdownView(note, 'older editor')
+    recent.view = new FakeMarkdownView(note, 'recent editor')
+    const workspace = p.app.workspace as unknown as FakeWorkspace
+    workspace.open = [older, recent]
+    workspace.recent = recent
+    vi.spyOn(p.app.vault, 'getFileByPath').mockReturnValue(note as never)
+    const suggest = vi.spyOn(p, 'suggestEdit').mockReturnValue(true)
+
+    expect(p.editNote(note.path, 'add a rumor')).toBe(true)
+    expect(suggest).toHaveBeenCalledWith('recent editor', note, 'add a rumor')
+
+    workspace.recent = null
+    p.editNote(note.path, 'add a rumor')
+    expect(suggest).toHaveBeenLastCalledWith('older editor', note, 'add a rumor')
   })
 
   it("won't edit a note from the chat panel unless it's open in an editor", async () => {
