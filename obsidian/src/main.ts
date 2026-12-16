@@ -289,7 +289,6 @@ export default class LoreIQPlugin extends Plugin {
       placeholder: 'Anything else for the Co-DM? (optional)',
       button: 'Fill',
     }).open()
-    void flow.submit('')
   }
 
   /** A file in Obsidian's config folder, or null if it can't be read. */

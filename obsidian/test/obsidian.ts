@@ -188,12 +188,15 @@ export class SuggestModal<T> {
 }
 
 export class Modal {
+  static opened: Modal[] = []
   readonly app: unknown
   constructor(app: unknown) {
     this.app = app
     makeElements(this, MODAL_ELEMENTS)
   }
-  open(): void {}
+  open(): void {
+    Modal.opened.push(this)
+  }
   close(): void {}
 }
 

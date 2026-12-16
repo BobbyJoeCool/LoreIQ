@@ -5,6 +5,7 @@ import {
   FakeElement,
   FakeLeaf,
   type FakeWorkspace,
+  Modal,
   MarkdownView as FakeMarkdownView,
   notices,
   SuggestModal,
@@ -86,6 +87,7 @@ const statusBar = (p: LoreIQPlugin) =>
 beforeEach(() => {
   notices.length = 0
   SuggestModal.opened.length = 0
+  Modal.opened.length = 0
   vi.stubGlobal('document', { createDocumentFragment: () => new FakeFragment() })
   vi.stubGlobal('window', { open: vi.fn() })
 })
@@ -188,11 +190,21 @@ describe('LoreIQPlugin', () => {
       return { p, sent }
     }
 
+    /** Press Fill in the dialog that opened, with what the DM typed in its box. */
+    async function pressFill(instruction = '') {
+      await vi.waitFor(() => expect(Modal.opened).toHaveLength(1))
+      const [dialog] = Modal.opened as unknown as { flow: { submit(request: string): Promise<void> } }[]
+      await dialog.flow.submit(instruction)
+    }
+
     it('fills from the template the frontmatter names, with its guide and the open parts', async () => {
       const { p, sent } = await filling()
       const note = '---\ntemplate: Person\n---\n**Race:** Dwarf\n\n### Description\n\n### Backstory\nFrom the hills.\n'
 
       expect(await p.fillTemplate(editor(note), file('People/Borin.md') as never)).toBe(true)
+      await vi.waitFor(() => expect(Modal.opened).toHaveLength(1))
+      expect(sent).toEqual([])
+      await pressFill()
       await vi.waitFor(() => expect(sent).toHaveLength(1))
 
       expect(sent[0]).toEqual({
@@ -209,12 +221,24 @@ describe('LoreIQPlugin', () => {
       const note = '---\ntemplate: Gone\n---\n### Climate\nWet.\n\n### People\n\n### History\n'
 
       await p.fillTemplate(editor(note), file('Places/Brinemoor.md') as never)
+      await pressFill()
       await vi.waitFor(() => expect(sent).toHaveLength(1))
 
       expect(sent[0]).toMatchObject({ template: 'Place', guide: null, open: ['### People', '### History'] })
       expect(notices.map((n) => n.message)).toContain(
         'No guide for Place at Templates/Guides/Place.md: filling from its headings.',
       )
+    })
+
+    it('waits for the DM to press Fill, so an extra instruction can go with it', async () => {
+      const { p, sent } = await filling()
+      const note = '---\ntemplate: Person\n---\n**Race:**\n\n### Description\n\n### Backstory\n'
+
+      await p.fillTemplate(editor(note), file('People/Borin.md') as never)
+      await pressFill('make her a smuggler')
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+
+      expect(sent[0]).toMatchObject({ template: 'Person', request: 'make her a smuggler' })
     })
 
     it('asks the DM which template when nothing matches', async () => {
