@@ -29,6 +29,9 @@ export class FileSystemAdapter {
   getBasePath(): string {
     return this.basePath
   }
+  async read(path: string): Promise<string> {
+    throw new Error(`ENOENT: ${path}`)
+  }
 }
 
 export const notices: { message: unknown; duration?: number }[] = []
@@ -99,8 +102,23 @@ export interface FakeCommand {
 }
 
 export class Plugin {
-  app: { vault: { adapter: unknown; getFileByPath: (path: string) => unknown }; workspace: FakeWorkspace } = {
-    vault: { adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus'), getFileByPath: (_path: string) => null },
+  app: {
+    vault: {
+      adapter: FileSystemAdapter
+      configDir: string
+      getFileByPath: (path: string) => unknown
+      getMarkdownFiles: () => unknown[]
+      cachedRead: (file: unknown) => Promise<string>
+    }
+    workspace: FakeWorkspace
+  } = {
+    vault: {
+      adapter: new FileSystemAdapter('/Users/dm/Vaults/Zaonus'),
+      configDir: '.obsidian',
+      getFileByPath: (_path: string) => null,
+      getMarkdownFiles: () => [],
+      cachedRead: async (_file: unknown) => '',
+    },
     workspace: new FakeWorkspace(),
   }
   views = new Map<string, (leaf: unknown) => unknown>()

@@ -13,7 +13,7 @@ import {
   type TFile,
 } from 'obsidian'
 import { CampaignPicker } from './campaignPicker'
-import { streamSuggestEdit } from './chat/api'
+import { streamFillTemplate, streamSuggestEdit } from './chat/api'
 import { CHAT_VIEW, ChatView, chatCampaign } from './chat/ChatView'
 import { type CampaignRef, type Connection, checkConnection, nextStep, statusBarText } from './connection'
 import { followStreams } from './editor/streamInsert'
@@ -21,8 +21,19 @@ import { quoteSelection } from './editor/text'
 import { Writer } from './editor/writer'
 import { applyProposal, type NoteAccess } from './edit/apply'
 import { EditModal } from './edit/EditModal'
-import { EditFlow } from './edit/flow'
-import { cantSend, editTarget, partOf } from './edit/proposal'
+import { EditFlow, type FlowDeps } from './edit/flow'
+import { cantSend, type EditTarget, editTarget, partOf } from './edit/proposal'
+import {
+  findTemplate,
+  guidePath,
+  isTemplatePath,
+  matchByHeadings,
+  namedTemplate,
+  openParts,
+  type TemplateNote,
+  templatesFolder,
+} from './fill/template'
+import { TemplatePicker } from './fill/TemplatePicker'
 import type { GetJson } from './health'
 import { type LoreIQSettings, settingsFromData } from './settings'
 import { LoreIQSettingTab } from './settingsTab'
@@ -122,6 +133,14 @@ export default class LoreIQPlugin extends Plugin {
       },
     })
     this.addCommand({
+      id: 'fill-template',
+      name: 'Fill out the template',
+      editorCallback: (editor, view) => {
+        const cm = codeMirror(editor)
+        if (cm && view.file) void this.fillTemplate(cm, view.file)
+      },
+    })
+    this.addCommand({
       id: 'stop-writing',
       name: 'Stop writing',
       checkCallback: (checking) => {
@@ -176,23 +195,130 @@ export default class LoreIQPlugin extends Plugin {
       new Notice(problem, NOTICE_MS)
       return false
     }
+    const flow = new EditFlow(
+      target,
+      this.editDeps(file, (request, signal) =>
+        streamSuggestEdit(this.settings.serverUrl, campaign.id, partOf(target), request, file.path, signal),
+      ),
+    )
+    const what = target.selection ? 'the selection in ' : ''
+    new EditModal(this.app, flow, `Suggest an edit to ${what}${file.basename}`).open()
+    if (request !== undefined) void flow.submit(request)
+    return true
+  }
+
+  /** What an edit flow needs to ask for a proposal (`open`) and apply it to `file`. */
+  private editDeps(file: TFile, open: FlowDeps['open'], requestOptional = false): FlowDeps {
     const access: NoteAccess = {
       editor: () => this.editorFor(file),
       process: async (change) => {
         await this.app.vault.process(file, change)
       },
     }
-    const flow = new EditFlow(target, {
-      open: (request, signal) =>
-        streamSuggestEdit(this.settings.serverUrl, campaign.id, partOf(target), request, file.path, signal),
+    return {
+      open,
       apply: (proposal, keep) => applyProposal(access, proposal, keep),
       notice: (message) => new Notice(message, NOTICE_MS),
       onFailure: () => void this.refresh(),
-    })
-    const what = target.selection ? 'the selection in ' : ''
-    new EditModal(this.app, flow, `Suggest an edit to ${what}${file.basename}`).open()
-    if (request !== undefined) void flow.submit(request)
+      requestOptional,
+    }
+  }
+
+  /**
+   * Fill out the note's open headings and fields from its template (#124). The template is the
+   * one the frontmatter names (`template: Person`), else the one whose headings the note shares,
+   * else the DM picks. Its guide, `Templates/Guides/<name>.md`, says what each part holds. The
+   * filled note is reviewed as a diff, as a suggested edit is. Returns whether it started.
+   */
+  async fillTemplate(editor: EditorView, file: TFile): Promise<boolean> {
+    const campaign = chatCampaign(this.connection)
+    if (!campaign) {
+      void this.checkAndExplain()
+      return false
+    }
+    const note = editor.state.doc.toString()
+    const target = editTarget(note, 0, 0)
+    const problem = cantSend(target)
+    if (problem) {
+      new Notice(problem, NOTICE_MS)
+      return false
+    }
+    const folder = templatesFolder(await this.readConfig('templates.json'))
+    const templates = await this.templatesIn(folder)
+    if (templates.length === 0) {
+      new Notice(`No templates found in ${folder}. Set the folder in Settings → Templates.`, NOTICE_MS)
+      return false
+    }
+    const named = namedTemplate(note)
+    const template = (named ? findTemplate(templates, named) : null) ?? matchByHeadings(note, templates)
+    const start = (chosen: TemplateNote) => void this.startFill(campaign, file, target, folder, chosen)
+    if (template) start(template)
+    else new TemplatePicker(this.app, templates, start).open()
     return true
+  }
+
+  private async startFill(
+    campaign: CampaignRef,
+    file: TFile,
+    target: EditTarget,
+    folder: string,
+    template: TemplateNote,
+  ): Promise<void> {
+    const note = target.original
+    const open = openParts(note, template.text)
+    if (open.length === 0) {
+      new Notice(`Nothing to fill in ${file.basename}: every heading and field has text.`, NOTICE_MS)
+      return
+    }
+    const guideFile = this.app.vault.getFileByPath(guidePath(folder, template.name))
+    const guide = guideFile ? await this.app.vault.cachedRead(guideFile) : null
+    if (guide === null) {
+      new Notice(`No guide for ${template.name} at ${guidePath(folder, template.name)}: filling from its headings.`, NOTICE_MS)
+    }
+    const fill = { note, template: template.name, guide, open }
+    const flow = new EditFlow(
+      target,
+      this.editDeps(
+        file,
+        (request, signal) =>
+          streamFillTemplate(this.settings.serverUrl, campaign.id, { ...fill, request }, file.path, signal),
+        true,
+      ),
+    )
+    new EditModal(this.app, flow, `Fill out ${file.basename} from ${template.name}`, {
+      placeholder: 'Anything else for the Co-DM? (optional)',
+      button: 'Fill',
+    }).open()
+    void flow.submit('')
+  }
+
+  /** A file in Obsidian's config folder, or null if it can't be read. */
+  private async readConfig(name: string): Promise<string | null> {
+    try {
+      return await this.app.vault.adapter.read(`${this.app.vault.configDir}/${name}`)
+    } catch {
+      return null
+    }
+  }
+
+  /** The templates in the templates folder, guides aside. */
+  private async templatesIn(folder: string): Promise<TemplateNote[]> {
+    const files = this.app.vault.getMarkdownFiles().filter((f) => isTemplatePath(folder, f.path))
+    return Promise.all(files.map(async (f) => ({ name: f.basename, text: await this.app.vault.cachedRead(f) })))
+  }
+
+  /**
+   * Fill out the note at `path` from its template, for the chat panel's Fill template button. The
+   * note has to be open in an editor.
+   */
+  fillNote(path: string): void {
+    const file = this.app.vault.getFileByPath(path)
+    const editor = file ? this.editorFor(file) : null
+    if (!file || !editor) {
+      new Notice('Open the note in the editor to fill it out.', NOTICE_MS)
+      return
+    }
+    void this.fillTemplate(editor, file)
   }
 
   /**

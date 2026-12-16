@@ -23,6 +23,8 @@ export interface FlowDeps {
   notice(message: string): void
   /** A failed request may mean LoreIQ or Ollama went away: check, so the status bar says so. */
   onFailure(): void
+  /** Whether the DM may ask with nothing typed (filling out a template needs no request). */
+  requestOptional?: boolean
 }
 
 export class EditFlow {
@@ -49,10 +51,12 @@ export class EditFlow {
     for (const listener of this.listeners) listener()
   }
 
-  /** Ask for a proposal. An empty or too-long request does nothing. */
+  /** Ask for a proposal. A too-long request does nothing, and so does an empty one unless the
+   * request is optional. */
   async submit(request: string): Promise<void> {
     const text = request.trim()
-    if (this.state.stage !== 'ask' || !text || text.length > MAX_REQUEST) return
+    if (this.state.stage !== 'ask' || text.length > MAX_REQUEST) return
+    if (!text && !this.deps.requestOptional) return
     this.request = request
     const abort = new AbortController()
     this.abort = abort

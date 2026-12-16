@@ -6,6 +6,7 @@ import {
   getLatestConversation,
   isAbort,
   streamChat,
+  streamFillTemplate,
   streamSuggestEdit,
 } from './api'
 
@@ -84,6 +85,19 @@ describe('streamChat', () => {
     const [url, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0]
     expect(url).toBe('http://127.0.0.1:8000/api/campaigns/3/suggest-edit')
     expect(JSON.parse(init.body)).toEqual({ note: '# Borin\n', request: 'add a rumor', focus_file: 'People/Borin.md' })
+  })
+
+  it('asks to fill out a template with the note, its guide, the open parts and the open note', async () => {
+    const fetchFn = respond(200, lines({ type: 'done' }))
+    const fill = { note: '### Backstory\n', template: 'Person', guide: 'Backstory: where from', open: ['### Backstory'] }
+
+    await collect(streamFillTemplate(SERVER, 3, { ...fill, request: ' grumpy ' }, 'People/Borin.md', signal(), fetchFn))
+    await collect(streamFillTemplate(SERVER, 3, { ...fill, guide: null, request: '  ' }, null, signal(), fetchFn))
+
+    const calls = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls
+    expect(calls[0][0]).toBe('http://127.0.0.1:8000/api/campaigns/3/fill-template')
+    expect(JSON.parse(calls[0][1].body)).toEqual({ ...fill, request: 'grumpy', focus_file: 'People/Borin.md' })
+    expect(JSON.parse(calls[1][1].body)).toEqual({ ...fill, guide: null })
   })
 
   it('stops at an error event', async () => {

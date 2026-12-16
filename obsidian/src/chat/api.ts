@@ -167,6 +167,29 @@ export function streamSuggestEdit(
   return streamReply(`${serverUrl}/api/campaigns/${campaignId}/suggest-edit`, body, signal, fetchFn)
 }
 
+/**
+ * Ask the Co-DM to fill out a note's open headings and fields (#124), guided by its template's
+ * guide: the filled note streams back as tokens, as a suggested edit does. Nothing is saved.
+ */
+export function streamFillTemplate(
+  serverUrl: string,
+  campaignId: number,
+  fill: { note: string; template: string; guide: string | null; open: string[]; request: string },
+  focusFile: string | null,
+  signal: AbortSignal,
+  fetchFn: typeof fetch = fetch,
+): AsyncGenerator<ChatEvent, void, undefined> {
+  const body = {
+    note: fill.note,
+    template: fill.template,
+    guide: fill.guide,
+    open: fill.open,
+    ...(fill.request.trim() ? { request: fill.request.trim() } : {}),
+    ...(focusFile ? { focus_file: focusFile } : {}),
+  }
+  return streamReply(`${serverUrl}/api/campaigns/${campaignId}/fill-template`, body, signal, fetchFn)
+}
+
 /** Post a reply request and yield its events as they arrive (see streamChat). */
 async function* streamReply(
   url: string,

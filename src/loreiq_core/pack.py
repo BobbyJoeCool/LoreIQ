@@ -34,9 +34,18 @@ MODES: tuple[str, ...] = get_args(Mode)
 REQUIRED_PERSONAS: tuple[str, ...] = ("prep", "live")
 
 # The placeholders a template may use: filled by the core, never by the pack.
-SLOTS = frozenset({"campaign", "lore", "input", "choice", "names", "note"})
-# The one template that gets {note}: the note (or part of it) the DM asked to have edited.
+SLOTS = frozenset({"campaign", "lore", "input", "choice", "names", "note", "guide", "open"})
+# The template that gets {note}: the note (or part of it) the DM asked to have edited.
 NOTE_TEMPLATE = "suggest-edit"
+# The template that fills out a note from its template (#124): {note}, plus the template's
+# guide as {guide} and the headings and fields still to fill as {open}.
+FILL_TEMPLATE = "fill-template"
+# Slots only some templates get, and which.
+SLOT_OWNERS: dict[str, tuple[str, ...]] = {
+    "note": (NOTE_TEMPLATE, FILL_TEMPLATE),
+    "guide": (FILL_TEMPLATE,),
+    "open": (FILL_TEMPLATE,),
+}
 
 # The database fixes the lore types (a CHECK on lore_entries.type); a pack labels,
 # orders and suggests fields for these, and can't add its own.
@@ -263,13 +272,15 @@ def load(folder: Traversable, expected_id: str | None = None) -> Pack:
             raise
         raise PackError(f"{where}: {error}") from None
 
-    if misused := sorted(
-        name for name, t in templates.items() if "note" in t.slots and name != NOTE_TEMPLATE
-    ):
-        raise PackError(
-            f"{where}: template {misused[0]} uses {{note}}, which only the"
-            f" {NOTE_TEMPLATE} template gets"
-        )
+    for slot, owners in SLOT_OWNERS.items():
+        if misused := sorted(
+            name for name, t in templates.items() if slot in t.slots and name not in owners
+        ):
+            raise PackError(
+                f"{where}: template {misused[0]} uses {{{slot}}}, which only the"
+                f" {' and '.join(owners)} template{'s' if len(owners) > 1 else ''}"
+                f" get{'' if len(owners) > 1 else 's'}"
+            )
     quick_buttons = check_quick_buttons(manifest.get("quick_buttons", []), templates, where)
     prep_actions = check_prep_actions(manifest.get("prep_actions", []), templates, where)
     recommended = check_models(manifest.get("models", {}), where)
