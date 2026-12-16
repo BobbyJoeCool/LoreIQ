@@ -57,7 +57,7 @@ export class ChatView extends ItemView {
   private pendingQuote: string | null = null
 
   private statusEl!: HTMLElement
-  private titleEl!: HTMLElement
+  private chatTitleEl!: HTMLElement
   private newChatButton!: HTMLButtonElement
   private messagesEl!: HTMLElement
   private problemEl!: HTMLElement
@@ -90,7 +90,7 @@ export class ChatView extends ItemView {
     root.addClass('loreiq-chat')
 
     const header = root.createDiv({ cls: 'loreiq-chat-header' })
-    this.titleEl = header.createDiv({ cls: 'loreiq-chat-title', text: 'LoreIQ' })
+    this.chatTitleEl = header.createDiv({ cls: 'loreiq-chat-title', text: 'LoreIQ' })
     this.newChatButton = header.createEl('button', { text: 'New chat' })
     this.newChatButton.addEventListener('click', () => this.session?.newChat())
 
@@ -164,7 +164,7 @@ export class ChatView extends ItemView {
       this.openSession(campaign, serverUrl)
     }
     this.available = campaign !== null
-    this.titleEl.setText(this.campaign ? this.campaign.name : 'LoreIQ')
+    this.chatTitleEl.setText(this.campaign ? this.campaign.name : 'LoreIQ')
     this.statusEl.empty()
     if (connection === null) {
       this.statusEl.setText('Checking LoreIQ…')
