@@ -2,6 +2,38 @@
 
 All notable changes to LoreIQ are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and LoreIQ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-15
+
+The Obsidian plugin: the Co-DM beside your notes, talking only to the LoreIQ server on your Mac.
+
+### Added
+
+#### Obsidian plugin
+
+- A desktop plugin for Obsidian 1.15 or later, installed from the GitHub release. It never calls a model or reads your vault for the Co-DM: the LoreIQ server does both, so the plugin and the web app answer alike.
+- Finds the campaign that uses the open vault, and asks which when several do. A status bar item shows LoreIQ's state (ready, not running, Ollama off, no campaign) and explains it, with an **Open LoreIQ** button, when clicked. The server address is set and tested in the plugin's settings.
+- A chat panel in the right sidebar that continues the campaign's latest chat, streams replies as Markdown, and names the notes each reply used, each a link that opens it, with **Why these notes**. Chats are saved in LoreIQ's History with an **Obsidian** badge.
+- **Use the open note** sends the note you're looking at with each message, so the Co-DM puts it first. It's on by default and remembered.
+- Editor commands, each bindable to a hotkey (nothing runs while you type):
+  - **Ask about the selection** quotes the selection in the chat's message box.
+  - **Continue here** writes about a paragraph at the cursor, carrying on from the text before it.
+  - **Quick button: NPC, Tavern, Rumor, Complication, Name** write the button's ideas into the note, with the selection as their context, using the Prep model's fuller prompts. They don't add Live cards.
+  - **Stop writing** stops a reply partway, keeping what arrived.
+  - Text written into a note streams in as it arrives, and one undo removes it. A request that fails leaves the note as it was and says why.
+- **Suggest an edit**: say what to change, and the Co-DM proposes a rewrite of the selection or the whole note (frontmatter included, up to 6,000 characters). Review it as a diff, untick any change you don't want, and accept or reject. Nothing is written unless you accept, and never over a note that changed in the meantime. The chat panel's **Edit note** button does the same with the text in its message box.
+- **Fill out the template** (a command, and the chat panel's **Fill template** button): the Co-DM fills a note's empty headings and fields from the template it was made from, guided by a guide note per template in `Templates/Guides/`, and you review the result as a diff. The template is the one a `template:` frontmatter line names, else the one whose headings match, else the one you pick.
+
+#### Server
+
+- `POST /api/campaigns/{id}/continue`, `POST /api/campaigns/{id}/suggest-edit` and `POST /api/campaigns/{id}/fill-template` for the plugin, answered by the Prep model and saved nowhere. The server never writes to the vault.
+- Chat, quick button and Prep requests can name the note open in Obsidian (`focus_file`), which goes first in the lore, and every source names its vault note (`vault_file`).
+- Requests from Obsidian are allowed from this Mac only.
+- Edition packs can add `continue`, `suggest-edit` and `fill-template` templates. The new `{note}` placeholder fills the text to edit, and `{guide}` and `{open}` fill the template's guide and the parts still open.
+
+### Changed
+
+- A quick button asked for in Prep mode now uses the button's fuller Prep prompt and the Prep persona, as a tap that starts a chat does. A quick button request can also ask not to be saved in the Live feed.
+
 ## [1.0.0] - 2026-12-09
 
 The first release: a local, private AI co-DM that runs on your own computer with Ollama.
@@ -61,4 +93,5 @@ The first release: a local, private AI co-DM that runs on your own computer with
 - The persona, prompts, quick buttons and lore types come from an edition pack (CoDM by default).
 - A prompt eval set measures prompt and model changes on the real model.
 
+[1.1.0]: https://github.com/BobbyJoeCool/LoreIQ/releases/tag/v1.1.0
 [1.0.0]: https://github.com/BobbyJoeCool/LoreIQ/releases/tag/v1.0.0

@@ -286,3 +286,4 @@ evals/.cache/
 # Obsidian plugin: build output and the development vault
 obsidian/main.js
 obsidian/.dev-vault/
+obsidian/.dev-data/
