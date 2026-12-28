@@ -241,3 +241,33 @@ async def test_a_second_job_with_the_same_key_is_dropped_while_the_first_runs():
     await writer.wait()
 
     assert ran == ["first", "other", "again"]
+
+
+@pytest.mark.anyio
+async def test_waiting_ends_when_a_job_has_only_just_finished():
+    """The job is done but still in the set: its callbacks haven't run yet. The time limit
+    can't stop a spinning loop, so a regression hangs here instead of in some other test."""
+    writer = TitleWriter()
+    finished = asyncio.Event()
+
+    async def job() -> None:
+        """Finish at once."""
+        finished.set()
+
+    async def waiter() -> bool:
+        """Wait from the moment the job ends.
+
+        Returns:
+            Whether the job was done but not yet dropped, so the test means something.
+        """
+        await finished.wait()
+        just_finished = [task.done() for task in writer.tasks] == [True]
+        await writer.wait()
+        return just_finished
+
+    waiting = asyncio.create_task(waiter())
+    await asyncio.sleep(0)  # let it reach finished.wait() before the job starts
+    writer.start(job())
+
+    assert await waiting
+    assert not writer.tasks

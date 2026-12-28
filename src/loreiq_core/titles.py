@@ -26,8 +26,9 @@ from pydantic import BaseModel, BeforeValidator, StringConstraints
 
 from loreiq_core.db import connect
 from loreiq_core.model_settings import ModeConfig
-from loreiq_core.models import ChatModel, Message, ModelError
+from loreiq_core.models import Message, ModelError
 from loreiq_core.pack import Pack
+from loreiq_core.replies import Replies, log_reason
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ def clean_title(raw: str) -> str | None:
 
 
 async def ask_for_title(
-    chat_model: ChatModel, config: ModeConfig, pack: Pack, title_text: str, what: str
+    replies: Replies, config: ModeConfig, pack: Pack, title_text: str, what: str
 ) -> str | None:
     """The model's title for `title_text` (the template's {input}), cleaned up; None
     when the pack has no `title` template, the model fails or its answer is unusable.
@@ -103,14 +104,10 @@ async def ask_for_title(
     # Thinking would spend the few tokens before any title is written.
     options = replace(config.options(), num_predict=TITLE_TOKENS, think=False)
     try:
-        pieces = [
-            piece
-            async for piece in chat_model.chat_stream(
-                config.model, [Message("user", prompt)], options
-            )
-        ]
+        reply = await replies.start(config, [Message("user", prompt)], options)
+        pieces = [reply.first or ""] + [piece async for piece in reply.rest]
     except ModelError as error:
-        logger.info("couldn't title %s: %s", what, error)
+        logger.info("couldn't title %s: %s", what, log_reason(error))
         return None
     title = clean_title("".join(pieces))
     if title is None:
@@ -132,7 +129,7 @@ def save_title(db_path: Path, sql: str, params: tuple, what: str) -> None:
 
 async def write_title(
     db_path: Path,
-    chat_model: ChatModel,
+    replies: Replies,
     config: ModeConfig,
     pack: Pack,
     conversation_id: int,
@@ -142,7 +139,7 @@ async def write_title(
 ) -> None:
     """Ask the model for the conversation's title and save it over the stand-in."""
     what = f"conversation {conversation_id}"
-    title = await ask_for_title(chat_model, config, pack, title_input(asked, answered), what)
+    title = await ask_for_title(replies, config, pack, title_input(asked, answered), what)
     if title is None:
         return
     save_title(
@@ -187,6 +184,9 @@ class TitleWriter:
         """Until every job started so far has finished (tests use it)."""
         while self.tasks:
             await asyncio.gather(*list(self.tasks), return_exceptions=True)
+            # Gathering only finished jobs doesn't pause, and a job leaves the set in a
+            # callback: without a pause here that callback never runs and this spins.
+            await asyncio.sleep(0)
 
     async def stop(self) -> None:
         """Cancel the titles still being written and wait for them."""

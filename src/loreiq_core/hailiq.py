@@ -54,7 +54,8 @@ MESSAGES = {
 
 
 class HailIQError(ModelError):
-    """HailIQ answered with an error. The message is safe to show the user."""
+    """HailIQ failed: it refused a request, or a reply went wrong. Not raised when HailIQ
+    can't be reached (ModelUnavailable). The message is safe to show the user."""
 
     def __init__(self, message: str, code: str | None = None) -> None:
         """Keep HailIQ's error code beside the message.
@@ -114,14 +115,14 @@ class HailIQClient:
 
         Raises:
             ModelUnavailable: HailIQ can't be reached.
-            ModelError: HailIQ answered with an error or something unreadable.
+            HailIQError: HailIQ answered with an error or something unreadable.
         """
         try:
             response = await self._http.get("/models")
         except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
             raise ModelUnavailable(UNREACHABLE) from error
         except httpx2.HTTPError as error:
-            raise ModelError(f"HailIQ request failed: {error}") from error
+            raise HailIQError(f"HailIQ request failed: {error}") from error
         if response.status_code != 200:
             raise _http_error(response.text, response.status_code)
         try:
@@ -129,9 +130,9 @@ class HailIQClient:
                 item["id"] for item in json.loads(response.text)["data"] if item["kind"] == "chat"
             ]
         except (json.JSONDecodeError, KeyError, TypeError) as error:
-            raise ModelError("HailIQ sent a model list LoreIQ couldn't read.") from error
+            raise HailIQError("HailIQ sent a model list LoreIQ couldn't read.") from error
         if not all(isinstance(alias, str) for alias in aliases):
-            raise ModelError("HailIQ sent a model list LoreIQ couldn't read.")
+            raise HailIQError("HailIQ sent a model list LoreIQ couldn't read.")
         return aliases
 
     async def chat_stream(
@@ -161,9 +162,8 @@ class HailIQClient:
 
         Raises:
             ModelUnavailable: HailIQ can't be reached.
-            HailIQError: HailIQ refused the request, or the reply broke off.
-            ModelError: The connection failed, or the reply was empty, unreadable or
-                unfinished.
+            HailIQError: HailIQ refused the request, the connection failed, or the reply
+                broke off or was empty, unreadable or unfinished.
         """
         body = {
             "model": alias,
@@ -196,7 +196,7 @@ class HailIQClient:
                     if data == "[DONE]":
                         if not answered:
                             outcome = "empty"
-                            raise ModelError("HailIQ sent an empty reply.")
+                            raise HailIQError("HailIQ sent an empty reply.")
                         outcome = "done"
                         return
                     piece = _piece(data)
@@ -207,16 +207,16 @@ class HailIQClient:
                         yield piece
                         outcome = "error"
                 outcome = "ended early"
-                raise ModelError("HailIQ ended the reply without finishing it.")
+                raise HailIQError("HailIQ ended the reply without finishing it.")
         except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
             outcome = "unreachable"
             raise ModelUnavailable(UNREACHABLE) from error
         except httpx2.ReadTimeout as error:
             outcome = "read timeout"
-            raise ModelError("HailIQ stopped responding.") from error
+            raise HailIQError("HailIQ stopped responding.") from error
         except httpx2.HTTPError as error:
             outcome = "http error"
-            raise ModelError(f"Lost the connection to HailIQ: {error}") from error
+            raise HailIQError(f"Lost the connection to HailIQ: {error}") from error
         finally:
             # Metadata only: prompts carry campaign notes, DM-only ones included.
             log.info(
@@ -240,8 +240,8 @@ def _piece(data: str) -> str:
         The text, or "" for an event without any (the opening role, the finish).
 
     Raises:
-        HailIQError: The event reports that the reply broke off.
-        ModelError: The event isn't in the OpenAI format.
+        HailIQError: The event reports that the reply broke off, or isn't in the OpenAI
+            format.
     """
     try:
         event = json.loads(data)
@@ -252,9 +252,9 @@ def _piece(data: str) -> str:
         # A usage-only event has no choices.
         text = choices[0]["delta"].get("content") if choices else None
     except (json.JSONDecodeError, KeyError, IndexError, TypeError, AttributeError) as error:
-        raise ModelError(UNREADABLE) from error
+        raise HailIQError(UNREADABLE) from error
     if text is not None and not isinstance(text, str):
-        raise ModelError(UNREADABLE)
+        raise HailIQError(UNREADABLE)
     return text or ""
 
 

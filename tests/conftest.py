@@ -7,10 +7,12 @@ from contextlib import ExitStack
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 import fake_ollama
 from loreiq_core import access, pack
 from loreiq_core.app import create_app
+from loreiq_core.hailiq import HailIQClient
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
 from loreiq_core.settings import Settings
@@ -70,16 +72,23 @@ def make_client(settings) -> Iterator[Callable[..., TestClient]]:
             model: ChatModel | None = None,
             address: tuple[str, int] = LOCAL_ADDRESS,
             watch_vaults: bool = False,
+            hailiq: HailIQClient | None = None,
             **overrides,
         ) -> TestClient:
             """`model` replaces the Ollama client outright (a test double); `address`
             is where requests come from (this Mac by default); `watch_vaults` turns
-            on the vault watcher, off so its imports don't race a test's own."""
+            on the vault watcher, off so its imports don't race a test's own; `hailiq`
+            sets HailIQ up, with this client."""
             app_settings = settings.model_copy(update=overrides)
+            if hailiq is not None:
+                ready = {"hailiq_url": "http://hailiq.test/v1", "hailiq_key": SecretStr("k")}
+                app_settings = app_settings.model_copy(update=ready)
             if model is None:
                 transport = transport or fake_ollama_transport()
                 model = OllamaClient(FAKE_OLLAMA_URL, transport=transport)
-            app = create_app(app_settings, chat_model=model, watch_vaults=watch_vaults)
+            app = create_app(
+                app_settings, chat_model=model, watch_vaults=watch_vaults, hailiq=hailiq
+            )
             return stack.enter_context(TestClient(app, base_url=BASE_URL, client=address))
 
         yield make

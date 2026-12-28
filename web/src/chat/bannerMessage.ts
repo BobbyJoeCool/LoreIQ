@@ -11,8 +11,8 @@ function clause(message: string): string {
 
 /**
  * Which problem the chat's banner shows, most important first: the server, a missing campaign or
- * chat, history that didn't load, a reply that broke off, Ollama, the Prep model, or another
- * failure. Null when there's none.
+ * chat, history that didn't load, a reply that broke off, HailIQ and Ollama both failing, Ollama,
+ * the Prep model, or another failure. Null when there's none.
  */
 export function bannerMessage(
   status: Status | null,
@@ -43,14 +43,20 @@ export function bannerMessage(
       text: `The reply stopped early: ${clause(problem.message)}. Try sending again.`,
     }
   }
-  if (status?.ollama.reachable === false || problem?.code === 'ollama_unavailable') {
+  // Before Ollama's own state: HailIQ and Ollama both failed, and the message says why for each.
+  if (problem?.code === 'hailiq_error') {
+    return { kind: 'no-answer', text: `${clause(problem.message)}. Try sending again.` }
+  }
+  // With Prep on HailIQ, Ollama is only the fallback: its state mustn't hold Send back.
+  const needsOllama = status?.prep_provider !== 'hailiq'
+  if ((needsOllama && status?.ollama.reachable === false) || problem?.code === 'ollama_unavailable') {
     return {
       kind: 'ollama-unreachable',
       text: "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then press Retry.",
     }
   }
   // The banner shows on the chat screen, so the model is Prep's.
-  if (status?.ollama.prep_model_installed === false || problem?.code === 'model_not_found') {
+  if ((needsOllama && status?.ollama.prep_model_installed === false) || problem?.code === 'model_not_found') {
     const model = status?.ollama.prep_model ?? 'the Prep model'
     return {
       kind: 'model-missing',

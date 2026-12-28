@@ -10,10 +10,12 @@ from loreiq_core import __version__
 from loreiq_core.access import Access, AccessMiddleware
 from loreiq_core.api import build_api_router
 from loreiq_core.db import database_path, migrate
+from loreiq_core.hailiq import HailIQClient
 from loreiq_core.models import ChatModel
 from loreiq_core.ollama import OllamaClient
 from loreiq_core.ollama_control import OllamaControl, model_ping
 from loreiq_core.pack import activate
+from loreiq_core.replies import Replies
 from loreiq_core.search_index import Indexer
 from loreiq_core.settings import Settings
 from loreiq_core.titles import TitleWriter
@@ -36,16 +38,22 @@ def create_app(
     settings: Settings | None = None,
     chat_model: ChatModel | None = None,
     watch_vaults: bool = True,
+    hailiq: HailIQClient | None = None,
 ) -> FastAPI:
     """Build a fresh app. uvicorn calls this with no arguments; tests pass their
-    own Settings, a ChatModel wired to the fake Ollama, and watch_vaults=False
-    unless they test the watcher (its imports would race their own)."""
+    own Settings, a ChatModel wired to the fake Ollama, a HailIQ client wired to the
+    fake HailIQ, and watch_vaults=False unless they test the watcher (its imports would
+    race their own)."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
     # Checked in full here: a broken pack stops LoreIQ now, not mid-session.
     pack = activate(settings.pack)
     db_path = database_path(settings.data_dir)
     chat_model = chat_model or OllamaClient(settings.ollama_url)
+    if hailiq is None and settings.hailiq_url and settings.hailiq_key:
+        hailiq = HailIQClient(settings.hailiq_url, settings.hailiq_key.get_secret_value())
+    replies = Replies(chat_model, hailiq)
+    # Always Ollama's client: vectors from different models can't be compared.
     indexer = Indexer(db_path, chat_model, settings.embed_model)
     vault_jobs = ImportJobs(db_path, after_import=indexer.poke)
     vault_watcher = VaultWatcher(db_path, vault_jobs)
@@ -69,6 +77,7 @@ def create_app(
         vault_jobs.shutdown()
         await indexer.stop()
         await ollama_control.shutdown()  # an Ollama LoreIQ started goes with it
+        await replies.aclose()
         await chat_model.aclose()
 
     app = FastAPI(title="LoreIQ", version=__version__, lifespan=lifespan)
@@ -76,6 +85,7 @@ def create_app(
     app.state.db_path = db_path
     app.state.pack = pack
     app.state.chat_model = chat_model
+    app.state.replies = replies
     app.state.vault_jobs = vault_jobs
     app.state.indexer = indexer
     app.state.vault_watcher = vault_watcher

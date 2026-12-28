@@ -12,10 +12,10 @@ reply was given (an empty list when none was found):
     {"type": "token", "text": " are three"}
     {"type": "done"}
 
-or, if Ollama fails partway through, an error event that ends the stream.
+or, if the model fails partway through, an error event that ends the stream.
 
 Once a streamed response starts, its 200 status is already sent. So the
-open_reply dependency waits for Ollama's first piece *before* the response
+open_reply dependency waits for the model's first piece *before* the response
 starts: the common failures (Ollama not running, model not pulled) become a
 normal 503 instead of an error buried in a 200 stream.
 """
@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from loreiq_core.campaigns import Campaign, fetch
 from loreiq_core.db import connect
+from loreiq_core.hailiq import HailIQError
 from loreiq_core.model_settings import ModeConfig, missing_message
 from loreiq_core.models import (
     ChatModel,
@@ -43,6 +44,7 @@ from loreiq_core.models import (
 )
 from loreiq_core.pack import active_pack
 from loreiq_core.prompt import LORE_INTRO, build_system_prompt
+from loreiq_core.replies import Answer, StartedReply
 from loreiq_core.retrieve import LORE_BUDGET, ReasonKind, Retrieval, estimate_tokens, find_lore
 from loreiq_core.settings import Settings
 
@@ -106,7 +108,7 @@ class ChatHistory(BaseModel):
 
 # --- Events and errors ----------------------------------------------------------------
 
-ErrorCode = Literal["ollama_unavailable", "model_not_found", "ollama_error"]
+ErrorCode = Literal["ollama_unavailable", "model_not_found", "ollama_error", "hailiq_error"]
 
 
 class TokenEvent(BaseModel):
@@ -153,6 +155,12 @@ class SourcesEvent(BaseModel):
     search_note: str | None = Field(
         default=None, description="Why vector search was left out, when it was"
     )
+    # Here and not in an event of its own: LoreIQ v1.1's clients refuse a stream with an
+    # event they don't know, but ignore a new field. It's also saved with the reply.
+    answer: Answer | None = Field(
+        default=None,
+        description="Who wrote the reply; null in replies saved before v1.2",
+    )
 
 
 class DoneEvent(BaseModel):
@@ -180,8 +188,10 @@ class ErrorResponse(BaseModel):
 
 
 def error_code(error: ModelError) -> ErrorCode:
-    """The API's error code for a model failure: Ollama unreachable, model missing, or another
-    Ollama error."""
+    """The API's error code for a model failure: Ollama unreachable, model missing, another
+    Ollama error, or HailIQ failing (partway, or with Ollama failing after it)."""
+    if isinstance(error, HailIQError):
+        return "hailiq_error"
     if isinstance(error, ModelUnavailable):
         return "ollama_unavailable"
     if isinstance(error, ModelNotFound):
@@ -312,9 +322,9 @@ async def reply_lore(
     return found
 
 
-def sources_event(retrieval: Retrieval) -> SourcesEvent:
-    """The sources event a reply starts with: the lore it was given, why each entry was picked, and
-    why meaning search was left out, if it was."""
+def sources_event(retrieval: Retrieval, answer: Answer | None = None) -> SourcesEvent:
+    """The sources event a reply starts with: the lore it was given, why each entry was picked,
+    why meaning search was left out, if it was, and who is answering."""
     return SourcesEvent(
         entries=[
             Source(
@@ -329,6 +339,7 @@ def sources_event(retrieval: Retrieval) -> SourcesEvent:
             for entry in retrieval.entries
         ],
         search_note=retrieval.vector_problem,
+        answer=answer,
     )
 
 
@@ -352,18 +363,16 @@ class OpenReply:
 
 async def start_reply(
     request: Request,
-    chat_model: ChatModel,
     config: ModeConfig,
     find: Callable[[], Awaitable[Retrieval]],
     build: Callable[[Retrieval], list[Message]],
 ) -> OpenReply:
-    """Find the lore, start the reply and wait for its first piece, so Ollama's
-    common failures become a 503 before any response is sent. Shared by the chat
-    and the quick buttons, each with its mode's model and options."""
+    """Find the lore, start the reply and wait for its first piece, so the common
+    failures become a 503 before any response is sent. Shared by the chat, the quick
+    buttons and the plugin's requests, each with its mode's provider, model and
+    options. A 503 after HailIQ failed too gives both reasons."""
     retrieval: Retrieval | None = None
-    stream: AsyncIterator[str] | None = None
-    started = False
-    first: str | None = None
+    started: StartedReply | None = None
     failure: ModelError | None = None
 
     async def cancel_on_disconnect(scope: anyio.CancelScope) -> None:
@@ -380,21 +389,16 @@ async def start_reply(
         try:
             # Inside the scope, so Stop also cancels the question's embedding.
             retrieval = await find()
-            stream = chat_model.chat_stream(config.model, build(retrieval), config.options())
-            first = await anext(stream)
-            started = True
-        except StopAsyncIteration:
-            started = True
+            started = await request.app.state.replies.start(config, build(retrieval))
         except ModelError as error:
             failure = error
         finally:
             group.cancel_scope.cancel()
 
-    if started:
-        assert retrieval is not None and stream is not None
-        return OpenReply(sources_event(retrieval), first, stream)
-    if stream is not None:
-        await stream.aclose()
+    if started is not None:
+        assert retrieval is not None
+        sources = sources_event(retrieval, started.answer)
+        return OpenReply(sources, started.first, started.rest)
     if failure is not None:
         message = (
             missing_message(config.mode, failure.model)

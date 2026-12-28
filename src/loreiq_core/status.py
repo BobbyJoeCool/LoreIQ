@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from loreiq_core import __version__
-from loreiq_core.model_settings import request_config
+from loreiq_core.model_settings import Provider, request_config
 from loreiq_core.models import ChatModel, ModelError, ModelUnavailable, get_chat_model, is_installed
 
 router = APIRouter(tags=["status"])
@@ -29,7 +29,13 @@ class OllamaStatus(BaseModel):
 
 
 class Status(BaseModel):
+    """What the apps check before a reply: the model runtime, and who answers in each mode."""
+
     ollama: OllamaStatus
+    prep_provider: Provider = Field(
+        default="ollama", description="Who answers in Prep; with hailiq, Ollama can be down"
+    )
+    live_provider: Provider = Field(default="ollama", description="Who answers in Live")
 
 
 @router.get("/health")
@@ -70,5 +76,7 @@ async def status(
             live_model_installed=live_installed,
             embed_model=settings.embed_model,
             embed_model_installed=embed_installed,
-        )
+        ),
+        prep_provider=prep.provider,
+        live_provider=live.provider,
     )

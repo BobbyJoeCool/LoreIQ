@@ -106,5 +106,6 @@ def is_installed(model: str, installed: Sequence[str]) -> bool:
 
 
 def get_chat_model(request: Request) -> ChatModel:
-    """FastAPI dependency: the app's model runtime."""
+    """FastAPI dependency: the app's local model runtime (Ollama). It embeds and reports on
+    models; replies go through app.state.replies, which may use HailIQ instead."""
     return request.app.state.chat_model

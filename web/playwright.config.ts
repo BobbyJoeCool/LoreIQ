@@ -12,6 +12,7 @@ import { defineConfig, devices } from '@playwright/test'
  *   fake Ollama :11435  <-  API + UI :8003   (*.firstrun.spec.ts)
  *   fake Ollama :11435  <-  API + UI :8004   (*.settings.spec.ts)
  *   (nothing on :11437) <-  API + UI :8005   (*.ollama.spec.ts)
+ *   (nothing on :9)     <-  API + UI :8006   (*.hailiq.spec.ts), with a fake HailIQ :8181
  *
  * The second stack has an Ollama that genuinely refuses connections, for the
  * "Ollama isn't running" tests, and a database of its own: the first stack's
@@ -24,6 +25,8 @@ import { defineConfig, devices } from '@playwright/test'
  * the browser still reaches it at 127.0.0.1, as this Mac. The fifth starts and
  * stops Ollama itself (step 6.5): tests/e2e_ollama_control.py runs `loreiq` with
  * a fake `ollama` on PATH, which listens on :11437 once Start runs it.
+ * The sixth has HailIQ set up (a fake one, never the real gateway) and no Ollama;
+ * the others have it turned off, whatever the developer's .env says.
  * Ports differ from the dev servers (8000, 5173), so the suite can run while
  * those are up.
  */
@@ -35,6 +38,7 @@ const downDataDir = join(tmpdir(), 'loreiq-e2e-down')
 const firstRunDataDir = join(tmpdir(), 'loreiq-e2e-firstrun')
 const settingsDataDir = join(tmpdir(), 'loreiq-e2e-settings')
 const ollamaDataDir = join(tmpdir(), 'loreiq-e2e-ollama')
+const hailiqDataDir = join(tmpdir(), 'loreiq-e2e-hailiq')
 // Its own build folder, so E2E never overwrites the web/dist that `loreiq` serves.
 const uiDir = join(import.meta.dirname, '.e2e', 'dist')
 
@@ -46,6 +50,7 @@ const api = (
   data = dataDir,
   liveModel = 'fake-model',
   host = '127.0.0.1',
+  hailiqUrl = '',
 ) => ({
   command,
   url: `http://127.0.0.1:${port}/api/health`,
@@ -60,6 +65,8 @@ const api = (
     LOREIQ_DATA_DIR: data,
     LOREIQ_UI_DIR: uiDir,
     LOREIQ_LOG_LEVEL: 'warning',
+    HAILIQ_BASE_URL: hailiqUrl, // blank counts as not set up
+    HAILIQ_KEY: 'hq-fake-key', // tests/fake_hailiq.py's
   },
 })
 
@@ -73,7 +80,8 @@ const downTests = /.*\.down\.spec\.ts/
 const firstRunTests = /.*\.firstrun\.spec\.ts/
 const settingsTests = /.*\.settings\.spec\.ts/
 const ollamaTests = /.*\.ollama\.spec\.ts/
-const others = [downTests, firstRunTests, settingsTests, ollamaTests]
+const hailiqTests = /.*\.hailiq\.spec\.ts/
+const others = [downTests, firstRunTests, settingsTests, ollamaTests, hailiqTests]
 
 export default defineConfig({
   testDir: 'e2e',
@@ -93,6 +101,8 @@ export default defineConfig({
     { name: 'settings', testMatch: settingsTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8004' } },
     // Desktop only, for the same reason: there's one Ollama to start and stop.
     { name: 'ollama', testMatch: ollamaTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8005' } },
+    // Desktop only, for the same reason: the provider choices are app-wide.
+    { name: 'hailiq', testMatch: hailiqTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8006' } },
   ],
   webServer: [
     {
@@ -100,10 +110,16 @@ export default defineConfig({
       url: 'http://127.0.0.1:11435/api/tags',
       reuseExistingServer: !isCI,
     },
+    {
+      command: 'uv run uvicorn fake_hailiq:app --app-dir ../tests --port 8181 --log-level warning',
+      port: 8181,
+      reuseExistingServer: !isCI,
+    },
     api(8001, 'http://127.0.0.1:11435', buildThenServe),
     api(8002, 'http://127.0.0.1:9', 'uv run loreiq', downDataDir),
     api(8003, 'http://127.0.0.1:11435', 'uv run loreiq', firstRunDataDir),
     api(8004, 'http://127.0.0.1:11435', 'uv run loreiq', settingsDataDir, 'fake-missing', '0.0.0.0'),
     api(8005, 'http://127.0.0.1:11437', 'uv run python ../tests/e2e_ollama_control.py', ollamaDataDir),
+    api(8006, 'http://127.0.0.1:9', 'uv run loreiq', hailiqDataDir, 'fake-model', '127.0.0.1', 'http://127.0.0.1:8181'),
   ],
 })

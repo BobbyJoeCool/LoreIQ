@@ -27,9 +27,9 @@ from loreiq_core.campaigns import fetch
 from loreiq_core.db import connect, get_db, utc_now
 from loreiq_core.errors import api_error
 from loreiq_core.model_settings import ModeConfig, request_config
-from loreiq_core.models import ChatModel
 from loreiq_core.pack import Pack, active_pack
 from loreiq_core.quick import DAY_GAP, LiveCard, card_from_row, stamp
+from loreiq_core.replies import Replies
 from loreiq_core.titles import TitleChange, ask_for_title, save_title
 
 logger = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ def day_title_input(cards: list[tuple[str, str, str]]) -> str:
 
 
 async def write_day_title(
-    db_path: Path, chat_model: ChatModel, config: ModeConfig, pack: Pack, day_id: int
+    db_path: Path, replies: Replies, config: ModeConfig, pack: Pack, day_id: int
 ) -> None:
     """Title a finished day from its cards; saved only while it has no title."""
     connection = connect(db_path)
@@ -138,7 +138,7 @@ async def write_day_title(
         button = pack.quick_button(row["button"])
         cards.append((button.label if button else row["button"], row["input"], row["reply"]))
     what = f"live day {day_id}"
-    title = await ask_for_title(chat_model, config, pack, day_title_input(cards), what)
+    title = await ask_for_title(replies, config, pack, day_title_input(cards), what)
     if title is not None:
         save_title(
             db_path,
@@ -164,7 +164,7 @@ def start_day_titles(request: Request, days: list[LiveDaySummary]) -> None:
         writer.start(
             write_day_title(
                 request.app.state.db_path,
-                request.app.state.chat_model,
+                request.app.state.replies,
                 config,
                 active_pack(),
                 day.id,

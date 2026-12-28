@@ -121,7 +121,6 @@ async def open_edit(
 
     return await start_reply(
         request,
-        chat_model,
         config,
         lambda: reply_lore(
             request.app.state.db_path,
@@ -144,7 +143,7 @@ async def open_edit(
             "model": SuggestEditErrorResponse,
             "description": "No such campaign, or the pack doesn't offer it",
         },
-        503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"},
+        503: {"model": ErrorResponse, "description": "No model answered before the reply began"},
     },
 )
 async def suggest_edit(

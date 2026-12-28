@@ -46,6 +46,21 @@ describe('bannerMessage', () => {
     )
   })
 
+  it('HailIQ and Ollama both failing gives both reasons, even while Ollama is down', () => {
+    const both = "Can't reach HailIQ. Ollama couldn't answer either: Can't reach Ollama."
+    expect(bannerMessage(status(false, false), true, problem('hailiq_error', both))).toEqual({
+      kind: 'no-answer',
+      text: `${both} Try sending again.`,
+    })
+  })
+
+  it.each([
+    ['down', status(false, false)],
+    ['missing its model', status(true, false)],
+  ])('Prep on HailIQ can send while Ollama is %s', (_, found) => {
+    expect(bannerMessage({ ...found, prep_provider: 'hailiq' }, true, null)).toBeNull()
+  })
+
   it('model not installed, naming the Prep model and where to pick another', () => {
     expect(bannerMessage(status(true, false), true, null)?.text).toBe(
       'The Prep model "gemma3:12b" isn\'t installed. Pick another in Settings, or run ' +

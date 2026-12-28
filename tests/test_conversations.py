@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 from conftest import wait_for_titles
-from test_chat import RecordingModel, all_events, events
+from test_chat import OLLAMA, RecordingModel, all_events, events
 
 import fake_ollama
 from loreiq_core import db
@@ -71,6 +71,7 @@ def test_a_first_message_starts_a_saved_conversation(client):
         "type": "sources",
         "entries": [],
         "search_note": None,
+        "answer": OLLAMA,
     }
     assert saved["messages"][0]["sources"] is None
 
@@ -380,10 +381,11 @@ def test_expand_saves_the_card_as_the_conversations_opening_turns(client):
         ("assistant", "1. Mara\n2. Tobin\n3. Wex"),
         ("user", "Tell me more about option 2."),
     ]
-    # Read back with every field, vault_file included (null: the card didn't send one).
+    # Read back with every field, vault_file and answer included (null: the card didn't send them).
     assert saved["messages"][1]["sources"] == {
         **CARD_SOURCES,
         "entries": [{**e, "vault_file": None} for e in CARD_SOURCES["entries"]],
+        "answer": None,
     }
     assert saved["messages"][1]["state"] == "done"
     assert len(saved["messages"]) == 4
@@ -399,6 +401,7 @@ def test_earlier_turns_without_sources_are_saved_with_none(client):
         "type": "sources",
         "entries": [],
         "search_note": None,
+        "answer": None,
     }
 
 

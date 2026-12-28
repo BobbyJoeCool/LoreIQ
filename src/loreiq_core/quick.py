@@ -291,7 +291,6 @@ async def open_quick_reply(
 
     reply = await start_reply(
         request,
-        chat_model,
         config,
         lambda: quick_lore(
             request.app.state.db_path,
@@ -314,7 +313,7 @@ async def open_quick_reply(
     "/campaigns/{campaign_id}/quick/{button}",
     responses={
         404: {"model": QuickErrorResponse, "description": "No such campaign or button"},
-        503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"},
+        503: {"model": ErrorResponse, "description": "No model answered before the reply began"},
     },
 )
 async def quick(
