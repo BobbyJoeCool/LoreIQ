@@ -2,9 +2,10 @@
 
 from pathlib import Path
 from typing import Literal, get_args
+from urllib.parse import urlsplit
 
 from platformdirs import user_data_dir
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,12 +26,23 @@ KEEP_ALIVES: tuple[str, ...] = get_args(KeepAlive)
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="LOREIQ_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="LOREIQ_",
+        env_file=".env",
+        extra="ignore",
+        # A rejected value may be a mistyped key: keep it out of the error text.
+        hide_input_in_errors=True,
+    )
 
     # Only reachable from this machine until LAN access is an explicit setting (Phase 4).
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
     ollama_url: str = "http://localhost:11434"
+    # The HailIQ gateway, for replies from hosted models, and LoreIQ's own app key for
+    # it. Off unless both are set. They keep the names every HailIQ app uses, without
+    # the LOREIQ_ prefix. The key is a SecretStr so printing settings never shows it.
+    hailiq_url: str | None = Field(default=None, validation_alias="HAILIQ_BASE_URL")
+    hailiq_key: SecretStr | None = Field(default=None, validation_alias="HAILIQ_KEY")
     # The edition pack LoreIQ's personas, prompts and lore types come from: the id
     # of an installed pack (the loreiq.packs entry points).
     pack: str = "codm"
@@ -56,3 +68,57 @@ class Settings(BaseSettings):
     # The built web UI that the API serves at / (npm --prefix web run build).
     ui_dir: Path = Field(default_factory=default_ui_dir)
     log_level: Literal["critical", "error", "warning", "info", "debug"] = "info"
+
+    @field_validator("hailiq_url")
+    @classmethod
+    def _tidy_hailiq_url(cls, value: str | None) -> str | None:
+        """Check HailIQ's address and give it the /v1 its API lives under.
+
+        Args:
+            value: The address as typed, with or without /v1.
+
+        Returns:
+            The address ending in /v1, or None when it's blank.
+
+        Raises:
+            ValueError: It isn't a plain http(s) address: a bad port, a login, a query
+                or a fragment counts as a mistake.
+        """
+        url = (value or "").strip().rstrip("/")
+        if not url:
+            return None
+        parts = urlsplit(url)
+        try:
+            port_ok = parts.port != 0
+        except ValueError:  # reading .port is what checks it's a number up to 65535
+            port_ok = False
+        extras = parts.username is not None or "?" in url or "#" in url
+        if parts.scheme not in ("http", "https") or not parts.hostname or not port_ok or extras:
+            raise ValueError("must be a full address, like http://voyager:8080/v1")
+        return url if url.endswith("/v1") else f"{url}/v1"
+
+    @field_validator("hailiq_key")
+    @classmethod
+    def _tidy_hailiq_key(cls, value: SecretStr | None) -> SecretStr | None:
+        """Trim the key, and treat a blank one (HAILIQ_KEY= in .env) as not set.
+
+        Args:
+            value: The key as typed.
+
+        Returns:
+            The trimmed key, or None when it's blank.
+
+        Raises:
+            ValueError: The key has a space, line break or non-ASCII character. It's
+                sent as an HTTP header, which can't carry those, and the HTTP
+                library's own error would show the key.
+        """
+        key = value.get_secret_value().strip() if value else ""
+        if not all("!" <= char <= "~" for char in key):  # the printable ASCII range
+            raise ValueError("must be one line of plain characters, with no spaces")
+        return SecretStr(key) if key else None
+
+    @property
+    def hailiq_ready(self) -> bool:
+        """Whether both the HailIQ address and key are set."""
+        return self.hailiq_url is not None and self.hailiq_key is not None

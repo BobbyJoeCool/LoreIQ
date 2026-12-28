@@ -36,9 +36,12 @@ def fresh_pack():
 
 
 @pytest.fixture
-def settings(tmp_path) -> Settings:
+def settings(tmp_path, monkeypatch) -> Settings:
     """Settings isolated from the developer's environment and .env file,
-    pointed at the fake Ollama and its model."""
+    pointed at the fake Ollama and its model. HailIQ is off, even when the developer's
+    shell sets it up: no test may reach the real one."""
+    monkeypatch.delenv("HAILIQ_BASE_URL", raising=False)
+    monkeypatch.delenv("HAILIQ_KEY", raising=False)
     return Settings(
         _env_file=None,
         data_dir=tmp_path / "data",

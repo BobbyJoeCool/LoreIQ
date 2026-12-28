@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from loreiq_core.settings import Settings, default_data_dir
 
@@ -16,6 +16,8 @@ def clean_env(monkeypatch):
         *["PREP_NUM_CTX", "LIVE_NUM_CTX"],
     ]:
         monkeypatch.delenv(f"LOREIQ_{name}", raising=False)
+    for name in ["HAILIQ_BASE_URL", "HAILIQ_KEY"]:
+        monkeypatch.delenv(name, raising=False)
 
 
 def test_defaults():
@@ -33,6 +35,9 @@ def test_defaults():
     assert settings.live_num_ctx == 4096
     assert settings.data_dir == default_data_dir()
     assert settings.log_level == "info"
+    assert settings.hailiq_url is None
+    assert settings.hailiq_key is None
+    assert not settings.hailiq_ready
 
 
 def test_default_data_dir_is_a_loreiq_folder():
@@ -110,3 +115,85 @@ def test_a_keep_alive_that_isnt_offered_is_rejected(monkeypatch, value):
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_hailiq_is_ready_once_its_address_and_key_are_set(monkeypatch):
+    """Both variables are read by their own names, without the LOREIQ_ prefix."""
+    monkeypatch.setenv("HAILIQ_BASE_URL", "http://voyager:8080/v1")
+    monkeypatch.setenv("HAILIQ_KEY", " hq-secret ")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.hailiq_ready
+    assert settings.hailiq_url == "http://voyager:8080/v1"
+    assert settings.hailiq_key == SecretStr("hq-secret")
+
+
+def test_hailiq_is_read_from_the_env_file(tmp_path):
+    """The .env file sets HailIQ up too."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("HAILIQ_BASE_URL=http://voyager:8080/v1\nHAILIQ_KEY=hq-secret\n")
+
+    assert Settings(_env_file=env_file).hailiq_ready
+
+
+@pytest.mark.parametrize("missing", ["HAILIQ_BASE_URL", "HAILIQ_KEY"])
+@pytest.mark.parametrize("blank", [None, "", "  "])
+def test_hailiq_with_half_its_settings_is_not_ready(monkeypatch, missing, blank):
+    """A variable that's missing or left blank keeps HailIQ off."""
+    monkeypatch.setenv("HAILIQ_BASE_URL", "http://voyager:8080")
+    monkeypatch.setenv("HAILIQ_KEY", "hq-secret")
+    if blank is None:
+        monkeypatch.delenv(missing)
+    else:
+        monkeypatch.setenv(missing, blank)
+
+    assert not Settings(_env_file=None).hailiq_ready
+
+
+@pytest.mark.parametrize(
+    "typed", ["http://voyager:8080", "http://voyager:8080/", "http://voyager:8080/v1/"]
+)
+def test_hailiq_address_gets_its_v1(typed):
+    """The address works with or without /v1 and a trailing slash."""
+    assert Settings(_env_file=None, HAILIQ_BASE_URL=typed).hailiq_url == "http://voyager:8080/v1"
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        *["voyager:8080", "ftp://voyager", "http://"],
+        *["http://voyager:bogus", "http://voyager:99999", "http://voyager:0"],
+        *["http://voyager/v1?x=y", "http://voyager/v1#top", "http://me:pw@voyager"],
+    ],
+)
+def test_a_hailiq_address_that_isnt_one_is_rejected(typed):
+    """A mistyped address stops LoreIQ at startup, not at the first reply."""
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, HAILIQ_BASE_URL=typed)
+
+
+def test_the_hailiq_key_never_shows_in_the_settings_text():
+    """Settings can be printed or logged without giving the key away."""
+    settings = Settings(_env_file=None, HAILIQ_KEY="hq-secret")
+
+    assert "hq-secret" not in repr(settings)
+    assert "hq-secret" not in settings.model_dump_json()
+
+
+@pytest.mark.parametrize("key", ["hq-secret\nextra", "hq-secret extra", "hq-secret\u2013"])
+def test_a_malformed_hailiq_key_is_rejected_without_showing_it(key):
+    """A key that can't be sent stops LoreIQ at startup, and the error doesn't repeat it."""
+    with pytest.raises(ValidationError) as caught:
+        Settings(_env_file=None, HAILIQ_KEY=key)
+
+    assert "HAILIQ_KEY" in str(caught.value)
+    assert "hq-secret" not in str(caught.value)
+
+
+def test_hailiq_ignores_loreiq_prefixed_variables(monkeypatch):
+    """Only the documented names set HailIQ up."""
+    monkeypatch.setenv("LOREIQ_HAILIQ_URL", "http://voyager:8080")
+    monkeypatch.setenv("LOREIQ_HAILIQ_KEY", "hq-secret")
+
+    assert not Settings(_env_file=None).hailiq_ready
