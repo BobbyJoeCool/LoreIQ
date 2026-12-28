@@ -101,8 +101,9 @@ export default defineConfig({
     { name: 'settings', testMatch: settingsTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8004' } },
     // Desktop only, for the same reason: there's one Ollama to start and stop.
     { name: 'ollama', testMatch: ollamaTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8005' } },
-    // Desktop only, for the same reason: the provider choices are app-wide.
-    { name: 'hailiq', testMatch: hailiqTests, use: { ...desktop, baseURL: 'http://127.0.0.1:8006' } },
+    // Desktop only, for the same reason: the provider choices are app-wide. Two files change
+    // them, so they run one at a time.
+    { name: 'hailiq', testMatch: hailiqTests, workers: 1, use: { ...desktop, baseURL: 'http://127.0.0.1:8006' } },
   ],
   webServer: [
     {

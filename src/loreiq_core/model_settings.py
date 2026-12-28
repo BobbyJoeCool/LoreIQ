@@ -8,11 +8,13 @@ environment (D89).
 
 Each mode also picks who answers: Ollama, or HailIQ with one of its aliases. One paid
 replies choice and one privacy choice go with every HailIQ request. The HailIQ key is
-only ever in the environment, and without it every mode uses Ollama.
+only ever in the environment, and without it every mode uses Ollama. HailIQ also stays
+off until the DM has confirmed, once for both modes, that notes may be sent to it.
 
 GET /api/model-settings     what the Settings screen shows
 PUT /api/model-settings/{mode}   change or reset a mode's model, keep-alive or provider
-PUT /api/hailiq-settings    change or reset the paid replies and privacy choices
+PUT /api/hailiq-settings    change or reset HailIQ's paid replies and privacy
+GET /api/hailiq             whether HailIQ answers, and its aliases
 POST /api/model-settings/{mode}/warm   load a mode's model now (opening Live)
 """
 
@@ -29,7 +31,7 @@ from pydantic import BaseModel, Field
 from loreiq_core.access import AccessErrorResponse, require_mac
 from loreiq_core.db import connect, utc_now
 from loreiq_core.errors import api_error
-from loreiq_core.hailiq import CostMode, Privacy
+from loreiq_core.hailiq import CostMode, HailIQClient, Privacy
 from loreiq_core.models import (
     ChatModel,
     InstalledModel,
@@ -108,6 +110,18 @@ def hailiq_choices(rows: dict[str, str]) -> tuple[CostMode, Privacy]:
     )
 
 
+def hailiq_confirmed(rows: dict[str, str]) -> bool:
+    """Whether the DM has agreed to notes being sent to HailIQ.
+
+    Args:
+        rows: The saved app settings.
+
+    Returns:
+        True only for the exact value LoreIQ saves on confirming.
+    """
+    return rows.get("hailiq.confirmed") == "yes"
+
+
 def config_from(mode: Mode, settings: Settings, rows: dict[str, str]) -> ModeConfig:
     """A mode's model and options: the saved choice where there is one, else the default from
     settings."""
@@ -117,8 +131,9 @@ def config_from(mode: Mode, settings: Settings, rows: dict[str, str]) -> ModeCon
     if stored in KEEP_ALIVES:
         keep_alive = cast(KeepAlive, stored)
     paid_replies, privacy = hailiq_choices(rows)
-    # A saved HailIQ choice waits, unused, while its address or key is missing.
-    on_hailiq = rows.get(f"{mode}.provider") == "hailiq" and settings.hailiq_ready
+    # A saved HailIQ choice waits, unused, while its address, key or confirmation is missing.
+    chosen = rows.get(f"{mode}.provider") == "hailiq"
+    on_hailiq = chosen and settings.hailiq_ready and hailiq_confirmed(rows)
     return ModeConfig(
         mode=mode,
         model=rows.get(f"{mode}.model", model),
@@ -210,6 +225,9 @@ class HailIQSettings(BaseModel):
     is set up. Set up doesn't mean reachable: nothing is sent to find out."""
 
     ready: bool = Field(description="Whether HailIQ's address and key are both set in .env")
+    confirmed: bool = Field(
+        description="Whether the DM has confirmed that notes may be sent to HailIQ"
+    )
     paid_replies: CostMode = Field(
         description="free: never paid; free-first: paid once every free model fails; paid"
     )
@@ -238,7 +256,13 @@ class ModeChange(BaseModel):
     model: str | None = Field(default=None, min_length=1, max_length=200)
     keep_alive: KeepAlive | None = None
     provider: Provider | None = None
-    alias: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^\S+$")
+    # HailIQ names its aliases freely, spaces included: only a blank one can't be right.
+    alias: str | None = Field(default=None, max_length=200, pattern=r"\S")
+    confirm_hailiq: bool = Field(
+        default=False,
+        description="With provider hailiq: the DM agrees to notes being sent to HailIQ."
+        " Needed once; it then covers both modes",
+    )
 
 
 class HailIQChange(BaseModel):
@@ -246,6 +270,18 @@ class HailIQChange(BaseModel):
 
     paid_replies: CostMode | None = None
     privacy: Privacy | None = None
+    confirmed: None = Field(
+        default=None,
+        description="Sent as null, takes back the DM's agreement and puts both modes on Ollama",
+    )
+
+
+class HailIQState(BaseModel):
+    """Whether HailIQ answers right now."""
+
+    state: Literal["not_set_up", "ok", "unavailable", "error"]
+    message: str | None = Field(description="What went wrong; null when nothing did")
+    aliases: list[str] = Field(description="The aliases that can chat; empty unless ok")
 
 
 SettingsErrorCode = Literal[
@@ -254,6 +290,7 @@ SettingsErrorCode = Literal[
     "ollama_unavailable",
     "ollama_error",
     "hailiq_not_set_up",
+    "hailiq_not_confirmed",
 ]
 
 
@@ -349,7 +386,10 @@ async def describe(request: Request, chat_model: ChatModel) -> ModelSettings:
         if installed is None
         else memory_check(list(configs.values()), installed, total_memory()),
         hailiq=HailIQSettings(
-            ready=settings.hailiq_ready, paid_replies=paid_replies, privacy=privacy
+            ready=settings.hailiq_ready,
+            confirmed=hailiq_confirmed(rows),
+            paid_replies=paid_replies,
+            privacy=privacy,
         ),
     )
 
@@ -384,7 +424,7 @@ async def get_model_settings(
         403: {"model": AccessErrorResponse, "description": "Only the Mac may change settings"},
         422: {
             "model": SettingsErrorResponse,
-            "description": "The model isn't installed, or HailIQ isn't set up",
+            "description": "The model isn't installed, or HailIQ isn't set up or confirmed",
         },
         503: {"model": SettingsErrorResponse, "description": "Ollama couldn't list the models"},
     },
@@ -396,17 +436,37 @@ async def change_model_settings(
     chat_model: Annotated[ChatModel, Depends(get_chat_model)],
 ) -> ModelSettings:
     """Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back
-    to the default. HailIQ can't be picked until its address and key are set.
+    to the default. HailIQ can't be picked until its address and key are set and the DM
+    has confirmed it, which `confirm_hailiq` does in the same save.
     A model must be installed: picking one Ollama doesn't have would only fail later.
     Only the Mac running LoreIQ may change settings (D72)."""
     require_mac(request)
     sent = change.model_fields_set
-    if change.provider == "hailiq" and not request.app.state.settings.hailiq_ready:
-        raise api_error(
-            422,
-            "hailiq_not_set_up",
-            "HailIQ isn't set up. Add HAILIQ_BASE_URL and HAILIQ_KEY to .env, then restart LoreIQ.",
-        )
+    confirming: dict[str, str | None] = {}
+    if change.provider == "hailiq":
+        if not request.app.state.settings.hailiq_ready:
+            raise api_error(
+                422,
+                "hailiq_not_set_up",
+                "HailIQ isn't set up. Add HAILIQ_BASE_URL and HAILIQ_KEY to .env,"
+                " then restart LoreIQ.",
+            )
+        connection = connect(request.app.state.db_path)
+        try:
+            confirmed = hailiq_confirmed(saved(connection))
+        finally:
+            connection.close()
+        if not confirmed and not change.confirm_hailiq:
+            raise api_error(
+                422,
+                "hailiq_not_confirmed",
+                "Confirm first that campaign notes may be sent to HailIQ.",
+            )
+        if not confirmed:
+            # A choice saved before there was a confirmation shows as Ollama. Forget it, so
+            # agreeing for one mode never switches the other one behind the DM's back.
+            confirming = {f"{other}.provider": None for other in MODES}
+            confirming["hailiq.confirmed"] = "yes"
     if "model" in sent and change.model is not None:
         try:
             names = await chat_model.list_models()
@@ -425,7 +485,7 @@ async def change_model_settings(
     names = ("model", "keep_alive", "provider", "alias")
     save_choices(
         request.app.state.db_path,
-        {f"{mode}.{name}": getattr(change, name) for name in names if name in sent},
+        confirming | {f"{mode}.{name}": getattr(change, name) for name in names if name in sent},
     )
     return await describe(request, chat_model)
 
@@ -442,13 +502,31 @@ async def change_hailiq_settings(
     chat_model: Annotated[ChatModel, Depends(get_chat_model)],
 ) -> ModelSettings:
     """Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go
-    back to the default. Only the Mac running LoreIQ may change settings (D72)."""
+    back to the default or take back the confirmation. Only the Mac running LoreIQ may change
+    settings (D72)."""
     require_mac(request)
     sent = change.model_fields_set
-    save_choices(
-        request.app.state.db_path, {f"hailiq.{name}": getattr(change, name) for name in sent}
-    )
+    choices = {f"hailiq.{name}": getattr(change, name) for name in sent}
+    if "confirmed" in sent:
+        choices |= {f"{mode}.provider": None for mode in MODES}
+    save_choices(request.app.state.db_path, choices)
     return await describe(request, chat_model)
+
+
+@router.get("/hailiq")
+async def get_hailiq(request: Request) -> HailIQState:
+    """Ask HailIQ for its aliases, which also shows that it answers and takes the key. Sends
+    the key, never any notes. 200 even when HailIQ is down."""
+    client: HailIQClient | None = request.app.state.hailiq
+    if client is None:
+        return HailIQState(state="not_set_up", message=None, aliases=[])
+    try:
+        aliases = await client.list_aliases()
+    except ModelUnavailable as error:
+        return HailIQState(state="unavailable", message=str(error), aliases=[])
+    except ModelError as error:
+        return HailIQState(state="error", message=str(error), aliases=[])
+    return HailIQState(state="ok", message=None, aliases=aliases)
 
 
 @router.post(

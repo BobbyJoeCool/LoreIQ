@@ -46,6 +46,9 @@ export type SearchStatus = Schemas['SearchStatus']
 export type ModelSettings = Schemas['ModelSettings']
 export type ModeSettings = Schemas['ModeSettings']
 export type ModeChange = Schemas['ModeChange']
+export type HailIQSettings = Schemas['HailIQSettings']
+export type HailIQChange = Schemas['HailIQChange']
+export type HailIQState = Schemas['HailIQState']
 export type ModelInfo = Schemas['ModelInfo']
 export type MemoryCheck = Schemas['MemoryCheck']
 export type AccessInfo = Schemas['AccessInfo']
@@ -228,9 +231,27 @@ export const rescanVault = (campaignId: number) =>
 
 /** Each mode's model and keep-alive, the installed models, and the memory check. */
 export const getModelSettings = () => request<ModelSettings>('/api/model-settings')
-/** Change a mode's model or keep-alive; a field sent as null goes back to its default. */
-export const changeModelSettings = (mode: Mode, change: ModeChange) =>
+/** Change a mode's model, keep-alive, provider or HailIQ alias; a field sent as null goes back to its default. */
+export const changeModelSettings = (mode: Mode, change: Partial<ModeChange>) =>
   request<ModelSettings>(`/api/model-settings/${mode}`, json('PUT', change))
+/**
+ * Change the choices for every HailIQ reply (Mac only).
+ *
+ * @param change - The fields to change; one sent as null goes back to its default.
+ * @returns The whole new settings.
+ * @throws ApiError when LoreIQ refuses the change.
+ * @throws ApiUnreachableError when LoreIQ can't be reached.
+ */
+export const changeHailIQ = (change: HailIQChange) =>
+  request<ModelSettings>('/api/hailiq-settings', json('PUT', change))
+/**
+ * Ask whether HailIQ answers, and for its aliases. The server asks HailIQ each time.
+ *
+ * @returns The state. HailIQ being down or refusing the key is a state, not a throw.
+ * @throws ApiError when LoreIQ itself fails.
+ * @throws ApiUnreachableError when LoreIQ can't be reached.
+ */
+export const getHailIQ = () => request<HailIQState>('/api/hailiq')
 /** Load a mode's model now, so its first request doesn't wait for it. */
 export const warmModel = (mode: Mode) =>
   request<void>(`/api/model-settings/${mode}/warm`, { method: 'POST' })

@@ -2788,7 +2788,7 @@
           "model settings"
         ],
         "summary": "Change Model Settings",
-        "description": "Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back\nto the default. HailIQ can't be picked until its address and key are set.\nA model must be installed: picking one Ollama doesn't have would only fail later.\nOnly the Mac running LoreIQ may change settings (D72).",
+        "description": "Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back\nto the default. HailIQ can't be picked until its address and key are set and the DM\nhas confirmed it, which `confirm_hailiq` does in the same save.\nA model must be installed: picking one Ollama doesn't have would only fail later.\nOnly the Mac running LoreIQ may change settings (D72).",
         "operationId": "change_model_settings_api_model_settings__mode__put",
         "parameters": [
           {
@@ -2837,7 +2837,7 @@
             }
           },
           "422": {
-            "description": "The model isn't installed, or HailIQ isn't set up",
+            "description": "The model isn't installed, or HailIQ isn't set up or confirmed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2865,7 +2865,7 @@
           "model settings"
         ],
         "summary": "Change Hailiq Settings",
-        "description": "Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go\nback to the default. Only the Mac running LoreIQ may change settings (D72).",
+        "description": "Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go\nback to the default or take back the confirmation. Only the Mac running LoreIQ may change\nsettings (D72).",
         "operationId": "change_hailiq_settings_api_hailiq_settings_put",
         "requestBody": {
           "content": {
@@ -2904,6 +2904,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hailiq": {
+      "get": {
+        "tags": [
+          "model settings"
+        ],
+        "summary": "Get Hailiq",
+        "description": "Ask HailIQ for its aliases, which also shows that it answers and takes the key. Sends\nthe key, never any notes. 200 even when HailIQ is down.",
+        "operationId": "get_hailiq_api_hailiq_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HailIQState"
                 }
               }
             }
@@ -3891,6 +3913,11 @@
               }
             ],
             "title": "Privacy"
+          },
+          "confirmed": {
+            "type": "null",
+            "title": "Confirmed",
+            "description": "Sent as null, takes back the DM's agreement and puts both modes on Ollama"
           }
         },
         "type": "object",
@@ -3903,6 +3930,11 @@
             "type": "boolean",
             "title": "Ready",
             "description": "Whether HailIQ's address and key are both set in .env"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "description": "Whether the DM has confirmed that notes may be sent to HailIQ"
           },
           "paid_replies": {
             "type": "string",
@@ -3927,11 +3959,54 @@
         "type": "object",
         "required": [
           "ready",
+          "confirmed",
           "paid_replies",
           "privacy"
         ],
         "title": "HailIQSettings",
         "description": "The choices that go with every HailIQ reply, in Prep and Live alike, and whether HailIQ\nis set up. Set up doesn't mean reachable: nothing is sent to find out."
+      },
+      "HailIQState": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_set_up",
+              "ok",
+              "unavailable",
+              "error"
+            ],
+            "title": "State"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "What went wrong; null when nothing did"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases",
+            "description": "The aliases that can chat; empty unless ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "message",
+          "aliases"
+        ],
+        "title": "HailIQState",
+        "description": "Whether HailIQ answers right now."
       },
       "Health": {
         "properties": {
@@ -5087,15 +5162,20 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 100,
-                "minLength": 1,
-                "pattern": "^\\S+$"
+                "maxLength": 200,
+                "pattern": "\\S"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Alias"
+          },
+          "confirm_hailiq": {
+            "type": "boolean",
+            "title": "Confirm Hailiq",
+            "description": "With provider hailiq: the DM agrees to notes being sent to HailIQ. Needed once; it then covers both modes",
+            "default": false
           }
         },
         "type": "object",
@@ -5876,7 +5956,8 @@
               "model_not_found",
               "ollama_unavailable",
               "ollama_error",
-              "hailiq_not_set_up"
+              "hailiq_not_set_up",
+              "hailiq_not_confirmed"
             ],
             "title": "Code"
           },
