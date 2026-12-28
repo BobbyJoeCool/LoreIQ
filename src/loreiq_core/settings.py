@@ -30,8 +30,8 @@ class Settings(BaseSettings):
         env_prefix="LOREIQ_",
         env_file=".env",
         extra="ignore",
-        # Lets code set the HailIQ fields by name, not only by their variables' names.
-        populate_by_name=True,
+        # A rejected value may be a mistyped key: keep it out of the error text.
+        hide_input_in_errors=True,
     )
 
     # Only reachable from this machine until LAN access is an explicit setting (Phase 4).
@@ -81,13 +81,19 @@ class Settings(BaseSettings):
             The address ending in /v1, or None when it's blank.
 
         Raises:
-            ValueError: It isn't an http(s) address.
+            ValueError: It isn't a plain http(s) address: a bad port, a login, a query
+                or a fragment counts as a mistake.
         """
         url = (value or "").strip().rstrip("/")
         if not url:
             return None
         parts = urlsplit(url)
-        if parts.scheme not in ("http", "https") or not parts.hostname:
+        try:
+            port_ok = parts.port != 0
+        except ValueError:  # reading .port is what checks it's a number up to 65535
+            port_ok = False
+        extras = parts.username is not None or "?" in url or "#" in url
+        if parts.scheme not in ("http", "https") or not parts.hostname or not port_ok or extras:
             raise ValueError("must be a full address, like http://voyager:8080/v1")
         return url if url.endswith("/v1") else f"{url}/v1"
 
@@ -101,8 +107,15 @@ class Settings(BaseSettings):
 
         Returns:
             The trimmed key, or None when it's blank.
+
+        Raises:
+            ValueError: The key has a space, line break or non-ASCII character. It's
+                sent as an HTTP header, which can't carry those, and the HTTP
+                library's own error would show the key.
         """
         key = value.get_secret_value().strip() if value else ""
+        if not all("!" <= char <= "~" for char in key):  # the printable ASCII range
+            raise ValueError("must be one line of plain characters, with no spaces")
         return SecretStr(key) if key else None
 
     @property
