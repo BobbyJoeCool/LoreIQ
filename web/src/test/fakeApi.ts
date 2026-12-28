@@ -204,6 +204,9 @@ export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings
       default_keep_alive: '5m',
       num_ctx: 8192,
       installed: true,
+      provider: 'ollama',
+      alias: 'smart',
+      default_alias: 'smart',
     },
     live: {
       model: 'fake-small',
@@ -212,6 +215,9 @@ export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings
       default_keep_alive: '30m',
       num_ctx: 4096,
       installed: true,
+      provider: 'ollama',
+      alias: 'fast',
+      default_alias: 'fast',
     },
     keep_alives: ['5m', '15m', '30m', '1h', '2h'],
     ollama: 'ok',
@@ -220,6 +226,7 @@ export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings
       { name: 'fake-small:latest', size: 3 * GB, parameter_size: '4B', recommended: ['live'] },
     ],
     memory: { needed: 12 * 2 ** 30, limit: 18 * 2 ** 30, total: 24 * 2 ** 30, fits: true },
+    hailiq: { ready: false, paid_replies: 'free', privacy: 'open' },
     ...extra,
   }
 }

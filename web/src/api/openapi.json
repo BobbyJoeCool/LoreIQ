@@ -349,7 +349,7 @@
             }
           },
           "503": {
-            "description": "Ollama failed before the reply began",
+            "description": "No model answered before the reply began",
             "content": {
               "application/json": {
                 "schema": {
@@ -780,7 +780,7 @@
             }
           },
           "503": {
-            "description": "Ollama failed before the reply began",
+            "description": "No model answered before the reply began",
             "content": {
               "application/json": {
                 "schema": {
@@ -1056,7 +1056,7 @@
             }
           },
           "503": {
-            "description": "Ollama failed before the reply began",
+            "description": "No model answered before the reply began",
             "content": {
               "application/json": {
                 "schema": {
@@ -1152,7 +1152,7 @@
             }
           },
           "503": {
-            "description": "Ollama failed before the reply began",
+            "description": "No model answered before the reply began",
             "content": {
               "application/json": {
                 "schema": {
@@ -1248,7 +1248,7 @@
             }
           },
           "503": {
-            "description": "Ollama failed before the reply began",
+            "description": "No model answered before the reply began",
             "content": {
               "application/json": {
                 "schema": {
@@ -2788,7 +2788,7 @@
           "model settings"
         ],
         "summary": "Change Model Settings",
-        "description": "Save a mode's model or keep-alive, or (sent as null) go back to the default.\nA model must be installed: picking one Ollama doesn't have would only fail later.\nOnly the Mac running LoreIQ may change settings (D72).",
+        "description": "Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back\nto the default. HailIQ can't be picked until its address and key are set.\nA model must be installed: picking one Ollama doesn't have would only fail later.\nOnly the Mac running LoreIQ may change settings (D72).",
         "operationId": "change_model_settings_api_model_settings__mode__put",
         "parameters": [
           {
@@ -2837,7 +2837,7 @@
             }
           },
           "422": {
-            "description": "The model isn't installed",
+            "description": "The model isn't installed, or HailIQ isn't set up",
             "content": {
               "application/json": {
                 "schema": {
@@ -2859,13 +2859,65 @@
         }
       }
     },
+    "/api/hailiq-settings": {
+      "put": {
+        "tags": [
+          "model settings"
+        ],
+        "summary": "Change Hailiq Settings",
+        "description": "Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go\nback to the default. Only the Mac running LoreIQ may change settings (D72).",
+        "operationId": "change_hailiq_settings_api_hailiq_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HailIQChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Mac may change settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/model-settings/{mode}/warm": {
       "post": {
         "tags": [
           "model settings"
         ],
         "summary": "Warm",
-        "description": "Load the mode's model now, with the options its requests use, so the first\nrequest doesn't wait for it. The Live screen calls this when it opens.",
+        "description": "Load the mode's Ollama model now, with the options its requests use, so the first\nrequest doesn't wait for it. The Live screen calls this when it opens. Done when the\nmode uses HailIQ too, so Ollama can step in without a wait.",
         "operationId": "warm_api_model_settings__mode__warm_post",
         "parameters": [
           {
@@ -2971,6 +3023,60 @@
           "lan"
         ],
         "title": "AccessInfo"
+      },
+      "Answer": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "hailiq"
+            ],
+            "title": "Provider"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via",
+            "description": "The provider behind HailIQ, e.g. \"groq\"; null for Ollama"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "The model; null if HailIQ didn't say"
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Why Ollama stepped in for HailIQ; null when it didn't"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "Answer",
+        "description": "Who wrote a reply."
       },
       "Backlink": {
         "properties": {
@@ -3571,7 +3677,8 @@
             "enum": [
               "ollama_unavailable",
               "model_not_found",
-              "ollama_error"
+              "ollama_error",
+              "hailiq_error"
             ],
             "title": "Code"
           },
@@ -3600,7 +3707,8 @@
             "enum": [
               "ollama_unavailable",
               "model_not_found",
-              "ollama_error"
+              "ollama_error",
+              "hailiq_error"
             ],
             "title": "Code"
           },
@@ -3750,6 +3858,79 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HailIQChange": {
+        "properties": {
+          "paid_replies": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "free",
+                  "free-first",
+                  "paid"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Replies"
+          },
+          "privacy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "no-train"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Privacy"
+          }
+        },
+        "type": "object",
+        "title": "HailIQChange",
+        "description": "Only the fields sent change. A field sent as null goes back to its default."
+      },
+      "HailIQSettings": {
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Whether HailIQ's address and key are both set in .env"
+          },
+          "paid_replies": {
+            "type": "string",
+            "enum": [
+              "free",
+              "free-first",
+              "paid"
+            ],
+            "title": "Paid Replies",
+            "description": "free: never paid; free-first: paid once every free model fails; paid"
+          },
+          "privacy": {
+            "type": "string",
+            "enum": [
+              "open",
+              "no-train"
+            ],
+            "title": "Privacy",
+            "description": "open: any provider; no-train: only those that don't train on the text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready",
+          "paid_replies",
+          "privacy"
+        ],
+        "title": "HailIQSettings"
       },
       "Health": {
         "properties": {
@@ -4885,6 +5066,35 @@
               }
             ],
             "title": "Keep Alive"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ollama",
+                  "hailiq"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
           }
         },
         "type": "object",
@@ -4941,6 +5151,25 @@
             ],
             "title": "Installed",
             "description": "Whether the model is installed; null if unknown"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "hailiq"
+            ],
+            "title": "Provider",
+            "description": "Who answers now; always ollama while HailIQ isn't set up"
+          },
+          "alias": {
+            "type": "string",
+            "title": "Alias",
+            "description": "The HailIQ alias this mode asks for"
+          },
+          "default_alias": {
+            "type": "string",
+            "title": "Default Alias",
+            "description": "The alias a reset goes back to"
           }
         },
         "type": "object",
@@ -4950,7 +5179,10 @@
           "default_model",
           "default_keep_alive",
           "num_ctx",
-          "installed"
+          "installed",
+          "provider",
+          "alias",
+          "default_alias"
         ],
         "title": "ModeSettings"
       },
@@ -5043,6 +5275,9 @@
               }
             ],
             "description": "Null when Ollama or the computer can't say"
+          },
+          "hailiq": {
+            "$ref": "#/components/schemas/HailIQSettings"
           }
         },
         "type": "object",
@@ -5052,7 +5287,8 @@
           "keep_alives",
           "ollama",
           "models",
-          "memory"
+          "memory",
+          "hailiq"
         ],
         "title": "ModelSettings"
       },
@@ -5638,7 +5874,8 @@
               "model_not_installed",
               "model_not_found",
               "ollama_unavailable",
-              "ollama_error"
+              "ollama_error",
+              "hailiq_not_set_up"
             ],
             "title": "Code"
           },
@@ -5799,6 +6036,17 @@
             ],
             "title": "Search Note",
             "description": "Why vector search was left out, when it was"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Answer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who wrote the reply; null in replies saved before v1.2"
           }
         },
         "type": "object",

@@ -10,6 +10,7 @@ describe('problemText', () => {
     ['ollama_error', 'boom.', true, 'The reply stopped early: boom. Try sending again.'],
     ['ollama_unavailable', 'x', false, "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then try again."],
     ['model_not_found', 'The model "x" is not installed.', false, 'The model "x" is not installed. Pick another in LoreIQ\'s Settings, or pull it with `ollama pull`.'],
+    ['hailiq_error', "Can't reach HailIQ. Ollama couldn't answer either: boom.", false, "Can't reach HailIQ. Ollama couldn't answer either: boom. Try sending again."],
     ['invalid_request', 'x', false, 'The message was rejected by the server.'],
     ['api_error', 'HTTP 500!', false, 'Something went wrong talking to Ollama: HTTP 500. Try sending again.'],
   ] as const)('%s', (code, message, partway, text) => {

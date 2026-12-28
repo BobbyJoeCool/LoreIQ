@@ -29,6 +29,8 @@ export function problemText(problem: ChatProblem): string {
       return "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then try again."
     case 'model_not_found':
       return `${clause(problem.message)}. Pick another in LoreIQ's Settings, or pull it with \`ollama pull\`.`
+    case 'hailiq_error': // HailIQ and Ollama both failed; the message gives both reasons
+      return `${clause(problem.message)}. Try sending again.`
     case 'invalid_request':
       return 'The message was rejected by the server.'
   }

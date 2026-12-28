@@ -500,7 +500,6 @@ async def open_chat(
     config = request_config(body.mode, request)
     reply = await start_reply(
         request,
-        chat_model,
         config,
         lambda: lore_for(campaign, history, request, chat_model, config.num_ctx, body.focus_file),
         lambda retrieval: build_messages(history, campaign, retrieval, config.num_ctx),
@@ -535,7 +534,6 @@ async def open_prep_chat(
 
     reply = await start_reply(
         request,
-        chat_model,
         config,
         lambda: action_lore(
             db_path,
@@ -578,7 +576,6 @@ async def open_quick_chat(
 
     reply = await start_reply(
         request,
-        chat_model,
         config,
         lambda: quick_lore(
             request.app.state.db_path,
@@ -600,7 +597,7 @@ async def open_quick_chat(
 @router.post(
     "/campaigns/{campaign_id}/chat",
     responses=CHAT_NOT_FOUND
-    | {503: {"model": ErrorResponse, "description": "Ollama failed before the reply began"}},
+    | {503: {"model": ErrorResponse, "description": "No model answered before the reply began"}},
 )
 async def chat(
     opened: Annotated[OpenChat, Depends(open_chat)], request: Request
@@ -680,7 +677,7 @@ def start_title(request: Request, conversation_id: int, opened: OpenChat, reply:
     request.app.state.title_writer.start(
         write_title(
             request.app.state.db_path,
-            request.app.state.chat_model,
+            request.app.state.replies,
             config,
             active_pack(),
             conversation_id,

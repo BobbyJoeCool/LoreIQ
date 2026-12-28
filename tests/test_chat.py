@@ -93,7 +93,8 @@ def post_chat(client, messages, **campaign):
     return client.post(url, json=body)
 
 
-NO_LORE = {"type": "sources", "entries": [], "search_note": None}
+OLLAMA = {"provider": "ollama", "via": None, "model": "fake-model", "fallback": None}
+NO_LORE = {"type": "sources", "entries": [], "search_note": None, "answer": OLLAMA}
 
 
 def saved_messages(app, conversation_id: int) -> list[dict]:

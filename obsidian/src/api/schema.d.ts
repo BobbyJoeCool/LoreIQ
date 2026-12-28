@@ -752,11 +752,33 @@ export interface paths {
         get?: never;
         /**
          * Change Model Settings
-         * @description Save a mode's model or keep-alive, or (sent as null) go back to the default.
+         * @description Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back
+         *     to the default. HailIQ can't be picked until its address and key are set.
          *     A model must be installed: picking one Ollama doesn't have would only fail later.
          *     Only the Mac running LoreIQ may change settings (D72).
          */
         put: operations["change_model_settings_api_model_settings__mode__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hailiq-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change Hailiq Settings
+         * @description Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go
+         *     back to the default. Only the Mac running LoreIQ may change settings (D72).
+         */
+        put: operations["change_hailiq_settings_api_hailiq_settings_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -775,8 +797,9 @@ export interface paths {
         put?: never;
         /**
          * Warm
-         * @description Load the mode's model now, with the options its requests use, so the first
-         *     request doesn't wait for it. The Live screen calls this when it opens.
+         * @description Load the mode's Ollama model now, with the options its requests use, so the first
+         *     request doesn't wait for it. The Live screen calls this when it opens. Done when the
+         *     mode uses HailIQ too, so Ollama can step in without a wait.
          */
         post: operations["warm_api_model_settings__mode__warm_post"];
         delete?: never;
@@ -816,6 +839,32 @@ export interface components {
              * @description Whether LoreIQ listens on the home network
              */
             lan: boolean;
+        };
+        /**
+         * Answer
+         * @description Who wrote a reply.
+         */
+        Answer: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "ollama" | "hailiq";
+            /**
+             * Via
+             * @description The provider behind HailIQ, e.g. "groq"; null for Ollama
+             */
+            via?: string | null;
+            /**
+             * Model
+             * @description The model; null if HailIQ didn't say
+             */
+            model?: string | null;
+            /**
+             * Fallback
+             * @description Why Ollama stepped in for HailIQ; null when it didn't
+             */
+            fallback?: string | null;
         };
         /** Backlink */
         Backlink: {
@@ -1081,7 +1130,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "ollama_unavailable" | "model_not_found" | "ollama_error";
+            code: "ollama_unavailable" | "model_not_found" | "ollama_error" | "hailiq_error";
             /** Message */
             message: string;
         };
@@ -1096,7 +1145,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "ollama_unavailable" | "model_not_found" | "ollama_error";
+            code: "ollama_unavailable" | "model_not_found" | "ollama_error" | "hailiq_error";
             /** Message */
             message: string;
         };
@@ -1155,6 +1204,36 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HailIQChange
+         * @description Only the fields sent change. A field sent as null goes back to its default.
+         */
+        HailIQChange: {
+            /** Paid Replies */
+            paid_replies?: ("free" | "free-first" | "paid") | null;
+            /** Privacy */
+            privacy?: ("open" | "no-train") | null;
+        };
+        /** HailIQSettings */
+        HailIQSettings: {
+            /**
+             * Ready
+             * @description Whether HailIQ's address and key are both set in .env
+             */
+            ready: boolean;
+            /**
+             * Paid Replies
+             * @description free: never paid; free-first: paid once every free model fails; paid
+             * @enum {string}
+             */
+            paid_replies: "free" | "free-first" | "paid";
+            /**
+             * Privacy
+             * @description open: any provider; no-train: only those that don't train on the text
+             * @enum {string}
+             */
+            privacy: "open" | "no-train";
         };
         /** Health */
         Health: {
@@ -1635,6 +1714,10 @@ export interface components {
             model?: string | null;
             /** Keep Alive */
             keep_alive?: ("5m" | "15m" | "30m" | "1h" | "2h") | null;
+            /** Provider */
+            provider?: ("ollama" | "hailiq") | null;
+            /** Alias */
+            alias?: string | null;
         };
         /** ModeSettings */
         ModeSettings: {
@@ -1668,6 +1751,22 @@ export interface components {
              * @description Whether the model is installed; null if unknown
              */
             installed: boolean | null;
+            /**
+             * Provider
+             * @description Who answers now; always ollama while HailIQ isn't set up
+             * @enum {string}
+             */
+            provider: "ollama" | "hailiq";
+            /**
+             * Alias
+             * @description The HailIQ alias this mode asks for
+             */
+            alias: string;
+            /**
+             * Default Alias
+             * @description The alias a reset goes back to
+             */
+            default_alias: string;
         };
         /** ModelInfo */
         ModelInfo: {
@@ -1711,6 +1810,7 @@ export interface components {
             models: components["schemas"]["ModelInfo"][];
             /** @description Null when Ollama or the computer can't say */
             memory: components["schemas"]["MemoryCheck"] | null;
+            hailiq: components["schemas"]["HailIQSettings"];
         };
         /** NoteWarning */
         NoteWarning: {
@@ -2017,7 +2117,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "model_not_installed" | "model_not_found" | "ollama_unavailable" | "ollama_error";
+            code: "model_not_installed" | "model_not_found" | "ollama_unavailable" | "ollama_error" | "hailiq_not_set_up";
             /** Message */
             message: string;
         };
@@ -2088,6 +2188,8 @@ export interface components {
              * @description Why vector search was left out, when it was
              */
             search_note?: string | null;
+            /** @description Who wrote the reply; null in replies saved before v1.2 */
+            answer?: components["schemas"]["Answer"] | null;
         };
         /** Status */
         Status: {
@@ -2537,7 +2639,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Ollama failed before the reply began */
+            /** @description No model answered before the reply began */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2814,7 +2916,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Ollama failed before the reply began */
+            /** @description No model answered before the reply began */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2989,7 +3091,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Ollama failed before the reply began */
+            /** @description No model answered before the reply began */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3042,7 +3144,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Ollama failed before the reply began */
+            /** @description No model answered before the reply began */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3095,7 +3197,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Ollama failed before the reply began */
+            /** @description No model answered before the reply began */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4236,7 +4338,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccessErrorResponse"];
                 };
             };
-            /** @description The model isn't installed */
+            /** @description The model isn't installed, or HailIQ isn't set up */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4252,6 +4354,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsErrorResponse"];
+                };
+            };
+        };
+    };
+    change_hailiq_settings_api_hailiq_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HailIQChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            /** @description Only the Mac may change settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

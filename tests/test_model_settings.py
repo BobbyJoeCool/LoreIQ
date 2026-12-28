@@ -61,6 +61,9 @@ def test_each_mode_starts_on_its_defaults(make_client):
         "default_keep_alive": "5m",
         "num_ctx": 8192,
         "installed": True,
+        "provider": "ollama",
+        "alias": "smart",
+        "default_alias": "smart",
     }
     assert body["live"] == {
         "model": "fake-small",
@@ -69,6 +72,9 @@ def test_each_mode_starts_on_its_defaults(make_client):
         "default_keep_alive": "30m",
         "num_ctx": 4096,
         "installed": True,
+        "provider": "ollama",
+        "alias": "fast",
+        "default_alias": "fast",
     }
     assert body["keep_alives"] == ["5m", "15m", "30m", "1h", "2h"]
     assert body["ollama"] == "ok"

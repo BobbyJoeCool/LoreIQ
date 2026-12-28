@@ -7,7 +7,7 @@ import time
 
 import httpx2
 import pytest
-from test_chat import RecordingModel, running_server
+from test_chat import NO_LORE, RecordingModel, running_server
 from test_pack import MINIMAL
 
 import fake_ollama
@@ -64,7 +64,7 @@ def test_a_tap_streams_sources_then_the_reply_then_done(client):
     response = tap(client, campaign)
     assert response.status_code == 200
     stream = events(response)
-    assert stream[0] == {"type": "sources", "entries": [], "search_note": None}
+    assert stream[0] == NO_LORE
     assert stream[-1] == {"type": "done"}
     text = "".join(e["text"] for e in stream if e["type"] == "token")
     assert text.startswith("Here are three ideas about: Three new NPCs")
