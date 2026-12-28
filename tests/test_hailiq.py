@@ -216,6 +216,17 @@ async def test_an_error_without_a_message_reports_the_status(body):
         await client.list_aliases()
 
 
+async def test_a_model_list_that_stalls_is_an_error():
+    """The Settings screen gets a reason, not a blank one."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        """Connect, then say nothing."""
+        raise httpx2.ReadTimeout("", request=request)
+
+    with pytest.raises(HailIQError, match="stopped responding"):
+        await mock_client(handler).list_aliases()
+
+
 @pytest.mark.parametrize("body", ["<html>", "[]", "{}", '{"data": [{"id": 5, "kind": "chat"}]}'])
 async def test_an_unreadable_model_list_is_an_error(body):
     """Something else answering at the address never crashes LoreIQ."""

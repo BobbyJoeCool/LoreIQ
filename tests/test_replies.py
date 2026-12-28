@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Callable
 import anyio
 import httpx2
 import pytest
-from conftest import wait_for_titles
+from conftest import refusing_transport, wait_for_titles
 from fastapi.testclient import TestClient
 from test_chat import RecordingModel
 from test_search_index import settle
@@ -45,7 +45,8 @@ class Cloud:
                 The fake's response, or `answer`'s.
             """
             self.paths.append(request.url.path)
-            self.sent.append(json.loads(request.content))
+            if request.content:  # listing the aliases sends nothing
+                self.sent.append(json.loads(request.content))
             return answer(request) if answer else await fake.handle_async_request(request)
 
         self.client = HailIQClient(URL, fake_hailiq.KEY, transport=httpx2.MockTransport(handle))
@@ -88,6 +89,7 @@ def use_hailiq(client: TestClient, *modes: str) -> None:
         client: The app.
         modes: "prep", "live" or both.
     """
+    assert client.put("/api/hailiq-settings", json={"confirmed": True}).status_code == 200
     for mode in modes:
         response = client.put(f"/api/model-settings/{mode}", json={"provider": "hailiq"})
         assert response.status_code == 200
@@ -538,7 +540,12 @@ def test_the_settings_start_free_open_and_on_ollama(client):
     """Nothing costs money or leaves the Mac until it's changed."""
     body = client.get("/api/model-settings").json()
 
-    assert body["hailiq"] == {"ready": False, "paid_replies": "free", "privacy": "open"}
+    assert body["hailiq"] == {
+        "ready": False,
+        "confirmed": False,
+        "paid_replies": "free",
+        "privacy": "open",
+    }
     assert [(body[m]["provider"], body[m]["alias"]) for m in ("prep", "live")] == [
         ("ollama", "smart"),
         ("ollama", "fast"),
@@ -554,6 +561,65 @@ def test_hailiq_cant_be_picked_until_its_set_up(client):
     assert "HAILIQ_KEY" in response.json()["detail"]["message"]
 
 
+def test_hailiq_cant_be_picked_until_the_dm_confirms_it(make_client):
+    """Confirming once covers both modes, and undoing it sends nothing more to HailIQ."""
+    cloud = Cloud()
+    client = make_client(model=RecordingModel(), hailiq=cloud.client)
+
+    refused = client.put("/api/model-settings/live", json={"provider": "hailiq", "alias": "smart"})
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "hailiq_not_confirmed"
+    live = client.get("/api/model-settings").json()["live"]
+    assert (live["provider"], live["alias"]) == ("ollama", "fast")
+
+    use_hailiq(client, "live", "prep")
+    undone = client.put("/api/hailiq-settings", json={"confirmed": None}).json()
+    assert undone["hailiq"]["confirmed"] is False
+    assert (undone["live"]["provider"], undone["prep"]["provider"]) == ("ollama", "ollama")
+    read(say(client, new_campaign(client)))
+    assert cloud.sent == []
+
+
+def test_the_state_lists_the_aliases_and_sends_no_notes(make_client):
+    """Only the ones that can chat, before anything is confirmed."""
+    cloud = Cloud()
+    client = make_client(hailiq=cloud.client)
+
+    expected = {"state": "ok", "message": None, "aliases": ["fast", "smart"]}
+    assert client.get("/api/hailiq").json() == expected
+    assert (cloud.paths, cloud.sent) == (["/v1/models"], [])
+
+
+def test_the_state_without_hailiq(client):
+    """Not set up is a state, not an error."""
+    assert client.get("/api/hailiq").json() == {
+        "state": "not_set_up",
+        "message": None,
+        "aliases": [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("transport", "key", "state", "message"),
+    [
+        (refusing_transport(), "k", "unavailable", "Can't reach HailIQ."),
+        (
+            httpx2.ASGITransport(app=fake_hailiq.app),
+            "wrong",
+            "error",
+            "HailIQ rejected LoreIQ's key. Check HAILIQ_KEY.",
+        ),
+    ],
+)
+def test_the_state_says_what_is_wrong(make_client, transport, key, state, message):
+    """In words for the DM, and the settings still load."""
+    client = make_client(hailiq=HailIQClient("http://hailiq.test/v1", key, transport=transport))
+
+    expected = {"state": state, "message": message, "aliases": []}
+    assert client.get("/api/hailiq").json() == expected
+    assert client.get("/api/model-settings").status_code == 200
+
+
 def test_the_choices_are_saved_and_null_resets_them(make_client):
     """They outlast a restart."""
     first = make_client(hailiq=Cloud().client)
@@ -564,7 +630,12 @@ def test_the_choices_are_saved_and_null_resets_them(make_client):
     client = make_client(hailiq=Cloud().client)
     body = client.get("/api/model-settings").json()
     assert (body["live"]["provider"], body["live"]["alias"]) == ("hailiq", "cheap")
-    assert body["hailiq"] == {"ready": True, "paid_replies": "free-first", "privacy": "open"}
+    assert body["hailiq"] == {
+        "ready": True,
+        "confirmed": True,
+        "paid_replies": "free-first",
+        "privacy": "open",
+    }
 
     client.put("/api/model-settings/live", json={"provider": None, "alias": None})
     body = client.put("/api/hailiq-settings", json={"paid_replies": None}).json()
@@ -594,6 +665,7 @@ def test_a_stored_choice_this_version_doesnt_know_never_costs_money(make_client,
     [
         ("hailiq-settings", {"paid_replies": "always"}),
         ("hailiq-settings", {"privacy": "none"}),
+        ("hailiq-settings", {"confirmed": False}),
         ("model-settings/live", {"provider": "groq"}),
         ("model-settings/live", {"alias": ""}),
         ("model-settings/live", {"alias": "two words"}),
@@ -610,6 +682,7 @@ def test_only_the_mac_changes_the_choices(make_device):
     phone = make_device()
 
     assert phone.put("/api/hailiq-settings", json={"paid_replies": "paid"}).status_code == 403
+    assert phone.put("/api/hailiq-settings", json={"confirmed": True}).status_code == 403
     assert phone.put("/api/model-settings/live", json={"alias": "smart"}).status_code == 403
 
 

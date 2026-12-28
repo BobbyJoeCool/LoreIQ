@@ -753,7 +753,8 @@ export interface paths {
         /**
          * Change Model Settings
          * @description Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back
-         *     to the default. HailIQ can't be picked until its address and key are set.
+         *     to the default. HailIQ can't be picked until its address and key are set and the DM
+         *     has confirmed it (PUT /hailiq-settings).
          *     A model must be installed: picking one Ollama doesn't have would only fail later.
          *     Only the Mac running LoreIQ may change settings (D72).
          */
@@ -775,10 +776,32 @@ export interface paths {
         get?: never;
         /**
          * Change Hailiq Settings
-         * @description Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go
-         *     back to the default. Only the Mac running LoreIQ may change settings (D72).
+         * @description Save the DM's confirmation, or the paid replies or privacy choice for every HailIQ
+         *     reply, or (sent as null) go back to the default. Only the Mac running LoreIQ may change
+         *     settings (D72).
          */
         put: operations["change_hailiq_settings_api_hailiq_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hailiq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Hailiq
+         * @description Ask HailIQ for its aliases, which also shows that it answers and takes the key. Sends
+         *     the key, never any notes. 200 even when HailIQ is down.
+         */
+        get: operations["get_hailiq_api_hailiq_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1214,6 +1237,11 @@ export interface components {
             paid_replies?: ("free" | "free-first" | "paid") | null;
             /** Privacy */
             privacy?: ("open" | "no-train") | null;
+            /**
+             * Confirmed
+             * @description true once the DM agrees to notes being sent; null turns HailIQ off again
+             */
+            confirmed?: true | null;
         };
         /**
          * HailIQSettings
@@ -1227,6 +1255,11 @@ export interface components {
              */
             ready: boolean;
             /**
+             * Confirmed
+             * @description Whether the DM has confirmed that notes may be sent to HailIQ
+             */
+            confirmed: boolean;
+            /**
              * Paid Replies
              * @description free: never paid; free-first: paid once every free model fails; paid
              * @enum {string}
@@ -1238,6 +1271,27 @@ export interface components {
              * @enum {string}
              */
             privacy: "open" | "no-train";
+        };
+        /**
+         * HailIQState
+         * @description Whether HailIQ answers right now.
+         */
+        HailIQState: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_set_up" | "ok" | "unavailable" | "error";
+            /**
+             * Message
+             * @description What went wrong; null when nothing did
+             */
+            message: string | null;
+            /**
+             * Aliases
+             * @description The aliases that can chat; empty unless ok
+             */
+            aliases: string[];
         };
         /** Health */
         Health: {
@@ -2121,7 +2175,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "model_not_installed" | "model_not_found" | "ollama_unavailable" | "ollama_error" | "hailiq_not_set_up";
+            code: "model_not_installed" | "model_not_found" | "ollama_unavailable" | "ollama_error" | "hailiq_not_set_up" | "hailiq_not_confirmed";
             /** Message */
             message: string;
         };
@@ -4359,7 +4413,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccessErrorResponse"];
                 };
             };
-            /** @description The model isn't installed, or HailIQ isn't set up */
+            /** @description The model isn't installed, or HailIQ isn't set up or confirmed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4417,6 +4471,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_hailiq_api_hailiq_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HailIQState"];
                 };
             };
         };

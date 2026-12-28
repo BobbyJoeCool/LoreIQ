@@ -12,6 +12,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import {
+  changeHailIQ,
   changeModelSettings,
   clearLiveCards,
   clearVault,
@@ -25,6 +26,7 @@ import {
   getCampaign,
   getConversation,
   getLiveDay,
+  getHailIQ,
   getLan,
   getLore,
   getModelSettings,
@@ -390,15 +392,51 @@ export function useModelSettings() {
   return useQuery({ queryKey: modelSettingsKey, queryFn: getModelSettings })
 }
 
+/**
+ * Whether HailIQ answers, and its aliases.
+ *
+ * @param enabled - False while HailIQ isn't set up, when there's nothing to ask.
+ * @returns The query.
+ */
+export function useHailIQ(enabled: boolean) {
+  return useQuery({ queryKey: ['hailiq'], queryFn: getHailIQ, enabled })
+}
+
+/**
+ * Saves the choices for every HailIQ reply. In line with the modes' own changes, for the reason
+ * useChangeModelSettings gives.
+ *
+ * @returns The mutation.
+ */
+export function useChangeHailIQ() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    scope: { id: 'model-settings' },
+    mutationFn: changeHailIQ,
+    onSuccess: (settings) => queryClient.setQueryData(modelSettingsKey, settings),
+  })
+}
+
 /** Saves one change; the answer is the whole new state, so the screen shows it as is.
  * Saves from every card run one at a time, so each answer already includes the
- * changes before it and the last one to arrive is the newest. */
+ * changes before it and the last one to arrive is the newest. `confirm` first saves
+ * the DM's agreement to notes being sent to HailIQ, which the server insists on. */
 export function useChangeModelSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     scope: { id: 'model-settings' },
-    mutationFn: ({ mode, change }: { mode: Mode; change: ModeChange }) =>
-      changeModelSettings(mode, change),
+    mutationFn: async ({
+      mode,
+      change,
+      confirm = false,
+    }: {
+      mode: Mode
+      change: ModeChange
+      confirm?: boolean
+    }) => {
+      if (confirm) await changeHailIQ({ confirmed: true })
+      return changeModelSettings(mode, change)
+    },
     onSuccess: (settings) => queryClient.setQueryData(modelSettingsKey, settings),
   })
 }

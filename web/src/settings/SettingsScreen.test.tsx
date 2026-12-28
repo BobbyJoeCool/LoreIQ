@@ -105,7 +105,7 @@ describe('the Settings screen', () => {
     )
     expect(await keepAliveOf('Prep')).toHaveDisplayValue('5 minutes')
     const puts = api.calls.filter((call) => call.method === 'PUT').map((call) => call.body)
-    expect(puts).toEqual([{ keep_alive: '1h' }, { model: null, keep_alive: null }])
+    expect(puts).toEqual([{ keep_alive: '1h' }, { model: null, keep_alive: null, provider: null, alias: null }])
   })
 
   it('flags a chosen model that isn’t installed and offers it until another is picked', async () => {

@@ -46,6 +46,9 @@ export type SearchStatus = Schemas['SearchStatus']
 export type ModelSettings = Schemas['ModelSettings']
 export type ModeSettings = Schemas['ModeSettings']
 export type ModeChange = Schemas['ModeChange']
+export type HailIQSettings = Schemas['HailIQSettings']
+export type HailIQChange = Schemas['HailIQChange']
+export type HailIQState = Schemas['HailIQState']
 export type ModelInfo = Schemas['ModelInfo']
 export type MemoryCheck = Schemas['MemoryCheck']
 export type AccessInfo = Schemas['AccessInfo']
@@ -228,9 +231,14 @@ export const rescanVault = (campaignId: number) =>
 
 /** Each mode's model and keep-alive, the installed models, and the memory check. */
 export const getModelSettings = () => request<ModelSettings>('/api/model-settings')
-/** Change a mode's model or keep-alive; a field sent as null goes back to its default. */
+/** Change a mode's model, keep-alive, provider or HailIQ alias; a field sent as null goes back to its default. */
 export const changeModelSettings = (mode: Mode, change: ModeChange) =>
   request<ModelSettings>(`/api/model-settings/${mode}`, json('PUT', change))
+/** Confirm HailIQ, or change its paid replies or privacy choice; null goes back to the default. */
+export const changeHailIQ = (change: HailIQChange) =>
+  request<ModelSettings>('/api/hailiq-settings', json('PUT', change))
+/** Whether HailIQ answers, and its aliases. The server asks HailIQ each time. */
+export const getHailIQ = () => request<HailIQState>('/api/hailiq')
 /** Load a mode's model now, so its first request doesn't wait for it. */
 export const warmModel = (mode: Mode) =>
   request<void>(`/api/model-settings/${mode}/warm`, { method: 'POST' })

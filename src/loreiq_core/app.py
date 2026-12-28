@@ -85,6 +85,7 @@ def create_app(
     app.state.db_path = db_path
     app.state.pack = pack
     app.state.chat_model = chat_model
+    app.state.hailiq = hailiq
     app.state.replies = replies
     app.state.vault_jobs = vault_jobs
     app.state.indexer = indexer

@@ -23,6 +23,9 @@ test('Settings is in the header, and shows each mode’s model and keep-alive', 
     'fake-small:latest (3.0 GB, 4B)',
   ])
   await expect(page.getByText(/Both models together need about/)).toBeVisible()
+  // HailIQ isn't set up on this stack, so it can't be picked, and the screen says how.
+  await expect(live.getByRole('option', { name: /HailIQ/ })).toBeDisabled()
+  await expect(page.getByRole('region', { name: 'HailIQ' })).toContainText('HAILIQ_BASE_URL')
 })
 
 test('outside a campaign, Settings keeps the last campaign’s tabs (#98)', async ({ page, campaign }) => {

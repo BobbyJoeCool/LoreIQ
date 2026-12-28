@@ -31,6 +31,8 @@ Privacy = Literal["open", "no-train"]
 # A slow connect means HailIQ is down or out of reach. HailIQ itself gives up on a
 # request after 120 s, so waiting slightly longer lets its own error arrive first.
 TIMEOUT = httpx2.Timeout(125, connect=3)
+# Listing the aliases calls no model, and the Settings screen waits for it.
+LIST_TIMEOUT = httpx2.Timeout(5, connect=3)
 
 UNREACHABLE = "Can't reach HailIQ."
 UNREADABLE = "HailIQ sent a reply LoreIQ couldn't read."
@@ -118,9 +120,11 @@ class HailIQClient:
             HailIQError: HailIQ answered with an error or something unreadable.
         """
         try:
-            response = await self._http.get("/models")
+            response = await self._http.get("/models", timeout=LIST_TIMEOUT)
         except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
             raise ModelUnavailable(UNREACHABLE) from error
+        except httpx2.TimeoutException as error:
+            raise HailIQError("HailIQ stopped responding.") from error
         except httpx2.HTTPError as error:
             raise HailIQError(f"HailIQ request failed: {error}") from error
         if response.status_code != 200:

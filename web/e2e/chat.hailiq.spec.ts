@@ -3,7 +3,14 @@ import { expect, test } from './fixtures.ts'
 
 test.describe('chat with Prep on HailIQ and Ollama down', () => {
   test.beforeEach(async ({ request }) => {
-    const response = await request.put('/api/model-settings/prep', { data: { provider: 'hailiq' } })
+    // The other file on this stack changes these too, and they outlive a run.
+    const confirmed = await request.put('/api/hailiq-settings', {
+      data: { confirmed: true, paid_replies: null, privacy: null },
+    })
+    expect(confirmed.status()).toBe(200)
+    const response = await request.put('/api/model-settings/prep', {
+      data: { provider: 'hailiq', alias: null },
+    })
     expect(response.status()).toBe(200)
   })
 

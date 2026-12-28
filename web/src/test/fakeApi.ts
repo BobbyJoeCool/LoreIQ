@@ -2,6 +2,7 @@
 // in-memory campaigns store that behaves like the real routes.
 import { vi } from 'vitest'
 import type {
+  HailIQState,
   Campaign,
   Conversation,
   Device,
@@ -226,7 +227,7 @@ export function modelSettings(extra: Partial<ModelSettings> = {}): ModelSettings
       { name: 'fake-small:latest', size: 3 * GB, parameter_size: '4B', recommended: ['live'] },
     ],
     memory: { needed: 12 * 2 ** 30, limit: 18 * 2 ** 30, total: 24 * 2 ** 30, fits: true },
-    hailiq: { ready: false, paid_replies: 'free', privacy: 'open' },
+    hailiq: { ready: false, confirmed: false, paid_replies: 'free', privacy: 'open' },
     ...extra,
   }
 }
@@ -260,6 +261,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     conversations: new Map<number, Conversation[]>(),
     /** Each mode's model; PUTs change it the way the server does. */
     models: modelSettings(),
+    /** What GET /api/hailiq answers. */
+    hailiq: { state: 'ok', message: null, aliases: ['fast', 'smart'] } as HailIQState,
     /** What warming the Live model answers; null for success (204). */
     warmError: null as { status: number; code: string; message: string } | null,
     /** What a quick-button tap fails with before it streams; null to answer. */
@@ -441,6 +444,7 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
   let pairings = 0
   const MAC_ONLY = [
     (method: string, path: string) => method === 'PUT' && path.startsWith('/api/model-settings/'),
+    (_method: string, path: string) => path === '/api/hailiq-settings',
     (method: string, path: string) => method === 'DELETE' && /^\/api\/campaigns\/\d+$/.test(path),
     // Downloading and importing a whole campaign (D159).
     (_method: string, path: string) => /^\/api\/campaigns\/(?:\d+\/export|import)$/.test(path),
@@ -499,6 +503,11 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
     body: Record<string, unknown>,
   ): Response | null => {
     if (path === '/api/model-settings' && method === 'GET') return Response.json(state.models)
+    if (path === '/api/hailiq') return Response.json(state.hailiq)
+    if (path === '/api/hailiq-settings') {
+      state.models = { ...state.models, hailiq: { ...state.models.hailiq, ...body } }
+      return Response.json(state.models)
+    }
     const match = path.match(/^\/api\/model-settings\/(live|prep)(\/warm)?$/)
     if (!match) return null
     const mode = match[1] as 'live' | 'prep'
@@ -521,6 +530,13 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       const keepAlive = body.keep_alive as typeof current.keep_alive | null
       current.keep_alive = keepAlive ?? current.default_keep_alive
     }
+    if (body.provider === 'hailiq' && !state.models.hailiq.confirmed) {
+      return error(422, 'hailiq_not_confirmed', 'Confirm first.')
+    }
+    if ('provider' in body) {
+      current.provider = (body.provider as typeof current.provider | null) ?? 'ollama'
+    }
+    if ('alias' in body) current.alias = (body.alias as string | null) ?? current.default_alias
     state.models = { ...state.models, [mode]: current }
     return Response.json(state.models)
   }
