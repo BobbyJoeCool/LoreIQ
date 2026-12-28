@@ -65,14 +65,15 @@ Tracked in [#106](https://github.com/BobbyJoeCool/LoreIQ/issues/106).
 
 ## v1.2.0 — Cloud model providers
 
-**Goal:** let the DM choose where replies come from: the local Ollama model (still the default), or free hosted models through [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway that routes OpenAI-style requests to free tiers (Groq, OpenRouter, Gemini and others) and moves to the next one when a tier runs out. Useful when the Mac's own model is too slow for the table. Tracked in [#105](https://github.com/BobbyJoeCool/LoreIQ/issues/105).
+**Goal:** let the DM choose where replies come from: the local Ollama model (still the default), or hosted models through [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway that routes OpenAI-style requests to free tiers (Groq, OpenRouter, Gemini and others), moves to the next one when a tier runs out, and can use paid models when allowed. Useful when the Mac's own model is too slow for the table. Tracked in [#105](https://github.com/BobbyJoeCool/LoreIQ/issues/105).
 
 ### What v1.2.0 adds
 
 - **A provider and model per mode,** building on v1's per-mode model settings. For example, Live could use HailIQ's `fast` alias for speed while Prep stays local.
-- **Free calls only:** every HailIQ request asks for free models (`mode: free`).
-- **A privacy choice** for HailIQ requests: `no-train` by default (only providers whose terms say they don't train on API data), or `open` for more free models, with a plain warning.
-- **Automatic fallback to Ollama** if HailIQ fails or its free models are used up before the reply starts, with a small notice saying so. Once text is on screen, an error is shown instead of switching mid-reply.
+- **A paid replies setting** for all HailIQ replies: free only (the default), free first (paid only when every free model fails), or paid. HailIQ's own per-app permission and monthly cap still apply.
+- **A privacy setting** for HailIQ requests: `open` by default (any provider, including free ones that may keep or train on what's sent), or `no-train` (only providers whose terms say they don't train on API data).
+- **Automatic fallback to Ollama** if HailIQ fails or has no model left to use before the reply starts. It happens without asking, with a small notice saying so. Once text is on screen, an error is shown instead of switching mid-reply.
+- **Settings in the web app and the Obsidian plugin:** both show and change the same choices, saved on the LoreIQ server, and every reply in the plugin follows them.
 - **A badge** on each reply, in the web app and the Obsidian plugin, showing which provider answered.
 
 ### How v1.2.0 fits the design
@@ -81,12 +82,7 @@ Tracked in [#106](https://github.com/BobbyJoeCool/LoreIQ/issues/106).
 - **Nothing leaves the Mac unless the DM turns HailIQ on.** With no HailIQ URL and key set, LoreIQ behaves exactly as v1 does.
 - **Embeddings stay local.** Vectors from different models can't be mixed, and switching would force re-embedding every note.
 - LoreIQ holds only its own HailIQ app key, from the `.env` file or environment variables. Provider keys stay on the HailIQ server. The UI shows whether the key is set, never the key itself, and it never appears in logs.
-- Turning HailIQ on for the first time asks for confirmation, saying in plain words what gets sent.
-
-### Still to decide for v1.2.0
-
-- Whether DM-only notes are left out of prompts sent through HailIQ (the planned default) or included when the DM allows it.
-- Whether fallback happens silently with a notice, or asks first.
+- Turning HailIQ on for the first time asks for confirmation, saying in plain words what gets sent. DM-only notes are included, so hosted replies know the same lore as local ones.
 
 ## v1.3.0 — Session log and recaps
 

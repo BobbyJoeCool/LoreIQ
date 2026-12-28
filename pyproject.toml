@@ -57,4 +57,4 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["loreiq_core", "fake_ollama", "fixtures"]
+known-first-party = ["loreiq_core", "fake_hailiq", "fake_ollama", "fixtures"]
