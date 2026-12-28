@@ -433,6 +433,81 @@ def test_when_both_fail_the_error_gives_both_reasons(make_client, error, reason)
     assert detail["message"].startswith(f"{USED_UP} Ollama couldn't answer either: {reason}")
 
 
+def test_a_fallback_that_breaks_partway_gives_both_reasons(make_client):
+    """The text so far stays, and the error still says why HailIQ didn't answer."""
+
+    class Breaking(RecordingModel):
+        """An Ollama that stops after one piece."""
+
+        async def chat_stream(self, model, messages, options=None) -> AsyncIterator[str]:
+            """Send one piece, then fail.
+
+            Args:
+                model: Ignored.
+                messages: Ignored.
+                options: Ignored.
+
+            Yields:
+                One piece.
+
+            Raises:
+                ModelError: Always, after it.
+            """
+            yield "Half"
+            raise ModelError("Ollama stopped.")
+
+    client = make_client(model=Breaking(), hailiq=Cloud().client)
+    use_hailiq(client, "prep")
+
+    _, text, last = read(say(client, new_campaign(client), "[fake:hailiq-used-up]"))
+
+    assert text == "Half"
+    assert last == {
+        "type": "error",
+        "code": "hailiq_error",
+        "message": f"{USED_UP} Ollama couldn't answer either: Ollama stopped.",
+    }
+
+
+def test_a_failed_title_never_logs_what_hailiq_quoted(make_client, caplog):
+    """A provider's error can repeat the prompt."""
+    caplog.set_level(logging.INFO, logger="loreiq_core")
+    good = b'data: {"choices": [{"delta": {"content": "A reply"}}]}\n\ndata: [DONE]\n\n'
+    bad = (
+        b'data: {"choices": [{"delta": {"content": "A"}}]}\n\n'
+        b'data: {"error": {"message": "rejected: the secret heir", "code": "the secret heir"}}\n\n'
+    )
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        """Answer the chat, and break off the title (the request with no system message).
+
+        Args:
+            request: What LoreIQ sent.
+
+        Returns:
+            The streamed response.
+        """
+        is_title = len(json.loads(request.content)["messages"]) == 1
+        return httpx2.Response(200, content=bad if is_title else good)
+
+    client = make_client(hailiq=Cloud(answer).client)
+    use_hailiq(client, "prep")
+    read(say(client, new_campaign(client)))
+    wait_for_titles(client)
+
+    assert "couldn't title conversation 1: HailIQError" in caplog.text
+    assert "secret heir" not in caplog.text
+
+
+def test_the_status_says_who_answers_in_each_mode(make_client):
+    """So the web app doesn't hold Send for an Ollama it doesn't need."""
+    client = make_client(hailiq=Cloud().client)
+    use_hailiq(client, "prep")
+    status = client.get("/api/status").json()
+
+    assert (status["prep_provider"], status["live_provider"]) == ("hailiq", "ollama")
+
+
 def test_the_log_says_why_without_any_text(make_client, caplog):
     """Metadata only: prompts carry DM-only notes."""
     caplog.set_level(logging.INFO, logger="loreiq_core")

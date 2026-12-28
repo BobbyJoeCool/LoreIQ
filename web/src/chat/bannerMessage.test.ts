@@ -54,6 +54,13 @@ describe('bannerMessage', () => {
     })
   })
 
+  it.each([
+    ['down', status(false, false)],
+    ['missing its model', status(true, false)],
+  ])('Prep on HailIQ can send while Ollama is %s', (_, found) => {
+    expect(bannerMessage({ ...found, prep_provider: 'hailiq' }, true, null)).toBeNull()
+  })
+
   it('model not installed, naming the Prep model and where to pick another', () => {
     expect(bannerMessage(status(true, false), true, null)?.text).toBe(
       'The Prep model "gemma3:12b" isn\'t installed. Pick another in Settings, or run ' +

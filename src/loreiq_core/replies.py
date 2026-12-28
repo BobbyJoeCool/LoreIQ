@@ -8,14 +8,15 @@ Only replies and titles come through here. Embeddings always go straight to Olla
 """
 
 import logging
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
 
 import anyio
 from pydantic import BaseModel, Field
 
-from loreiq_core.hailiq import Answerer, HailIQClient, HailIQError
-from loreiq_core.model_settings import ModeConfig, Provider
-from loreiq_core.models import ChatModel, Message, ModelError, RunOptions
+from loreiq_core.hailiq import MESSAGES, Answerer, HailIQClient, HailIQError
+from loreiq_core.model_settings import ModeConfig, Provider, missing_message
+from loreiq_core.models import ChatModel, Message, ModelError, ModelNotFound, RunOptions
 from loreiq_core.pack import Mode
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,31 @@ class Answer(BaseModel):
     )
 
 
+@dataclass
+class StartedReply:
+    """A reply whose first piece has arrived."""
+
+    answer: Answer
+    first: str | None  # None when the reply ended without any text
+    rest: AsyncIterator[str]
+
+
+def log_reason(error: ModelError) -> str:
+    """Say why a reply failed, for the log.
+
+    Args:
+        error: The failure.
+
+    Returns:
+        For HailIQ, a code LoreIQ knows or just the kind of error: its messages come from
+        hosted providers, which may quote the prompt, DM-only notes included. For Ollama,
+        the message.
+    """
+    if isinstance(error, HailIQError):
+        return error.code if error.code in MESSAGES else type(error).__name__
+    return str(error)
+
+
 class Replies:
     """Starts replies with whichever provider a mode uses."""
 
@@ -56,31 +82,28 @@ class Replies:
         if self._hailiq is not None:
             await self._hailiq.aclose()
 
-    async def stream(
+    async def start(
         self,
         config: ModeConfig,
         messages: Sequence[Message],
-        *,
         options: RunOptions | None = None,
-        on_answer: Callable[[Answer], None] | None = None,
-    ) -> AsyncIterator[str]:
-        """Stream a reply from the mode's provider, falling back from HailIQ to Ollama.
-        Closing the iterator early closes the request to whichever is answering.
+    ) -> StartedReply:
+        """Ask the mode's provider for a reply and wait for its first piece, falling back
+        from HailIQ to Ollama. Cancelling this closes the request it's waiting on.
 
         Args:
             config: The mode's provider, models and options.
             messages: The conversation.
             options: Ollama's options, when they differ from the mode's own.
-            on_answer: Called once, before any text, with who is answering. When Ollama
-                steps in it's called before Ollama is asked, so the reason is known
-                even if Ollama fails too.
 
-        Yields:
-            The reply's text, piece by piece.
+        Returns:
+            Who is answering, the first piece and the rest of the reply. The rest is the
+            provider's own stream, not a wrapper around it: every layer makes a stopped
+            reply slower to close, and it's saved only once it has.
 
         Raises:
-            HailIQError: HailIQ failed after some of the reply had arrived.
-            ModelError: Ollama failed.
+            HailIQError: HailIQ failed, and so did Ollama (the message gives both reasons).
+            ModelError: Ollama failed, and HailIQ wasn't asked.
         """
         fallback: str | None = None
         if config.provider == "hailiq" and self._hailiq is not None:
@@ -103,41 +126,54 @@ class Replies:
                 on_answer=keep,
             )
             limit = FIRST_TEXT_SECONDS[config.mode]
-            first: str | None = None
             try:
-                try:
-                    with anyio.fail_after(limit):
-                        first = await anext(cloud)
-                except TimeoutError:
-                    fallback = f"HailIQ didn't answer within {limit:g} seconds."
-                    reason = "too slow"
-                except ModelError as error:
-                    fallback = str(error)
-                    # The code or kind only: the log never gets a message's text.
-                    code = error.code if isinstance(error, HailIQError) else None
-                    reason = code or type(error).__name__
-                if first is not None:
-                    if on_answer is not None:
-                        on_answer(
-                            Answer(
-                                provider="hailiq",
-                                via=answerer.provider or None,
-                                model=answerer.model or None,
-                            )
-                        )
-                    yield first
-                    async for piece in cloud:
-                        yield piece
-                    return
-            finally:
-                await cloud.aclose()
+                with anyio.fail_after(limit):
+                    first = await anext(cloud)
+                answer = Answer(
+                    provider="hailiq",
+                    via=answerer.provider or None,
+                    model=answerer.model or None,
+                )
+                return StartedReply(answer, first, cloud)
+            except TimeoutError:
+                fallback = f"HailIQ didn't answer within {limit:g} seconds."
+                reason = "too slow"
+            except ModelError as error:
+                fallback = str(error)
+                reason = log_reason(error)
             logger.info("%s reply fell back to Ollama: %s", config.mode, reason)
 
-        if on_answer is not None:
-            on_answer(Answer(provider="ollama", model=config.model, fallback=fallback))
         local = self._ollama.chat_stream(config.model, messages, options or config.options())
-        try:
-            async for piece in local:
-                yield piece
-        finally:
-            await local.aclose()
+        if fallback is not None:
+            local = both_reasons(local, fallback, config)
+        answer = Answer(provider="ollama", model=config.model, fallback=fallback)
+        # Ollama may finish without any text; HailIQ's client counts that as a failure.
+        return StartedReply(answer, await anext(local, None), local)
+
+
+async def both_reasons(
+    local: AsyncIterator[str], fallback: str, config: ModeConfig
+) -> AsyncIterator[str]:
+    """Pass on Ollama's reply after HailIQ failed; if Ollama fails too, say why for both.
+
+    Args:
+        local: Ollama's reply.
+        fallback: Why HailIQ didn't answer.
+        config: The mode's models.
+
+    Yields:
+        The reply's text, piece by piece.
+
+    Raises:
+        HailIQError: Ollama failed. HailIQ's error, not Ollama's: the apps answer Ollama's
+            codes with fixed advice about Ollama, which would drop HailIQ's reason.
+    """
+    try:
+        async for piece in local:
+            yield piece
+    except ModelError as error:
+        missing = isinstance(error, ModelNotFound)
+        message = missing_message(config.mode, error.model) if missing else str(error)
+        raise HailIQError(f"{fallback} Ollama couldn't answer either: {message}") from error
+    finally:
+        await local.aclose()

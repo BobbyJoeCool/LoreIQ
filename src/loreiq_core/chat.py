@@ -44,7 +44,7 @@ from loreiq_core.models import (
 )
 from loreiq_core.pack import active_pack
 from loreiq_core.prompt import LORE_INTRO, build_system_prompt
-from loreiq_core.replies import Answer
+from loreiq_core.replies import Answer, StartedReply
 from loreiq_core.retrieve import LORE_BUDGET, ReasonKind, Retrieval, estimate_tokens, find_lore
 from loreiq_core.settings import Settings
 
@@ -189,7 +189,7 @@ class ErrorResponse(BaseModel):
 
 def error_code(error: ModelError) -> ErrorCode:
     """The API's error code for a model failure: Ollama unreachable, model missing, another
-    Ollama error, or HailIQ breaking off partway."""
+    Ollama error, or HailIQ failing (partway, or with Ollama failing after it)."""
     if isinstance(error, HailIQError):
         return "hailiq_error"
     if isinstance(error, ModelUnavailable):
@@ -372,16 +372,8 @@ async def start_reply(
     buttons and the plugin's requests, each with its mode's provider, model and
     options. A 503 after HailIQ failed too gives both reasons."""
     retrieval: Retrieval | None = None
-    stream: AsyncIterator[str] | None = None
-    started = False
-    first: str | None = None
+    started: StartedReply | None = None
     failure: ModelError | None = None
-    answer: Answer | None = None
-
-    def keep_answer(found: Answer) -> None:
-        """Remember who is answering, and why Ollama stepped in if it did."""
-        nonlocal answer
-        answer = found
 
     async def cancel_on_disconnect(scope: anyio.CancelScope) -> None:
         # The streaming response watches for this once it starts; until then,
@@ -397,36 +389,23 @@ async def start_reply(
         try:
             # Inside the scope, so Stop also cancels the question's embedding.
             retrieval = await find()
-            stream = request.app.state.replies.stream(
-                config, build(retrieval), on_answer=keep_answer
-            )
-            first = await anext(stream)
-            started = True
-        except StopAsyncIteration:
-            started = True
+            started = await request.app.state.replies.start(config, build(retrieval))
         except ModelError as error:
             failure = error
         finally:
             group.cancel_scope.cancel()
 
-    if started:
-        assert retrieval is not None and stream is not None
-        return OpenReply(sources_event(retrieval, answer), first, stream)
-    if stream is not None:
-        await stream.aclose()
+    if started is not None:
+        assert retrieval is not None
+        sources = sources_event(retrieval, started.answer)
+        return OpenReply(sources, started.first, started.rest)
     if failure is not None:
         message = (
             missing_message(config.mode, failure.model)
             if isinstance(failure, ModelNotFound)
             else str(failure)
         )
-        code = error_code(failure)
-        if answer is not None and answer.fallback is not None:
-            # A code of its own, or the apps would show their usual "can't reach Ollama"
-            # line and drop HailIQ's reason.
-            code = "hailiq_error"
-            message = f"{answer.fallback} Ollama couldn't answer either: {message}"
-        detail = ErrorDetail(code=code, message=message)
+        detail = ErrorDetail(code=error_code(failure), message=message)
         raise HTTPException(status_code=503, detail=detail.model_dump()) from failure
     # The browser left before the reply began, so nobody reads this response.
     logger.info("client left before the first token")

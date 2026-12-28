@@ -165,6 +165,7 @@ def test_hailiq_address_gets_its_v1(typed):
         *["voyager:8080", "ftp://voyager", "http://"],
         *["http://voyager:bogus", "http://voyager:99999", "http://voyager:0"],
         *["http://voyager/v1?x=y", "http://voyager/v1#top", "http://me:pw@voyager"],
+        *["http://voy\tager", "http://voyager/a\nb"],
     ],
 )
 def test_a_hailiq_address_that_isnt_one_is_rejected(typed):

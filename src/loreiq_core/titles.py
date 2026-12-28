@@ -28,7 +28,7 @@ from loreiq_core.db import connect
 from loreiq_core.model_settings import ModeConfig
 from loreiq_core.models import Message, ModelError
 from loreiq_core.pack import Pack
-from loreiq_core.replies import Replies
+from loreiq_core.replies import Replies, log_reason
 
 logger = logging.getLogger(__name__)
 
@@ -104,12 +104,10 @@ async def ask_for_title(
     # Thinking would spend the few tokens before any title is written.
     options = replace(config.options(), num_predict=TITLE_TOKENS, think=False)
     try:
-        pieces = [
-            piece
-            async for piece in replies.stream(config, [Message("user", prompt)], options=options)
-        ]
+        reply = await replies.start(config, [Message("user", prompt)], options)
+        pieces = [reply.first or ""] + [piece async for piece in reply.rest]
     except ModelError as error:
-        logger.info("couldn't title %s: %s", what, error)
+        logger.info("couldn't title %s: %s", what, log_reason(error))
         return None
     title = clean_title("".join(pieces))
     if title is None:
@@ -186,6 +184,9 @@ class TitleWriter:
         """Until every job started so far has finished (tests use it)."""
         while self.tasks:
             await asyncio.gather(*list(self.tasks), return_exceptions=True)
+            # Gathering only finished jobs doesn't pause, and a job leaves the set in a
+            # callback: without a pause here that callback never runs and this spins.
+            await asyncio.sleep(0)
 
     async def stop(self) -> None:
         """Cancel the titles still being written and wait for them."""

@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Literal, get_args
 from urllib.parse import urlsplit
 
+import httpx2
 from platformdirs import user_data_dir
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -92,6 +93,12 @@ class Settings(BaseSettings):
             port_ok = parts.port != 0
         except ValueError:  # reading .port is what checks it's a number up to 65535
             port_ok = False
+        try:
+            # The HTTP client's own parser too: it refuses some things urlsplit lets
+            # through (a tab inside), and would only say so once the app is built.
+            httpx2.URL(url)
+        except httpx2.InvalidURL:
+            raise ValueError("must be a full address, like http://voyager:8080/v1") from None
         extras = parts.username is not None or "?" in url or "#" in url
         if parts.scheme not in ("http", "https") or not parts.hostname or not port_ok or extras:
             raise ValueError("must be a full address, like http://voyager:8080/v1")

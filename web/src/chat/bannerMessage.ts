@@ -47,14 +47,16 @@ export function bannerMessage(
   if (problem?.code === 'hailiq_error') {
     return { kind: 'no-answer', text: `${clause(problem.message)}. Try sending again.` }
   }
-  if (status?.ollama.reachable === false || problem?.code === 'ollama_unavailable') {
+  // With Prep on HailIQ, Ollama is only the fallback: its state mustn't hold Send back.
+  const needsOllama = status?.prep_provider !== 'hailiq'
+  if ((needsOllama && status?.ollama.reachable === false) || problem?.code === 'ollama_unavailable') {
     return {
       kind: 'ollama-unreachable',
       text: "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then press Retry.",
     }
   }
   // The banner shows on the chat screen, so the model is Prep's.
-  if (status?.ollama.prep_model_installed === false || problem?.code === 'model_not_found') {
+  if ((needsOllama && status?.ollama.prep_model_installed === false) || problem?.code === 'model_not_found') {
     const model = status?.ollama.prep_model ?? 'the Prep model'
     return {
       kind: 'model-missing',

@@ -206,6 +206,9 @@ class MemoryCheck(BaseModel):
 
 
 class HailIQSettings(BaseModel):
+    """The choices that go with every HailIQ reply, in Prep and Live alike, and whether HailIQ
+    is set up. Set up doesn't mean reachable: nothing is sent to find out."""
+
     ready: bool = Field(description="Whether HailIQ's address and key are both set in .env")
     paid_replies: CostMode = Field(
         description="free: never paid; free-first: paid once every free model fails; paid"

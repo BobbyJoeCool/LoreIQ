@@ -1215,7 +1215,11 @@ export interface components {
             /** Privacy */
             privacy?: ("open" | "no-train") | null;
         };
-        /** HailIQSettings */
+        /**
+         * HailIQSettings
+         * @description The choices that go with every HailIQ reply, in Prep and Live alike, and whether HailIQ
+         *     is set up. Set up doesn't mean reachable: nothing is sent to find out.
+         */
         HailIQSettings: {
             /**
              * Ready
@@ -2191,9 +2195,26 @@ export interface components {
             /** @description Who wrote the reply; null in replies saved before v1.2 */
             answer?: components["schemas"]["Answer"] | null;
         };
-        /** Status */
+        /**
+         * Status
+         * @description What the apps check before a reply: the model runtime, and who answers in each mode.
+         */
         Status: {
             ollama: components["schemas"]["OllamaStatus"];
+            /**
+             * Prep Provider
+             * @description Who answers in Prep; with hailiq, Ollama can be down
+             * @default ollama
+             * @enum {string}
+             */
+            prep_provider?: "ollama" | "hailiq";
+            /**
+             * Live Provider
+             * @description Who answers in Live
+             * @default ollama
+             * @enum {string}
+             */
+            live_provider?: "ollama" | "hailiq";
         };
         /**
          * StoredField

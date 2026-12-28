@@ -3930,7 +3930,8 @@
           "paid_replies",
           "privacy"
         ],
-        "title": "HailIQSettings"
+        "title": "HailIQSettings",
+        "description": "The choices that go with every HailIQ reply, in Prep and Live alike, and whether HailIQ\nis set up. Set up doesn't mean reachable: nothing is sent to find out."
       },
       "Health": {
         "properties": {
@@ -6059,13 +6060,34 @@
         "properties": {
           "ollama": {
             "$ref": "#/components/schemas/OllamaStatus"
+          },
+          "prep_provider": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "hailiq"
+            ],
+            "title": "Prep Provider",
+            "description": "Who answers in Prep; with hailiq, Ollama can be down",
+            "default": "ollama"
+          },
+          "live_provider": {
+            "type": "string",
+            "enum": [
+              "ollama",
+              "hailiq"
+            ],
+            "title": "Live Provider",
+            "description": "Who answers in Live",
+            "default": "ollama"
           }
         },
         "type": "object",
         "required": [
           "ollama"
         ],
-        "title": "Status"
+        "title": "Status",
+        "description": "What the apps check before a reply: the model runtime, and who answers in each mode."
       },
       "StoredField": {
         "properties": {

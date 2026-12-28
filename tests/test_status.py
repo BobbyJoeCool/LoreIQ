@@ -35,7 +35,9 @@ def test_status_when_ollama_is_up_and_the_model_installed(client, settings):
             "live_model_installed": True,
             "embed_model": "fake-embed",
             "embed_model_installed": True,
-        }
+        },
+        "prep_provider": "ollama",
+        "live_provider": "ollama",
     }
 
 
