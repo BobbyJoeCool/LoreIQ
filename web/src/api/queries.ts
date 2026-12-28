@@ -419,24 +419,13 @@ export function useChangeHailIQ() {
 
 /** Saves one change; the answer is the whole new state, so the screen shows it as is.
  * Saves from every card run one at a time, so each answer already includes the
- * changes before it and the last one to arrive is the newest. `confirm` first saves
- * the DM's agreement to notes being sent to HailIQ, which the server insists on. */
+ * changes before it and the last one to arrive is the newest. */
 export function useChangeModelSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     scope: { id: 'model-settings' },
-    mutationFn: async ({
-      mode,
-      change,
-      confirm = false,
-    }: {
-      mode: Mode
-      change: ModeChange
-      confirm?: boolean
-    }) => {
-      if (confirm) await changeHailIQ({ confirmed: true })
-      return changeModelSettings(mode, change)
-    },
+    mutationFn: ({ mode, change }: { mode: Mode; change: Partial<ModeChange> }) =>
+      changeModelSettings(mode, change),
     onSuccess: (settings) => queryClient.setQueryData(modelSettingsKey, settings),
   })
 }

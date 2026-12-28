@@ -17,6 +17,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+import anyio
 import httpx2
 
 from loreiq_core.models import Message, ModelError, ModelUnavailable
@@ -32,7 +33,8 @@ Privacy = Literal["open", "no-train"]
 # request after 120 s, so waiting slightly longer lets its own error arrive first.
 TIMEOUT = httpx2.Timeout(125, connect=3)
 # Listing the aliases calls no model, and the Settings screen waits for it.
-LIST_TIMEOUT = httpx2.Timeout(5, connect=3)
+# This covers the whole request: TIMEOUT's limits start again with every piece that arrives.
+LIST_SECONDS = 5
 
 UNREACHABLE = "Can't reach HailIQ."
 UNREADABLE = "HailIQ sent a reply LoreIQ couldn't read."
@@ -117,18 +119,24 @@ class HailIQClient:
 
         Raises:
             ModelUnavailable: HailIQ can't be reached.
-            HailIQError: HailIQ answered with an error or something unreadable.
+            HailIQError: HailIQ took too long, or answered with an error or something
+                unreadable. The message never quotes the response: Settings shows it on
+                paired phones too, and a proxy's error could repeat the key.
         """
         try:
-            response = await self._http.get("/models", timeout=LIST_TIMEOUT)
+            with anyio.fail_after(LIST_SECONDS):
+                response = await self._http.get("/models")
         except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
             raise ModelUnavailable(UNREACHABLE) from error
-        except httpx2.TimeoutException as error:
+        except (httpx2.TimeoutException, TimeoutError) as error:
             raise HailIQError("HailIQ stopped responding.") from error
         except httpx2.HTTPError as error:
-            raise HailIQError(f"HailIQ request failed: {error}") from error
+            raise HailIQError("Lost the connection to HailIQ.") from error
         if response.status_code != 200:
-            raise _http_error(response.text, response.status_code)
+            failure = _http_error(response.text, response.status_code)
+            if failure.code in MESSAGES:
+                raise failure
+            raise HailIQError(f"HailIQ returned HTTP {response.status_code}.", failure.code)
         try:
             aliases = [
                 item["id"] for item in json.loads(response.text)["data"] if item["kind"] == "chat"

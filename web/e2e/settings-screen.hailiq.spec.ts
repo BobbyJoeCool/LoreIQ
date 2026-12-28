@@ -61,3 +61,32 @@ test('turning HailIQ on for Live asks once, and Live’s next tap uses every cho
     page.getByRole('region', { name: 'Live feed' }).getByRole('article').first(),
   ).toContainText('HailIQ smart, paid, no-train:')
 })
+
+test('while HailIQ is down Settings warns and a mode can still use it, and Retry recovers', async ({
+  page,
+  request,
+}) => {
+  // The fake HailIQ itself (see playwright.config.ts), so LoreIQ's own check sees the outage.
+  const setDown = (down: boolean) => request.put(`http://127.0.0.1:8181/fake/down?down=${down}`)
+  expect((await setDown(true)).ok()).toBe(true)
+  try {
+    await page.goto('/settings')
+    const hailiq = page.getByRole('region', { name: 'HailIQ' })
+    await expect(hailiq.getByRole('alert')).toContainText(
+      "HailIQ returned HTTP 502. Until that's fixed, Ollama answers for any mode set to HailIQ.",
+    )
+    const live = page.getByRole('group', { name: 'Live', exact: true })
+    await live.getByRole('combobox', { name: 'Answered by' }).selectOption('hailiq')
+    await page.getByRole('button', { name: 'Turn on HailIQ' }).click()
+    const alias = live.getByRole('combobox', { name: 'HailIQ alias' })
+    await expect(alias).toHaveValue('fast')
+    await expect(alias).toBeDisabled()
+
+    await setDown(false)
+    await hailiq.getByRole('button', { name: 'Retry' }).click()
+    await expect(hailiq.getByText('Set up, and answering.')).toBeVisible()
+    await expect(alias).toBeEnabled()
+  } finally {
+    await setDown(false) // the next test, and the next run, need it up
+  }
+})

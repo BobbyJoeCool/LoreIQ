@@ -2788,7 +2788,7 @@
           "model settings"
         ],
         "summary": "Change Model Settings",
-        "description": "Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back\nto the default. HailIQ can't be picked until its address and key are set and the DM\nhas confirmed it (PUT /hailiq-settings).\nA model must be installed: picking one Ollama doesn't have would only fail later.\nOnly the Mac running LoreIQ may change settings (D72).",
+        "description": "Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back\nto the default. HailIQ can't be picked until its address and key are set and the DM\nhas confirmed it, which `confirm_hailiq` does in the same save.\nA model must be installed: picking one Ollama doesn't have would only fail later.\nOnly the Mac running LoreIQ may change settings (D72).",
         "operationId": "change_model_settings_api_model_settings__mode__put",
         "parameters": [
           {
@@ -2865,7 +2865,7 @@
           "model settings"
         ],
         "summary": "Change Hailiq Settings",
-        "description": "Save the DM's confirmation, or the paid replies or privacy choice for every HailIQ\nreply, or (sent as null) go back to the default. Only the Mac running LoreIQ may change\nsettings (D72).",
+        "description": "Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go\nback to the default or take back the confirmation. Only the Mac running LoreIQ may change\nsettings (D72).",
         "operationId": "change_hailiq_settings_api_hailiq_settings_put",
         "requestBody": {
           "content": {
@@ -3915,17 +3915,9 @@
             "title": "Privacy"
           },
           "confirmed": {
-            "anyOf": [
-              {
-                "type": "boolean",
-                "const": true
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "null",
             "title": "Confirmed",
-            "description": "true once the DM agrees to notes being sent; null turns HailIQ off again"
+            "description": "Sent as null, takes back the DM's agreement and puts both modes on Ollama"
           }
         },
         "type": "object",
@@ -5170,15 +5162,20 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 100,
-                "minLength": 1,
-                "pattern": "^\\S+$"
+                "maxLength": 200,
+                "pattern": "\\S"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Alias"
+          },
+          "confirm_hailiq": {
+            "type": "boolean",
+            "title": "Confirm Hailiq",
+            "description": "With provider hailiq: the DM agrees to notes being sent to HailIQ. Needed once; it then covers both modes",
+            "default": false
           }
         },
         "type": "object",

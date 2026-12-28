@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncIterator, Callable
 
+import anyio
 import httpx2
 import pytest
 
@@ -225,6 +226,29 @@ async def test_a_model_list_that_stalls_is_an_error():
 
     with pytest.raises(HailIQError, match="stopped responding"):
         await mock_client(handler).list_aliases()
+
+
+async def test_a_model_list_that_trickles_in_is_an_error(monkeypatch):
+    """Pieces that keep coming, each in time, can't hold the Settings screen up."""
+    monkeypatch.setattr("loreiq_core.hailiq.LIST_SECONDS", 0.05)
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        """Take longer than the whole list may."""
+        await anyio.sleep(5)
+        return httpx2.Response(200)
+
+    with pytest.raises(HailIQError, match="stopped responding"):
+        await mock_client(handler).list_aliases()
+
+
+async def test_a_model_list_error_never_quotes_the_response():
+    """A proxy's error could repeat the key, and paired phones see this message."""
+    body = {"error": {"message": "Bad header: Bearer hq-secret", "code": "proxy_said_no"}}
+    client = mock_client(lambda _: httpx2.Response(400, json=body))
+
+    with pytest.raises(HailIQError) as caught:
+        await client.list_aliases()
+    assert str(caught.value) == "HailIQ returned HTTP 400."
 
 
 @pytest.mark.parametrize("body", ["<html>", "[]", "{}", '{"data": [{"id": 5, "kind": "chat"}]}'])

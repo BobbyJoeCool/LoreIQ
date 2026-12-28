@@ -754,7 +754,7 @@ export interface paths {
          * Change Model Settings
          * @description Save a mode's model, keep-alive, provider or HailIQ alias, or (sent as null) go back
          *     to the default. HailIQ can't be picked until its address and key are set and the DM
-         *     has confirmed it (PUT /hailiq-settings).
+         *     has confirmed it, which `confirm_hailiq` does in the same save.
          *     A model must be installed: picking one Ollama doesn't have would only fail later.
          *     Only the Mac running LoreIQ may change settings (D72).
          */
@@ -776,8 +776,8 @@ export interface paths {
         get?: never;
         /**
          * Change Hailiq Settings
-         * @description Save the DM's confirmation, or the paid replies or privacy choice for every HailIQ
-         *     reply, or (sent as null) go back to the default. Only the Mac running LoreIQ may change
+         * @description Save the paid replies or privacy choice for every HailIQ reply, or (sent as null) go
+         *     back to the default or take back the confirmation. Only the Mac running LoreIQ may change
          *     settings (D72).
          */
         put: operations["change_hailiq_settings_api_hailiq_settings_put"];
@@ -1239,9 +1239,9 @@ export interface components {
             privacy?: ("open" | "no-train") | null;
             /**
              * Confirmed
-             * @description true once the DM agrees to notes being sent; null turns HailIQ off again
+             * @description Sent as null, takes back the DM's agreement and puts both modes on Ollama
              */
-            confirmed?: true | null;
+            confirmed?: null;
         };
         /**
          * HailIQSettings
@@ -1776,6 +1776,12 @@ export interface components {
             provider?: ("ollama" | "hailiq") | null;
             /** Alias */
             alias?: string | null;
+            /**
+             * Confirm Hailiq
+             * @description With provider hailiq: the DM agrees to notes being sent to HailIQ. Needed once; it then covers both modes
+             * @default false
+             */
+            confirm_hailiq?: boolean;
         };
         /** ModeSettings */
         ModeSettings: {

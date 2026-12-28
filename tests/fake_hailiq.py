@@ -7,6 +7,8 @@ Used in-process by unit tests through httpx2's ASGI transport, or as a real serv
 - POST /v1/chat/completions streams a reply naming the alias, mode and privacy it was
   asked with, so a test can prove what LoreIQ sent.
 - Any key but KEY gets HailIQ's 401.
+- PUT /fake/down?down=true makes the model list answer 502, as a proxy does when HailIQ is
+  down behind it; down=false ends that.
 
 Test controls, written anywhere in the last user message:
 
@@ -18,7 +20,7 @@ import json
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, Header
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
 KEY = "hq-fake-key"
@@ -28,6 +30,7 @@ ALIASES = {"fast": "chat", "smart": "chat", "narrator": "speech"}
 ERROR_MESSAGE = "The stream from groq broke off: fake failure"
 
 app = FastAPI(title="Fake HailIQ")
+app.state.down = False
 
 
 class ChatRequest(BaseModel):
@@ -81,6 +84,16 @@ def event(data: dict) -> str:
     return f"data: {json.dumps(data)}\n\n"
 
 
+@app.put("/fake/down")
+def set_down(down: bool) -> None:
+    """Start or end an outage of the model list.
+
+    Args:
+        down: Whether it's down.
+    """
+    app.state.down = down
+
+
 @app.get("/v1/models")
 def models(authorization: str = Header("")):
     """List the aliases.
@@ -89,8 +102,10 @@ def models(authorization: str = Header("")):
         authorization: The Authorization header.
 
     Returns:
-        HailIQ's model list, or its 401.
+        HailIQ's model list, its 401, or a proxy's 502 during an outage.
     """
+    if app.state.down:
+        return PlainTextResponse("Bad gateway", status_code=502)
     return refused(authorization) or {
         "object": "list",
         "data": [{"id": name, "object": "model", "kind": kind} for name, kind in ALIASES.items()],

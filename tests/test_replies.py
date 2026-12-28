@@ -89,9 +89,9 @@ def use_hailiq(client: TestClient, *modes: str) -> None:
         client: The app.
         modes: "prep", "live" or both.
     """
-    assert client.put("/api/hailiq-settings", json={"confirmed": True}).status_code == 200
+    choice = {"provider": "hailiq", "confirm_hailiq": True}
     for mode in modes:
-        response = client.put(f"/api/model-settings/{mode}", json={"provider": "hailiq"})
+        response = client.put(f"/api/model-settings/{mode}", json=choice)
         assert response.status_code == 200
 
 
@@ -580,6 +580,44 @@ def test_hailiq_cant_be_picked_until_the_dm_confirms_it(make_client):
     assert cloud.sent == []
 
 
+def test_confirming_for_one_mode_never_switches_the_other(make_client, settings):
+    """A choice saved before there was a confirmation showed as Ollama, so it's forgotten."""
+    client = make_client(hailiq=Cloud().client)
+    connection = connect(database_path(settings.data_dir))
+    try:
+        with connection:
+            connection.execute(
+                "INSERT INTO app_settings VALUES ('prep.provider', 'hailiq', ?)", (utc_now(),)
+            )
+    finally:
+        connection.close()
+    assert client.get("/api/model-settings").json()["prep"]["provider"] == "ollama"
+
+    use_hailiq(client, "live")
+    body = client.get("/api/model-settings").json()
+    assert (body["live"]["provider"], body["prep"]["provider"]) == ("hailiq", "ollama")
+
+    # Once confirmed, the other mode's own choice is left alone.
+    use_hailiq(client, "prep", "live")
+    body = client.get("/api/model-settings").json()
+    assert (body["live"]["provider"], body["prep"]["provider"]) == ("hailiq", "hailiq")
+
+
+def test_a_refused_change_saves_no_confirmation(make_client):
+    """The confirmation and the switch are saved together or not at all."""
+    client = make_client(hailiq=Cloud().client)
+    change = {"provider": "hailiq", "confirm_hailiq": True, "model": "missing"}
+
+    assert client.put("/api/model-settings/live", json=change).status_code == 422
+    assert client.get("/api/model-settings").json()["hailiq"]["confirmed"] is False
+
+
+def test_an_alias_may_have_spaces(make_client):
+    """HailIQ allows it, and the picker offers whatever HailIQ lists."""
+    body = make_client().put("/api/model-settings/live", json={"alias": "session prep"}).json()
+    assert body["live"]["alias"] == "session prep"
+
+
 def test_the_state_lists_the_aliases_and_sends_no_notes(make_client):
     """Only the ones that can chat, before anything is confirmed."""
     cloud = Cloud()
@@ -665,11 +703,11 @@ def test_a_stored_choice_this_version_doesnt_know_never_costs_money(make_client,
     [
         ("hailiq-settings", {"paid_replies": "always"}),
         ("hailiq-settings", {"privacy": "none"}),
-        ("hailiq-settings", {"confirmed": False}),
+        ("hailiq-settings", {"confirmed": True}),
         ("model-settings/live", {"provider": "groq"}),
         ("model-settings/live", {"alias": ""}),
-        ("model-settings/live", {"alias": "two words"}),
-        ("model-settings/live", {"alias": "x" * 101}),
+        ("model-settings/live", {"alias": "  "}),
+        ("model-settings/live", {"alias": "x" * 201}),
     ],
 )
 def test_bad_choices_are_refused(client, path, body):
@@ -682,7 +720,8 @@ def test_only_the_mac_changes_the_choices(make_device):
     phone = make_device()
 
     assert phone.put("/api/hailiq-settings", json={"paid_replies": "paid"}).status_code == 403
-    assert phone.put("/api/hailiq-settings", json={"confirmed": True}).status_code == 403
+    choice = {"provider": "hailiq", "confirm_hailiq": True}
+    assert phone.put("/api/model-settings/live", json=choice).status_code == 403
     assert phone.put("/api/model-settings/live", json={"alias": "smart"}).status_code == 403
 
 

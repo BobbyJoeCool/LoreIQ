@@ -212,8 +212,13 @@ export function ConfirmHailIQ({
   onConfirm: () => void
   onCancel: () => void
 }) {
+  /** Close, unless the answer is already being saved: by then it's too late to cancel. */
+  const close = () => {
+    if (!saving) onCancel()
+  }
+
   return (
-    <Dialog title="Send notes to HailIQ?" onClose={onCancel}>
+    <Dialog title="Send notes to HailIQ?" onClose={close}>
       <div className={formStyles.form}>
         <p>
           With HailIQ on, each reply sends your message, the chat so far and the campaign notes that
@@ -230,7 +235,12 @@ export function ConfirmHailIQ({
           </p>
         )}
         <div className={formStyles.actions}>
-          <button type="button" className={formStyles.secondary} onClick={onCancel}>
+          <button
+            type="button"
+            className={formStyles.secondary}
+            disabled={saving}
+            onClick={close}
+          >
             Cancel
           </button>
           <button type="button" disabled={saving} onClick={onConfirm}>

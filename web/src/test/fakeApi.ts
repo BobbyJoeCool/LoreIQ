@@ -531,7 +531,8 @@ export function fakeApi(initial: Campaign[] = [], lore: LoreEntry[] = []) {
       current.keep_alive = keepAlive ?? current.default_keep_alive
     }
     if (body.provider === 'hailiq' && !state.models.hailiq.confirmed) {
-      return error(422, 'hailiq_not_confirmed', 'Confirm first.')
+      if (!body.confirm_hailiq) return error(422, 'hailiq_not_confirmed', 'Confirm first.')
+      state.models = { ...state.models, hailiq: { ...state.models.hailiq, confirmed: true } }
     }
     if ('provider' in body) {
       current.provider = (body.provider as typeof current.provider | null) ?? 'ollama'

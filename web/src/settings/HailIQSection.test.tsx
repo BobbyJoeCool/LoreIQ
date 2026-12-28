@@ -67,8 +67,7 @@ describe('HailIQ in Settings', () => {
     expect(await field('Prep', 'HailIQ alias')).toHaveValue('smart')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(puts(api)).toEqual([
-      ['/api/hailiq-settings', { confirmed: true }],
-      ['/api/model-settings/live', { provider: 'hailiq' }],
+      ['/api/model-settings/live', { provider: 'hailiq', confirm_hailiq: true }],
       ['/api/model-settings/prep', { provider: 'hailiq' }],
     ])
   })
@@ -85,6 +84,25 @@ describe('HailIQ in Settings', () => {
     expect(puts(api)).toEqual([])
     await userEvent.selectOptions(await field('Prep', 'Answered by'), 'hailiq')
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('can’t be cancelled once the answer is being saved', async () => {
+    const api = withHailIQ()
+    renderRoute('/settings')
+    await userEvent.selectOptions(await field('Live', 'Answered by'), 'hailiq')
+    let release = () => {}
+    api.holdOnly = (method) => method === 'PUT'
+    api.hold = new Promise<void>((resolve) => (release = resolve))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on HailIQ' }))
+    expect(await screen.findByRole('button', { name: 'Turning on…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    release()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await field('Live', 'Answered by')).toHaveValue('hailiq')
   })
 
   it('keeps the confirmation open with the reason when it can’t be saved', async () => {

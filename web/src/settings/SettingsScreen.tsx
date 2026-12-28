@@ -187,7 +187,7 @@ function ModeCard({
     current.keep_alive === current.default_keep_alive
 
   /** Save a change to this mode's settings. */
-  const save = (fields: ModeChange) => change.mutate({ mode, change: fields })
+  const save = (fields: Partial<ModeChange>) => change.mutate({ mode, change: fields })
 
   /** Switch who answers, asking first if HailIQ has never been confirmed. */
   function pickProvider(provider: ModeSettings['provider']) {
@@ -316,7 +316,7 @@ function ModeCard({
           error={change.error}
           onConfirm={() =>
             change.mutate(
-              { mode, change: { provider: 'hailiq' }, confirm: true },
+              { mode, change: { provider: 'hailiq', confirm_hailiq: true } },
               { onSuccess: () => setConfirming(false) },
             )
           }
