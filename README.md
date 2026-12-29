@@ -1,10 +1,10 @@
 # LoreIQ
 
-Local, private AI co-DM for tabletop RPGs. Reads your Obsidian campaign notes and gives instant NPCs, hooks, and session recaps. Runs fully offline with Ollama.
+Local, private AI co-DM for tabletop RPGs. Reads your Obsidian campaign notes and gives instant NPCs, hooks, and session recaps. Runs fully offline with Ollama, with replies from hosted models as an option you turn on.
 
 ![The Chat tab: a reply about the campaign's lore, with the notes it used listed underneath](docs/media/screen-chat.webp)
 
-**Status:** v1.0.0. See the [changelog](CHANGELOG.md) for what's in each release, and [GitHub Issues](https://github.com/BobbyJoeCool/LoreIQ/issues) for what's being worked on.
+**Status:** v1.2.0. See the [changelog](CHANGELOG.md) for what's in each release, and [GitHub Issues](https://github.com/BobbyJoeCool/LoreIQ/issues) for what's being worked on.
 
 ## See it in action
 
@@ -29,7 +29,7 @@ Local, private AI co-DM for tabletop RPGs. Reads your Obsidian campaign notes an
 | --- | --- |
 | ![The Live tab on a desktop: the feed of cards above the quick buttons](docs/media/screen-live-desktop.webp) **Live:** the quick buttons and their feed | ![A new chat offering the quick buttons and the Prep actions](docs/media/screen-prep.webp) **Prep:** a new chat's quick start and Prep actions |
 | ![The Lore tab: entries with filters, search and the Obsidian vault panel](docs/media/screen-lore.webp) **Lore:** entries, search and the vault | ![A lore entry: its fields, notes and the entries that link to it](docs/media/screen-lore-entry.webp) **A lore entry:** fields, notes and links |
-| ![The History tab: saved chats and Live days, newest first](docs/media/screen-history.webp) **History:** every chat and Live day | ![Settings: each mode's model and keep-alive, Ollama, and phone access](docs/media/screen-settings.webp) **Settings:** models, Ollama and phone access |
+| ![The History tab: saved chats and Live days, newest first](docs/media/screen-history.webp) **History:** every chat and Live day | ![Settings: who answers in each mode, its model and keep-alive](docs/media/screen-settings.webp) **Settings:** who answers in each mode, models, Ollama and phone access |
 | ![All campaigns: each campaign with its description and lore count](docs/media/screen-campaigns.webp) **Campaigns:** create, switch, back up | <img src="docs/media/screen-live-phone.webp" width="45%" alt="The Live tab on a phone, buttons in thumb reach"> **Live on a phone** |
 
 ## What it does
@@ -43,7 +43,8 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 - **In Obsidian:** a plugin puts the Co-DM beside your notes: chat about the open note, continue a paragraph or drop quick-button ideas in at the cursor, and approve suggested edits change by change.
 - **Session recaps (coming in v1.3):** turns a session log into a recap that becomes part of the campaign's lore.
 - **System-agnostic:** it never touches rules, so it works for D&D, Pathfinder or any other system.
-- **Private and free:** everything runs locally. No subscriptions, no API keys, and your notes never leave your computer.
+- **Private and free by default:** everything runs locally with Ollama. No subscriptions, no API keys, and your notes stay on your computer unless you turn on HailIQ.
+- **Hosted models if you want them:** each mode can get its replies through [HailIQ](#hailiq-replies-from-hosted-models), a self-hosted AI gateway, with Ollama stepping in when it fails. Free models only, unless you allow paid ones.
 
 ## Roadmap
 
@@ -54,13 +55,13 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 | v3 | NPC voices: type a line and hear it in that NPC's voice; narrated recaps |
 | v4 | Scene art and NPC portraits; write-back to the Obsidian vault |
 
-Before v2, smaller releases add to v1: the Obsidian plugin (v1.1.0, released), then optional cloud model providers with a local fallback (v1.2.0), a session log that turns into recaps (v1.3.0), and a fuller chat history with search, folders and continuing past chats (v1.4.0). See [Future Versions](docs/Future-Versions.md).
+Before v2, smaller releases add to v1: the Obsidian plugin (v1.1.0, released), optional replies from hosted models with a local fallback (v1.2.0, released), then a session log that turns into recaps (v1.3.0), and a fuller chat history with search, folders and continuing past chats (v1.4.0). See [Future Versions](docs/Future-Versions.md).
 
 ## Tech stack
 
 - **UI:** React, Vite, TypeScript (installable PWA)
 - **Core:** Python, FastAPI
-- **Models:** Ollama (local LLMs and embeddings)
+- **Models:** Ollama (local LLMs and embeddings), and optionally hosted models through [HailIQ](https://github.com/BobbyJoeCool/HailIQ)
 - **Storage:** SQLite with sqlite-vec for vector search (see the [database design](docs/ERD.md))
 - **Tests:** pytest, Vitest, Playwright
 
@@ -114,7 +115,7 @@ Before v2, smaller releases add to v1: the Obsidian plugin (v1.1.0, released), t
 
 9. Every chat is saved. The **History** tab lists them newest first, each titled by the model from its first message, along with each day of Live play. Open one to read it back, sources and all; the latest chat continues on the Chat tab, and **New chat** starts another. On the Mac, **Rename** and **Delete** sit beside each title.
 
-10. **Settings** (in the header) picks each mode's model from the ones Ollama has installed, and how long each stays loaded after use. Live runs a small model so answers come in seconds, kept loaded for 30 minutes by default, and opening the Live screen loads it ahead of the first tap. The screen warns when the two models may not fit in memory together.
+10. **Settings** (in the header) picks each mode's model from the ones Ollama has installed, and how long each stays loaded after use. Live runs a small model so answers come in seconds, kept loaded for 30 minutes by default, and opening the Live screen loads it ahead of the first tap. The screen warns when the two models may not fit in memory together. With [HailIQ](#hailiq-replies-from-hosted-models) set up, each mode can use it instead.
 
 11. To use Live from a phone at the table, start LoreIQ with LAN access on, then pair the phone:
 
@@ -124,9 +125,9 @@ Before v2, smaller releases add to v1: the Obsidian plugin (v1.1.0, released), t
 
     On the Mac, open **Settings**: under **Phone access** are two QR codes, one for the Mac's IP address (works on every phone) and one for its `.local` name (keeps working when the router gives the Mac a new address, though some Android phones can't open it). Scan one with the phone's camera, on the same Wi-Fi as the Mac; it opens LoreIQ and pairs the phone at that address, which stays paired from then on. **Unpair all devices** cuts off every paired phone (they scan a new code to pair again). macOS may ask whether Python may accept incoming connections the first time: allow it, or the phone can't connect.
 
-    A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign, renaming or deleting saved chats and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair, and LoreIQ refuses changes started by any other website. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; nothing leaves your Wi-Fi.
+    A paired phone can use Live, the chat and the lore, and see the settings. Changing settings, pairing, deleting a campaign, renaming or deleting saved chats and setting the vault folder stay with the Mac. A device that hasn't paired sees only how to pair, and LoreIQ refuses changes started by any other website. LAN access is plain HTTP on your home network, so a phone's browser won't keep its screen on; what the phone sends stays on your Wi-Fi, unless a mode's replies come from HailIQ.
 
-If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it. While Ollama is down, the chat keeps what you type but holds Send, the quick buttons and the Prep actions, and frees them once Ollama answers.
+If Ollama isn't running or a mode's model isn't installed, the app says so, with the command that fixes it. While Ollama is down, the chat keeps what you type but holds Send, the quick buttons and the Prep actions, and frees them once Ollama answers. With Prep on HailIQ, the chat doesn't wait for Ollama.
 
 LoreIQ won't start when its port is taken, for example by a LoreIQ already running: stop the other one first, so the Mac and a phone reach the same server.
 
@@ -143,11 +144,42 @@ To turn Ollama on and off without opening LoreIQ, make a macOS Shortcut from `sc
 
 Each run starts Ollama if it's stopped and stops it if it's running. While LoreIQ is open, the script asks LoreIQ to do it, so Settings can still stop that Ollama later. Without LoreIQ, it runs `ollama serve` in the background, and the next run stops it. It also stops a `brew services` Ollama or quits the Ollama app, when Ollama is on its usual port (11434). It only acts on the Ollama at `LOREIQ_OLLAMA_URL`, which must be on this Mac. The first run may ask for permission to run scripts: allow it under **Shortcuts › Settings › Advanced**. If LoreIQ runs on another port, or Ollama somewhere else on this Mac, set `LOREIQ_PORT` or `LOREIQ_OLLAMA_URL` at the start of the action's text, for example `LOREIQ_PORT=8100 /Users/you/LoreIQ/scripts/toggle-ollama.sh`.
 
+### HailIQ: replies from hosted models
+
+Ollama on your own computer writes every reply unless you choose otherwise. If its models are too slow for the table, LoreIQ can get replies through [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway. HailIQ picks a hosted model, moves to the next one when a free tier runs out, and keeps the providers' keys on its own server, so LoreIQ holds only its own HailIQ key.
+
+To set it up:
+
+1. Run HailIQ and add an app for LoreIQ in its dashboard, which gives you a key. To use paid models, allow paid use for that app there; setting it a monthly cap is a good idea.
+2. Put HailIQ's address (ending in `/v1`) and the key in `.env`, then restart LoreIQ:
+
+   ```bash
+   HAILIQ_BASE_URL=http://your-hailiq-server:8080/v1
+   HAILIQ_KEY=your-key
+   ```
+
+3. In **Settings** on the Mac, or in the Obsidian plugin's settings, set **Answered by** to HailIQ for Live, Prep or both, and pick the HailIQ alias each uses (`fast` for Live and `smart` for Prep to start with).
+
+![Settings with HailIQ set up and answering, with the paid replies and privacy choices](docs/media/screen-settings-hailiq.webp)
+
+**What leaves your computer.** With a mode on HailIQ, each of its requests sends your message, the chat so far and the campaign notes that match, **DM-only notes included**, to HailIQ and on to a hosted model. Prep's requests include the ones that title your chats, and everything the Obsidian plugin asks for, such as the text of a note you ask it to edit. LoreIQ says so and asks once before it turns HailIQ on. Searching your lore always uses Ollama, so the search index stays on your computer. With no address and key set, or with both modes on Ollama, no notes are sent anywhere.
+
+Two choices go with every HailIQ reply:
+
+| Choice | Options |
+| --- | --- |
+| **Paid replies** | **Free only** (the default): only free models answer, so replies never cost money. **Free first:** a paid model answers when no free one can. **Paid:** paid models answer. |
+| **Who may answer** | **Any provider** (the default), including free ones that may keep what's sent or train their models on it. **Only providers that don't train on it**, by their terms. |
+
+**When HailIQ fails,** Ollama answers instead, so keep Ollama's models installed. That covers HailIQ being unreachable, refusing the request, or sending no text within 10 seconds (Live) or 30 seconds (Prep). Once text has started, LoreIQ shows the error instead of switching partway.
+
+A badge under each reply says who wrote it, such as **HailIQ · groq** or **Ollama**, with the model's name on hover. If Ollama stepped in, a line beside the badge says why.
+
 ### The Obsidian plugin
 
 <!-- GIF: the chat panel citing a note (docs/media/flow-obsidian.webp), added once Bob approves it -->
 
-The plugin puts the Co-DM in Obsidian's sidebar, next to the notes it reads. It works on desktop Obsidian 1.15 or later, on the Mac where LoreIQ runs, and talks only to the LoreIQ server at the address in its settings (`http://127.0.0.1:8000` by default). It never calls a model or reads your vault itself: LoreIQ does both, so the plugin's answers match the web app's.
+The plugin puts the Co-DM in Obsidian's sidebar, next to the notes it reads. It works on desktop Obsidian 1.15 or later, on the Mac where LoreIQ runs, and talks only to the LoreIQ server at the address in its settings (`http://127.0.0.1:8000` by default). It never calls a model or reads your vault itself: LoreIQ does both, so the plugin's answers match the web app's. Its settings page has the same [HailIQ](#hailiq-replies-from-hosted-models) choices as LoreIQ's Settings, and changing one changes the other.
 
 To install it:
 
@@ -177,7 +209,7 @@ The file keeps the notes imported from an Obsidian vault, but not the vault's fo
 
 ### Settings
 
-LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it's started from. The models and keep-alives are only defaults: a choice made on the Settings screen wins, until **Reset to default** there.
+LoreIQ reads the environment variables below, or a `.env` file in the folder it's started from. The models and keep-alives are only defaults: a choice made on the Settings screen wins, until **Reset to default** there.
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
@@ -192,6 +224,8 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 | `LOREIQ_EMBED_MODEL` | `embeddinggemma` | The Ollama model that embeds lore for search; changing it re-embeds every note once |
 | `LOREIQ_PREP_NUM_CTX` | `8192` | Prep's context window in tokens: room for the persona, the lore and the conversation |
 | `LOREIQ_LIVE_NUM_CTX` | `4096` | Live's context window in tokens: a short prompt reads faster |
+| `HAILIQ_BASE_URL` | Not set | [HailIQ's](#hailiq-replies-from-hosted-models) address, ending in `/v1`. Without it and the key, every reply comes from Ollama |
+| `HAILIQ_KEY` | Not set | LoreIQ's app key for HailIQ. LoreIQ never shows or logs it |
 | `LOREIQ_DATA_DIR` | Your system's app-data folder | Where LoreIQ keeps its data |
 | `LOREIQ_UI_DIR` | `web/dist` | The built web UI to serve |
 | `LOREIQ_LOG_LEVEL` | `info` | Log detail: `debug`, `info`, `warning`, `error` or `critical` |
@@ -201,7 +235,7 @@ LoreIQ reads `LOREIQ_*` environment variables, or a `.env` file in the folder it
 ```bash
 npm run dev        # API with auto-reload on :8000, Vite dev server on :5173
 npm test           # Python, web and Obsidian plugin unit tests
-npm run test:e2e   # end-to-end tests (Playwright, against a fake Ollama)
+npm run test:e2e   # end-to-end tests (Playwright, against a fake Ollama and a fake HailIQ)
 ```
 
 Open <http://127.0.0.1:5173> while `npm run dev` runs. Ctrl+C stops both servers. The first E2E run needs the Playwright browser: `npm --prefix web exec -- playwright install chromium`.
