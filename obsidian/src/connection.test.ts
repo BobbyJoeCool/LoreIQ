@@ -102,6 +102,32 @@ describe('checkConnection', () => {
     expect(statusBarText(connection)).toBe('LoreIQ: Ollama off')
   })
 
+  it('is ready with a warning when HailIQ answers and Ollama is off', async () => {
+    const off = { reachable: false, prep_model_installed: false, embed_model_installed: false }
+    const connection = await checkConnection(
+      SERVER,
+      VAULT,
+      null,
+      up([campaign(3, 'Zaonus')], { ...status(off), prep_provider: 'hailiq' }),
+    )
+
+    expect(connection).toMatchObject({ kind: 'ready', campaign: { id: 3, name: 'Zaonus' } })
+    expect(connection.message).toContain("HailIQ is answering, but Ollama isn't running.")
+    expect(connection.message).not.toContain('ollama pull')
+    expect(statusBarText(connection)).toBe('LoreIQ: Zaonus ⚠')
+  })
+
+  it('says Ollama is off when only Live is on HailIQ, which the plugin never uses', async () => {
+    const connection = await checkConnection(
+      SERVER,
+      VAULT,
+      null,
+      up([campaign(3, 'Zaonus')], { ...status({ reachable: false }), live_provider: 'hailiq' }),
+    )
+
+    expect(connection.kind).toBe('ollama-off')
+  })
+
   it('says no campaign uses the vault, and offers to open LoreIQ', async () => {
     const connection = await checkConnection(SERVER, VAULT, null, up([]))
 

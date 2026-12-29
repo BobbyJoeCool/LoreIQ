@@ -89,7 +89,18 @@ The development vault has a Person template in `Templates/`, its guide in `Templ
 - [ ] Press **Fill template** again, type "make her a smuggler" in the box and press **Fill**: the proposal takes it into account.
 - [ ] In the live campaign vault, against the real server: add `template: <name>` to a template, write its guide in `Templates/Guides/`, make a note from it, and fill it out. Note anything the Co-DM got wrong.
 
-## 7. When something fails
+## 7. HailIQ
+
+Needs a HailIQ server with an app for LoreIQ. The test server reads `HAILIQ_BASE_URL` and `HAILIQ_KEY` from `.env`; to start without them, put `HAILIQ_KEY=` before the start command. Keep **Paid replies** on **Free only** unless you mean to spend money.
+
+- [ ] Without the key: Settings → LoreIQ says HailIQ isn't set up, and how to set it up.
+- [ ] Stop the test server and press **Check again**: it says LoreIQ isn't running. Start it with the key and press it again: the choices show, and HailIQ is answering.
+- [ ] Set **Prep: answered by** to HailIQ. A dialog says DM-only notes are included. **Cancel**, and the choice is back on Ollama. Do it again and press **Turn on HailIQ**; then Live switches without asking.
+- [ ] LoreIQ's own Settings page shows the same choices. Change the privacy choice there, reopen Obsidian's settings, and the change shows.
+- [ ] Send a chat message, run **Continue here**, **Suggest an edit** and **Fill out the template**: each one answers, and HailIQ's log shows a request for each.
+- [ ] Quit Ollama and click the status bar: it reads **LoreIQ: Vellmark ⚠**, the notice says HailIQ is answering without Ollama, and the chat still works. Start Ollama again, and set both modes back to Ollama.
+
+## 8. When something fails
 
 - [ ] Quit Ollama. The status bar says Ollama isn't running after a click. Send a chat message: the problem line says Ollama can't be reached, and the message comes back to the box. **Continue here** and a quick button show a notice and add nothing to the note. Start Ollama again.
 - [ ] Stop the test server mid-reply in the panel: the reply is marked as broken off, and a click on the status bar says LoreIQ isn't running.

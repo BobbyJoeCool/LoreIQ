@@ -4,6 +4,31 @@
 /** Obsidian's additions to HTMLElement that the plugin uses, on a plain object. */
 export class FakeElement {
   text = ''
+  disabled = false
+  children: FakeElement[] = []
+  /** The settings drawn in this element, in order. */
+  settings: Setting[] = []
+  empty(): void {
+    this.children = []
+    this.settings = []
+  }
+  createEl(_tag: string, options: { text?: string; cls?: string } = {}): FakeElement {
+    const child = new FakeElement()
+    child.text = options.text ?? ''
+    if (options.cls) child.addClass(options.cls)
+    this.children.push(child)
+    return child
+  }
+  createDiv(options: { text?: string; cls?: string } = {}): FakeElement {
+    return this.createEl('div', options)
+  }
+  addEventListener(type: string, listener: () => void): void {
+    this.listeners.set(type, listener)
+  }
+  /** Every text in this element, for finding one wherever it's drawn. */
+  allText(): string {
+    return [this.text, ...this.children.map((child) => child.allText())].join(' ')
+  }
   classes = new Set<string>()
   attributes = new Map<string, string>()
   listeners = new Map<string, () => void>()
@@ -167,8 +192,80 @@ export class PluginSettingTab {
   constructor(_app: unknown, _plugin: unknown) {}
 }
 
+/** A dropdown that keeps its options; `pick` chooses one as the DM would. */
+export class FakeDropdown {
+  options = new Map<string, string>()
+  value = ''
+  disabled = false
+  focused = false
+  selectEl = { focus: () => void (this.focused = true) }
+  private listener: (value: string) => void = () => {}
+  addOption(value: string, label: string): this {
+    this.options.set(value, label)
+    return this
+  }
+  setValue(value: string): this {
+    this.value = value
+    return this
+  }
+  setDisabled(disabled: boolean): this {
+    this.disabled = disabled
+    return this
+  }
+  onChange(listener: (value: string) => void): this {
+    this.listener = listener
+    return this
+  }
+  pick(value: string): void {
+    this.value = value
+    this.listener(value)
+  }
+}
+
+/** A button that keeps its text; `click` presses it. */
+export class FakeButton {
+  text = ''
+  click: () => void = () => {}
+  setButtonText(text: string): this {
+    this.text = text
+    return this
+  }
+  onClick(listener: () => void): this {
+    this.click = listener
+    return this
+  }
+}
+
+/** One row of a settings page, recorded on the element it's drawn in. */
 export class Setting {
-  constructor(_containerEl: unknown) {}
+  name = ''
+  desc = ''
+  dropdown: FakeDropdown | null = null
+  button: FakeButton | null = null
+  constructor(containerEl: FakeElement) {
+    containerEl.settings.push(this)
+  }
+  setName(name: string): this {
+    this.name = name
+    return this
+  }
+  setDesc(desc: string): this {
+    this.desc = desc
+    return this
+  }
+  setHeading(): this {
+    return this
+  }
+  addDropdown(build: (dropdown: FakeDropdown) => void): this {
+    this.dropdown = new FakeDropdown()
+    build(this.dropdown)
+    return this
+  }
+  addButton(build: (button: FakeButton) => void): this {
+    this.button = new FakeButton()
+    build(this.button)
+    return this
+  }
 }
 
 export class SuggestModal<T> {
@@ -194,10 +291,15 @@ export class Modal {
     this.app = app
     makeElements(this, MODAL_ELEMENTS)
   }
+  setTitle(_title: string): void {}
+  onOpen(): void {}
+  onClose(): void {}
   open(): void {
     Modal.opened.push(this)
   }
-  close(): void {}
+  close(): void {
+    this.onClose()
+  }
 }
 
 /** A Markdown view; the plugin checks views against it. */

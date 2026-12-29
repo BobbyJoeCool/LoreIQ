@@ -34,6 +34,7 @@ import {
   templatesFolder,
 } from './fill/template'
 import { TemplatePicker } from './fill/TemplatePicker'
+import type { PutJson } from './hailiq/settings'
 import type { GetJson } from './health'
 import { type LoreIQSettings, settingsFromData } from './settings'
 import { LoreIQSettingTab } from './settingsTab'
@@ -463,16 +464,35 @@ export default class LoreIQPlugin extends Plugin {
    * A one-off JSON GET. Obsidian's requestUrl isn't bound by CORS, which suits short calls;
    * streamed replies need fetch, and the server's CORS rule for Obsidian.
    */
-  getJson: GetJson = async (url) => {
-    const response = await requestUrl({ url, method: 'GET', throw: false })
-    let json: unknown = null
-    try {
-      json = response.json
-    } catch {
-      // Not JSON: the callers report that as "not LoreIQ".
-    }
-    return { status: response.status, json }
+  getJson: GetJson = async (url) => answerOf(await requestUrl({ url, method: 'GET', throw: false }))
+
+  /** A one-off PUT with a JSON body, for the settings LoreIQ keeps. */
+  putJson: PutJson = async (url, body) =>
+    answerOf(
+      await requestUrl({
+        url,
+        method: 'PUT',
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+        throw: false,
+      }),
+    )
+}
+
+/**
+ * A response's status and JSON.
+ *
+ * @param response - What requestUrl answered.
+ * @returns Both, with null for a body that isn't JSON (the callers report that as "not LoreIQ").
+ */
+function answerOf(response: { status: number; json: unknown }): { status: number; json: unknown } {
+  let json: unknown = null
+  try {
+    json = response.json // a getter, which throws when the body isn't JSON
+  } catch {
+    // Left null.
   }
+  return { status: response.status, json }
 }
 
 /** The pack's quick buttons from GET /api/pack's answer; none when it isn't one. */
