@@ -91,14 +91,18 @@ The development vault has a Person template in `Templates/`, its guide in `Templ
 
 ## 7. HailIQ
 
-Needs a HailIQ server with an app for LoreIQ. The test server reads `HAILIQ_BASE_URL` and `HAILIQ_KEY` from `.env`; to start without them, put `HAILIQ_KEY=` before the start command. Keep **Paid replies** on **Free only** unless you mean to spend money.
+This uses the tests' fake HailIQ, so nothing leaves the Mac and nothing costs money. Its replies start with the alias and choices it was sent, such as "HailIQ smart, free, open:".
 
-- [ ] Without the key: Settings → LoreIQ says HailIQ isn't set up, and how to set it up.
-- [ ] Stop the test server and press **Check again**: it says LoreIQ isn't running. Start it with the key and press it again: the choices show, and HailIQ is answering.
+1. In a second terminal, from the LoreIQ folder: `uv run uvicorn fake_hailiq:app --app-dir tests --port 8181`
+2. Start the test server with HailIQ turned off, whatever `.env` says: put `HAILIQ_KEY=` before the start command.
+
+- [ ] Settings → LoreIQ says HailIQ isn't set up, and how to set it up.
+- [ ] Stop the test server and press **Check again**: it says LoreIQ isn't running. Start it with `HAILIQ_BASE_URL=http://127.0.0.1:8181 HAILIQ_KEY=hq-fake-key` before the start command and press it again: the choices show, and HailIQ is answering.
 - [ ] Set **Prep: answered by** to HailIQ. A dialog says DM-only notes are included. **Cancel**, and the choice is back on Ollama. Do it again and press **Turn on HailIQ**; then Live switches without asking.
 - [ ] LoreIQ's own Settings page shows the same choices. Change the privacy choice there, reopen Obsidian's settings, and the change shows.
-- [ ] Send a chat message, run **Continue here**, **Suggest an edit** and **Fill out the template**: each one answers, and HailIQ's log shows a request for each.
-- [ ] Quit Ollama and click the status bar: it reads **LoreIQ: Vellmark ⚠**, the notice says HailIQ is answering without Ollama, and the chat still works. Start Ollama again, and set both modes back to Ollama.
+- [ ] Send a chat message and run **Continue here**: each reply starts with "HailIQ smart". Undo the second. **Suggest an edit** and **Fill out the template** propose text that starts the same way: reject both.
+- [ ] Quit Ollama and click the status bar: it reads **LoreIQ: Vellmark ⚠**, the notice says replies are set to come from HailIQ and Ollama isn't running, and the chat still works. Start Ollama again.
+- [ ] Stop the fake HailIQ and press **Check again**: it says HailIQ can't be reached, and a chat message is answered by Ollama. Set both modes back to Ollama.
 
 ## 8. When something fails
 

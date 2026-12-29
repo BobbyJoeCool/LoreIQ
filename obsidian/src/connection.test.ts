@@ -102,7 +102,7 @@ describe('checkConnection', () => {
     expect(statusBarText(connection)).toBe('LoreIQ: Ollama off')
   })
 
-  it('is ready with a warning when HailIQ answers and Ollama is off', async () => {
+  it('is ready with a warning when Prep is on HailIQ and Ollama is off', async () => {
     const off = { reachable: false, prep_model_installed: false, embed_model_installed: false }
     const connection = await checkConnection(
       SERVER,
@@ -112,7 +112,7 @@ describe('checkConnection', () => {
     )
 
     expect(connection).toMatchObject({ kind: 'ready', campaign: { id: 3, name: 'Zaonus' } })
-    expect(connection.message).toContain("HailIQ is answering, but Ollama isn't running.")
+    expect(connection.message).toContain("Replies are set to come from HailIQ, but Ollama isn't running.")
     expect(connection.message).not.toContain('ollama pull')
     expect(statusBarText(connection)).toBe('LoreIQ: Zaonus ⚠')
   })

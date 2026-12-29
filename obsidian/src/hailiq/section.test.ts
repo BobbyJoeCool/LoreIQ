@@ -23,14 +23,30 @@ class Server {
   hold: Promise<void> | null = null
   puts: [path: string, body: unknown][] = []
 
+  /**
+   * Answer a GET.
+   *
+   * @param url - Any address; only its path counts.
+   * @returns HailIQ's state, or a copy of the settings, with status 200.
+   * @throws Error while `down`, as requestUrl does when nothing answers.
+   */
   get = async (url: string) => {
     if (this.down) throw new Error('ECONNREFUSED')
-    const path = url.slice(SERVER.length)
-    return { status: 200, json: path === '/api/hailiq' ? this.state : structuredClone(this.settings) }
+    const isState = new URL(url).pathname === '/api/hailiq'
+    return { status: 200, json: isState ? this.state : structuredClone(this.settings) }
   }
 
+  /**
+   * Answer a PUT. It's recorded in `puts` at once; then it waits for `hold`, and only then changes
+   * the settings.
+   *
+   * @param url - The address; `puts` keeps it whole when it isn't SERVER's.
+   * @param body - The change.
+   * @returns The new settings, or a 422 with `refusal` as a returned status, not a throw.
+   * @throws Error while `down`, as requestUrl does when nothing answers.
+   */
   put = async (url: string, body: unknown) => {
-    const path = url.slice(SERVER.length)
+    const path = url.replace(SERVER, '')
     this.puts.push([path, body])
     await this.hold
     if (this.down) throw new Error('ECONNREFUSED')
@@ -46,13 +62,14 @@ class Server {
 
 let server: Server
 let el: FakeElement
+let address: string
 let providerChanged: ReturnType<typeof vi.fn<() => void>>
 
 /** The section, loaded from the server. */
 async function shown(): Promise<HailIQSection> {
   const deps: SectionDeps = {
     app: {} as never,
-    serverUrl: () => SERVER,
+    serverUrl: () => address,
     get: server.get,
     put: server.put,
     onProviderChange: providerChanged,
@@ -85,6 +102,7 @@ function dialog() {
 
 beforeEach(() => {
   server = new Server()
+  address = SERVER
   el = new FakeElement()
   providerChanged = vi.fn<() => void>()
   Modal.opened.length = 0
@@ -162,6 +180,24 @@ describe('the HailIQ section', () => {
     expect(dropdown('Prep: HailIQ alias').options.get('cheap')).toBe('cheap (not in HailIQ)')
   })
 
+  it.each([
+    ['a proxy page', 200, null],
+    ['a gateway error', 502, null],
+  ])('still shows the choices when HailIQ’s state is %s', async (_what, status, json) => {
+    const get = server.get
+    server.get = async (url) => (url.endsWith('/api/hailiq') ? { status, json: json as never } : get(url))
+    await shown()
+
+    expect(row('HailIQ')!.desc).toContain("LoreIQ couldn't check HailIQ.")
+    expect(dropdown('Paid replies').value).toBe('free')
+  })
+
+  it('doesn’t call a page that isn’t settings an old LoreIQ', async () => {
+    server.get = async () => ({ status: 200, json: null as never })
+    await shown()
+    expect(row('HailIQ')!.desc).toBe("LoreIQ couldn't load its settings (HTTP 200).")
+  })
+
   it('drops a load the page no longer wants', async () => {
     const section = await shown()
     const loading = section.load()
@@ -179,6 +215,7 @@ describe('changing a choice', () => {
 
     dropdown('Paid replies').pick('paid')
     expect(dropdown('Who may answer').disabled).toBe(true)
+    expect(row('HailIQ')!.button!.disabled).toBe(true)
     await settle()
     expect(row('Paid replies')!.desc).toContain('every reply can cost money')
     expect(dropdown('Paid replies').focused).toBe(true)
@@ -212,6 +249,18 @@ describe('changing a choice', () => {
     expect(el.allText()).toContain("Couldn't save: LoreIQ isn't answering.")
   })
 
+  it('goes to the server the choices came from, whatever the address is now', async () => {
+    const section = await shown()
+    address = 'http://127.0.0.1:9000'
+    dropdown('Paid replies').pick('paid')
+    await settle()
+    expect(server.puts).toEqual([['/api/hailiq-settings', { paid_replies: 'paid' }]])
+
+    section.forget()
+    expect(row('Paid replies')).toBeUndefined()
+    expect(row('HailIQ')!.desc).toBe('Checking…')
+  })
+
   it('goes back to Ollama without asking, and checks the connection again', async () => {
     server.settings.hailiq.confirmed = true
     server.settings.prep.provider = 'hailiq'
@@ -227,9 +276,60 @@ describe('changing a choice', () => {
 })
 
 describe('turning HailIQ on the first time', () => {
+  it('asks with the privacy choice as it is now, not as the page loaded it', async () => {
+    await shown()
+    server.settings.hailiq.privacy = 'no-train' // changed in the web app
+    dropdown('Prep: answered by').pick('hailiq')
+    await settle()
+
+    expect(dialog().text).toContain("only providers that don't train on it")
+    expect(dropdown('Who may answer').value).toBe('no-train')
+  })
+
+  it('asks again when the privacy choice changes while the question is open', async () => {
+    server.settings.hailiq.privacy = 'no-train'
+    await shown()
+    dropdown('Prep: answered by').pick('hailiq')
+    await settle()
+    const asked = dialog()
+    server.settings.hailiq.privacy = 'open'
+    asked.confirm.click()
+    await settle()
+
+    expect(server.puts).toEqual([])
+    const text = asked.modal.contentEl.allText()
+    expect(text).toContain('any provider')
+    expect(text).toContain('Who may answer was just changed')
+
+    asked.modal.contentEl.children.at(-1)!.children[1].click()
+    await settle()
+    expect(dropdown('Prep: answered by').value).toBe('hailiq')
+  })
+
+  it('doesn’t ask when it was confirmed in the web app meanwhile', async () => {
+    await shown()
+    server.settings.hailiq.confirmed = true
+    dropdown('Live: answered by').pick('hailiq')
+    await settle()
+
+    expect(Modal.opened).toHaveLength(0)
+    expect(server.puts).toEqual([['/api/model-settings/live', { provider: 'hailiq' }]])
+  })
+
+  it('closes the question when the server’s address changes', async () => {
+    const section = await shown()
+    dropdown('Live: answered by').pick('hailiq')
+    await settle()
+    const closed = vi.spyOn(dialog().modal, 'onClose')
+    section.forget()
+    expect(closed).toHaveBeenCalledOnce()
+    expect(server.puts).toEqual([])
+  })
+
   it('asks once, for both modes', async () => {
     await shown()
     dropdown('Prep: answered by').pick('hailiq')
+    await settle()
     expect(server.puts).toEqual([])
     const asked = dialog()
     expect(asked.text).toContain('That includes DM-only notes.')
@@ -252,6 +352,7 @@ describe('turning HailIQ on the first time', () => {
   it('changes nothing when it’s cancelled', async () => {
     await shown()
     dropdown('Live: answered by').pick('hailiq')
+    await settle()
     dialog().cancel.click()
 
     expect(server.puts).toEqual([])
@@ -262,6 +363,7 @@ describe('turning HailIQ on the first time', () => {
   it('can’t be cancelled while it’s being saved', async () => {
     await shown()
     dropdown('Live: answered by').pick('hailiq')
+    await settle()
     const asked = dialog()
     let release = () => {}
     server.hold = new Promise((resolve) => (release = resolve))
@@ -281,6 +383,7 @@ describe('turning HailIQ on the first time', () => {
   it('stays open with the reason when it isn’t saved', async () => {
     await shown()
     dropdown('Live: answered by').pick('hailiq')
+    await settle()
     const asked = dialog()
     server.refusal = 'No.'
     asked.confirm.click()

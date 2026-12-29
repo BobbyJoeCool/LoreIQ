@@ -19,7 +19,7 @@ describe("Obsidian's own elements survive our constructors", () => {
   })
 
   it.each(MODAL_ELEMENTS)('the HailIQ confirmation keeps %s', (name) => {
-    const modal = new ConfirmHailIQModal({} as never, {} as never, async () => {}, () => {})
+    const modal = new ConfirmHailIQModal({} as never, {} as never, async () => null, () => {})
     expect(Reflect.get(modal, name)).toBeDefined()
   })
 })

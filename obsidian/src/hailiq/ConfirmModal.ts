@@ -5,8 +5,8 @@ import { type App, Modal } from 'obsidian'
 import { type HailIQSettings, PRIVACY } from './settings'
 
 export class ConfirmHailIQModal extends Modal {
-  private readonly settings: HailIQSettings
-  private readonly turnOn: () => Promise<void>
+  private settings: HailIQSettings
+  private readonly turnOn: (shown: HailIQSettings) => Promise<HailIQSettings | null>
   private readonly onCancel: () => void
   private saving = false
   private confirmed = false
@@ -14,10 +14,17 @@ export class ConfirmHailIQModal extends Modal {
   /**
    * @param app - Obsidian's app.
    * @param settings - The saved choices, so the dialog says who may see the notes.
-   * @param turnOn - Saves the switch; rejects with a message for the DM when it can't.
+   * @param turnOn - Saves the switch, given the choices the DM was shown. Resolves to null once
+   *   saved, or to the current choices when who may see the notes has changed since: the DM is
+   *   asked again. Rejects with a message for the DM when it can't save.
    * @param onCancel - Called when the dialog closes with nothing changed.
    */
-  constructor(app: App, settings: HailIQSettings, turnOn: () => Promise<void>, onCancel: () => void) {
+  constructor(
+    app: App,
+    settings: HailIQSettings,
+    turnOn: (shown: HailIQSettings) => Promise<HailIQSettings | null>,
+    onCancel: () => void,
+  ) {
     super(app)
     this.settings = settings
     this.turnOn = turnOn
@@ -27,7 +34,17 @@ export class ConfirmHailIQModal extends Modal {
   /** Draw the question and its two buttons. */
   onOpen(): void {
     this.setTitle('Send notes to HailIQ?')
+    this.draw('')
+  }
+
+  /**
+   * Draw the question for the choices as they are now.
+   *
+   * @param message - Shown above the buttons; empty for none.
+   */
+  private draw(message: string): void {
     const { contentEl } = this
+    contentEl.empty()
     const privacy = PRIVACY[this.settings.privacy]
     contentEl.createEl('p', {
       text: 'With HailIQ on, each reply sends your message, the chat so far and the campaign notes that match it to models on the internet. That includes DM-only notes.',
@@ -38,7 +55,7 @@ export class ConfirmHailIQModal extends Modal {
     contentEl.createEl('p', {
       text: 'LoreIQ asks this once, for Live and Prep together. Either can go back to Ollama any time.',
     })
-    const problem = contentEl.createEl('p', { cls: 'loreiq-hailiq-problem' })
+    const problem = contentEl.createEl('p', { text: message, cls: 'loreiq-hailiq-problem' })
     const buttons = contentEl.createDiv({ cls: 'modal-button-container' })
     const cancel = buttons.createEl('button', { text: 'Cancel' })
     const confirm = buttons.createEl('button', { text: 'Turn on HailIQ', cls: 'mod-cta' })
@@ -58,8 +75,13 @@ export class ConfirmHailIQModal extends Modal {
     problem.setText('')
     for (const button of buttons) button.disabled = true
     try {
-      await this.turnOn()
-      this.confirmed = true
+      const changed = await this.turnOn(this.settings)
+      if (changed) {
+        this.settings = changed
+        this.draw('Who may answer was just changed in LoreIQ. Check it above before turning HailIQ on.')
+      } else {
+        this.confirmed = true
+      }
     } catch (error) {
       problem.setText(`Couldn't save: ${(error as Error).message}`)
       for (const button of buttons) button.disabled = false

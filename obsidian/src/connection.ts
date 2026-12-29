@@ -33,9 +33,10 @@ export type Connection =
 const OLLAMA_OFF =
   "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then check again."
 
-/** Prep, which every plugin request uses, is on HailIQ and works without Ollama; this is what's missing. */
+/** Prep, which every plugin request uses, is on HailIQ and can work without Ollama; this is what's missing.
+ *  Whether HailIQ answers isn't checked here, so it isn't claimed. */
 const HAILIQ_ONLY =
-  "HailIQ is answering, but Ollama isn't running. Nothing can step in if HailIQ fails, and lore is found by names and keywords only. To fix that, open the Ollama app (or run `ollama serve`)."
+  "Replies are set to come from HailIQ, but Ollama isn't running. Nothing can step in if HailIQ fails, and lore is found by names and keywords only. To fix that, open the Ollama app (or run `ollama serve`)."
 
 function isStatus(value: unknown): value is Status {
   if (typeof value !== 'object' || value === null) return false

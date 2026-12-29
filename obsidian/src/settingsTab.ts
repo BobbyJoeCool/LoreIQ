@@ -59,7 +59,10 @@ export class LoreIQSettingTab extends PluginSettingTab {
             const changed = check.url !== this.plugin.settings.serverUrl
             this.plugin.settings.serverUrl = check.url
             await this.plugin.saveSettings()
-            if (changed) this.refreshSoon()
+            if (!changed) return
+            // The choices on screen are the old server's: off the page before anyone edits them.
+            this.hailiq?.forget()
+            this.refreshSoon()
           }),
       )
       .addButton((button) =>

@@ -18,7 +18,8 @@ export type PutJson = (url: string, body: unknown) => Promise<{ status: number; 
 
 /** What the section shows: the settings, or why there are none. */
 export type Loaded =
-  | { kind: 'ready'; settings: ModelSettings; state: HailIQState }
+  // serverUrl: where these came from, so a change never goes to another server.
+  | { kind: 'ready'; serverUrl: string; settings: ModelSettings; state: HailIQState }
   | { kind: 'not-set-up'; message: string }
   | { kind: 'unavailable'; message: string }
 
@@ -66,6 +67,41 @@ function isModelSettings(value: unknown): value is ModelSettings {
 }
 
 /**
+ * Whether an answer is HailIQ's state.
+ *
+ * @param value - The decoded JSON.
+ * @returns True when the section can show it.
+ */
+function isHailIQState(value: unknown): value is HailIQState {
+  const state = value as Partial<HailIQState> | null
+  return typeof state?.state === 'string' && Array.isArray(state.aliases)
+}
+
+/**
+ * Load the saved settings alone, without asking HailIQ anything.
+ *
+ * @param serverUrl - The LoreIQ server.
+ * @param get - Makes the request.
+ * @returns The settings.
+ * @throws Error with a message for the DM when they can't be loaded.
+ */
+export async function loadSettings(serverUrl: string, get: GetJson): Promise<ModelSettings> {
+  let response: { status: number; json: unknown }
+  try {
+    response = await get(`${serverUrl}/api/model-settings`)
+  } catch {
+    throw new Error(`LoreIQ isn't running at ${serverUrl}. Start it to see and change these settings.`)
+  }
+  const { status, json } = response
+  if (status === 200 && isModelSettings(json)) return json
+  // Settings without HailIQ's are an older LoreIQ's; anything else isn't settings at all.
+  if (status === 200 && typeof json === 'object' && json !== null && 'prep' in json) {
+    throw new Error('This LoreIQ has no HailIQ settings. Update it to 1.2 or later.')
+  }
+  throw new Error(errorMessage(json, `LoreIQ couldn't load its settings (HTTP ${status}).`))
+}
+
+/**
  * Load the settings, and whether HailIQ answers. Asks LoreIQ, which asks HailIQ; no notes are sent.
  *
  * @param serverUrl - The LoreIQ server.
@@ -73,28 +109,21 @@ function isModelSettings(value: unknown): value is ModelSettings {
  * @returns The settings, or why they can't be shown. Never throws.
  */
 export async function loadHailIQ(serverUrl: string, get: GetJson): Promise<Loaded> {
-  let settings: { status: number; json: unknown }
-  let state: { status: number; json: unknown }
+  // Both at once: HailIQ may take a few seconds to say it's down.
+  const asked = get(`${serverUrl}/api/hailiq`).catch(() => null)
+  let settings: ModelSettings
   try {
-    ;[settings, state] = await Promise.all([
-      get(`${serverUrl}/api/model-settings`),
-      get(`${serverUrl}/api/hailiq`),
-    ])
-  } catch {
-    return {
-      kind: 'unavailable',
-      message: `LoreIQ isn't running at ${serverUrl}. Start it to see and change these settings.`,
-    }
+    settings = await loadSettings(serverUrl, get)
+  } catch (error) {
+    return { kind: 'unavailable', message: (error as Error).message }
   }
-  if (settings.status !== 200) {
-    const fallback = `LoreIQ couldn't load its settings (HTTP ${settings.status}).`
-    return { kind: 'unavailable', message: errorMessage(settings.json, fallback) }
-  }
-  if (!isModelSettings(settings.json) || state.status !== 200) {
-    return { kind: 'unavailable', message: 'This LoreIQ has no HailIQ settings. Update it to 1.2 or later.' }
-  }
-  if (!settings.json.hailiq.ready) return { kind: 'not-set-up', message: NOT_SET_UP }
-  return { kind: 'ready', settings: settings.json, state: state.json as HailIQState }
+  if (!settings.hailiq.ready) return { kind: 'not-set-up', message: NOT_SET_UP }
+  const answer = await asked
+  const state: HailIQState =
+    answer?.status === 200 && isHailIQState(answer.json)
+      ? answer.json
+      : { state: 'error', message: "LoreIQ couldn't check HailIQ.", aliases: [] }
+  return { kind: 'ready', serverUrl, settings, state }
 }
 
 /**

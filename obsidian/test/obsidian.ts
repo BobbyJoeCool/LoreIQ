@@ -225,6 +225,11 @@ export class FakeDropdown {
 /** A button that keeps its text; `click` presses it. */
 export class FakeButton {
   text = ''
+  disabled = false
+  setDisabled(disabled: boolean): this {
+    this.disabled = disabled
+    return this
+  }
   click: () => void = () => {}
   setButtonText(text: string): this {
     this.text = text

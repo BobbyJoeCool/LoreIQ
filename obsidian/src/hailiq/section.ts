@@ -1,12 +1,14 @@
 // The HailIQ part of the plugin's settings page (#132): who answers in Live and Prep, the alias, and
 // the paid replies and privacy choices. All of it is the server's, shared with the web app.
 
-import { type App, type DropdownComponent, Setting } from 'obsidian'
+import { type App, type ButtonComponent, type DropdownComponent, Setting } from 'obsidian'
 import type { GetJson } from '../health'
 import { ConfirmHailIQModal } from './ConfirmModal'
 import {
   aliasChoices,
+  type HailIQSettings,
   loadHailIQ,
+  loadSettings,
   type Loaded,
   type Mode,
   type ModelSettings,
@@ -39,6 +41,8 @@ export class HailIQSection {
   /** Counts loads, so one overtaken by a newer load (a new address) can't show its result. */
   private loads = 0
   private dropdowns = new Map<string, DropdownComponent>()
+  private checkAgain: ButtonComponent | null = null
+  private confirming: ConfirmHailIQModal | null = null
   private problem: string | null = null
 
   /**
@@ -52,13 +56,24 @@ export class HailIQSection {
 
   /** Ask LoreIQ for the settings and show them. Each opening of the page does, so changes made in the web app show. */
   async load(): Promise<void> {
-    const load = ++this.loads
-    this.loaded = null
-    this.problem = null
-    this.draw()
+    this.forget()
+    const load = this.loads
     const loaded = await loadHailIQ(this.deps.serverUrl(), this.deps.get)
     if (load !== this.loads) return
     this.loaded = loaded
+    this.draw()
+  }
+
+  /**
+   * Take the choices off the page, with any open confirmation: they're another server's once the
+   * address changes. Results still on their way are dropped too.
+   */
+  forget(): void {
+    this.loads++
+    this.loaded = null
+    this.problem = null
+    this.confirming?.close()
+    this.confirming = null
     this.draw()
   }
 
@@ -71,15 +86,17 @@ export class HailIQSection {
   private draw(): void {
     this.el.empty()
     this.dropdowns.clear()
+    this.checkAgain = null
     const heading = new Setting(this.el).setName('HailIQ').setHeading()
     const { loaded } = this
     if (loaded === null) {
       heading.setDesc('Checking…')
       return
     }
-    heading.addButton((button) =>
-      button.setButtonText('Check again').onClick(() => void this.load()),
-    )
+    heading.addButton((button) => {
+      this.checkAgain = button
+      button.setButtonText('Check again').onClick(() => void this.load())
+    })
     if (loaded.kind !== 'ready') {
       heading.setDesc(loaded.message)
       return
@@ -133,7 +150,7 @@ export class HailIQSection {
         dropdown
           .setValue(current.alias)
           .setDisabled(state.state !== 'ok') // no list to pick from
-          .onChange((alias) => void this.save(`${mode}.alias`, () => this.saveMode(mode, { alias })))
+          .onChange((alias) => void this.save(`${mode}.alias`, (url) => saveMode(url, mode, { alias }, this.deps.put)))
       })
   }
 
@@ -161,9 +178,7 @@ export class HailIQSection {
           .setValue(current)
           .onChange(
             (value) =>
-              void this.save(field, () =>
-                saveHailIQ(this.deps.serverUrl(), { [field]: value }, this.deps.put),
-              ),
+              void this.save(field, (url) => saveHailIQ(url, { [field]: value }, this.deps.put)),
           )
       })
   }
@@ -176,47 +191,75 @@ export class HailIQSection {
    * @param provider - Who should answer.
    */
   private pickProvider(settings: ModelSettings, mode: Mode, provider: 'ollama' | 'hailiq'): void {
-    const key = `${mode}.provider`
-    if (provider === 'ollama' || settings.hailiq.confirmed) {
-      void this.save(key, () => this.saveMode(mode, { provider })).then((saved) => {
-        if (saved) this.deps.onProviderChange()
-      })
+    if (provider === 'hailiq' && !settings.hailiq.confirmed) {
+      void this.confirm(mode)
       return
     }
-    const turnOn = async () => {
-      this.show(await this.saveMode(mode, { provider, confirm_hailiq: true }), key)
-      this.deps.onProviderChange()
-    }
-    // Cancelled: draw again, so the dropdown goes back to Ollama.
-    new ConfirmHailIQModal(this.deps.app, settings.hailiq, turnOn, () => this.draw()).open()
+    void this.save(`${mode}.provider`, async (url) => {
+      const saved = await saveMode(url, mode, { provider }, this.deps.put)
+      this.deps.onProviderChange() // even if the page has closed: the status bar shows it too
+      return saved
+    })
   }
 
   /**
-   * Save a mode's change on the server.
+   * Ask before HailIQ is turned on for the first time. The choices may have changed in the web app
+   * since the page opened, so they're loaded again before asking, and once more before saving: the
+   * DM agrees only to what's really in force.
    *
-   * @param mode - The mode.
-   * @param change - The fields to change.
-   * @returns The whole new settings.
-   * @throws Error with a message for the DM when it isn't saved.
+   * @param mode - The mode to switch to HailIQ.
    */
-  private saveMode(mode: Mode, change: Parameters<typeof saveMode>[2]): Promise<ModelSettings> {
-    return saveMode(this.deps.serverUrl(), mode, change, this.deps.put)
+  private async confirm(mode: Mode): Promise<void> {
+    const key = `${mode}.provider`
+    if (!(await this.save(key, (url) => loadSettings(url, this.deps.get)))) return
+    if (this.loaded?.kind !== 'ready') return
+    const { serverUrl, settings } = this.loaded
+    if (settings.hailiq.confirmed) {
+      this.pickProvider(settings, mode, 'hailiq') // confirmed in the web app meanwhile
+      return
+    }
+    const load = this.loads
+    const turnOn = async (shown: HailIQSettings) => {
+      const now = await loadSettings(serverUrl, this.deps.get)
+      if (now.hailiq.privacy !== shown.privacy) {
+        if (load === this.loads) this.show(now, key)
+        return now.hailiq
+      }
+      const change = { provider: 'hailiq', confirm_hailiq: true } as const
+      const saved = await saveMode(serverUrl, mode, change, this.deps.put)
+      if (load === this.loads) this.show(saved, key)
+      this.deps.onProviderChange()
+      this.confirming = null
+      return null
+    }
+    const cancelled = () => {
+      this.confirming = null
+      this.draw() // so the dropdown goes back to Ollama
+    }
+    this.confirming = new ConfirmHailIQModal(this.deps.app, settings.hailiq, turnOn, cancelled)
+    this.confirming.open()
   }
 
   /**
-   * Run a save with every dropdown off, then show the new settings, or the old ones and why.
+   * Run a request with every control off, then show the new settings, or the old ones and why not.
+   * Check again is off too: an answer from before the change could overwrite the one after it.
    *
    * @param key - The dropdown that changed, which gets the focus back.
-   * @param request - Makes the change.
-   * @returns Whether it was saved.
+   * @param request - Makes the request, to the server the page's choices came from.
+   * @returns Whether it worked and the page still shows that server.
    */
-  private async save(key: string, request: () => Promise<ModelSettings>): Promise<boolean> {
+  private async save(
+    key: string,
+    request: (serverUrl: string) => Promise<ModelSettings>,
+  ): Promise<boolean> {
+    if (this.loaded?.kind !== 'ready') return false
     const load = this.loads
     for (const dropdown of this.dropdowns.values()) dropdown.setDisabled(true)
+    this.checkAgain?.setDisabled(true)
     try {
-      const settings = await request()
+      const settings = await request(this.loaded.serverUrl)
       if (load === this.loads) this.show(settings, key)
-      return true
+      return load === this.loads
     } catch (error) {
       if (load === this.loads) {
         this.problem = `Couldn't save: ${(error as Error).message}`
