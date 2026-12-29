@@ -3,6 +3,7 @@
 // reply at a time; Stop keeps what arrived. A request that fails puts nothing in the note and says
 // why in a notice.
 
+import { tellFallback } from '../chat/answer'
 import type { ChatEvent } from '../chat/api'
 import { ChatError, isAbort, streamContinue, streamQuick } from '../chat/api'
 import { problemText } from '../chat/messages'
@@ -112,7 +113,8 @@ export class Writer {
         'LoreIQ stopped writing because the note changed inside its text. What it wrote stays, but one undo won’t remove it.',
       )
     try {
-      for await (const event of open(this.deps, campaign, abort.signal)) {
+      const events = open(this.deps, campaign, abort.signal)
+      for await (const event of tellFallback(events, this.deps.notice)) {
         if (event.type === 'token') {
           // The DM may have typed at the cursor while waiting: the gap fits the note as it is now.
           insert.append(started ? event.text : gap(insert.before, event.text) + event.text)

@@ -76,7 +76,8 @@ describe('useChat', () => {
     expect(result.current.problem).toBeNull()
   })
 
-  it('keeps the sources the reply was given on its turn', async () => {
+  it('keeps the sources the reply was given, and who wrote it, on its turn', async () => {
+    const answer = { provider: 'ollama' as const, via: null, model: 'm', fallback: 'HailIQ is busy.' }
     const borin = {
       id: 3,
       name: 'Borin Ironhand',
@@ -87,7 +88,7 @@ describe('useChat', () => {
     }
     streamChat.mockImplementation(
       replyWith([
-        { type: 'sources', entries: [borin], search_note: "Can't reach Ollama." },
+        { type: 'sources', entries: [borin], search_note: "Can't reach Ollama.", answer },
         { type: 'token', text: 'He owes the Guild.' },
         { type: 'done' },
       ]),
@@ -100,6 +101,7 @@ describe('useChat', () => {
     expect(result.current.turns[1].sources).toEqual({
       entries: [borin],
       searchNote: "Can't reach Ollama.",
+      answer,
     })
   })
 
@@ -452,6 +454,7 @@ describe('useChat', () => {
     expect(streamChat.mock.calls[0].slice(1, 3)).toEqual([null, 'fresh start'])
   })
   it("opens on the campaign's latest saved chat and continues it", async () => {
+    const answer = { provider: 'hailiq' as const, via: 'groq', model: 'groq/small', fallback: null }
     getLatestConversation.mockResolvedValue(
       savedChat(5, [
         { role: 'user', content: 'an NPC', state: null, sources: null },
@@ -466,7 +469,7 @@ describe('useChat', () => {
           role: 'assistant',
           content: 'Half',
           state: 'failed',
-          sources: { type: 'sources', entries: [], search_note: null },
+          sources: { type: 'sources', entries: [], search_note: null, answer },
         },
       ]),
     )
@@ -482,7 +485,9 @@ describe('useChat', () => {
       ['user', 'older', 'done'],
       ['assistant', 'Half', 'failed'],
     ])
-    expect(result.current.turns[1].sources).toEqual({ entries: [], searchNote: 'Embedding.' })
+    // The first was saved before v1.2, which didn't say who wrote it.
+    expect(result.current.turns[1].sources).toEqual({ entries: [], searchNote: 'Embedding.', answer: null })
+    expect(result.current.turns[3].sources?.answer).toEqual(answer)
     await sendText(result, 'again')
     expect(streamChat.mock.calls[0].slice(1, 3)).toEqual([5, 'again'])
   })

@@ -1,0 +1,16 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0 0.3rem;
+}
+
+/* Muted, like the Obsidian badge: it's there to check, not to catch the eye. */
+.badge {
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--text-muted);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}

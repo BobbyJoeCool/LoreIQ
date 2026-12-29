@@ -18,7 +18,7 @@ import {
   type PrepStart,
   type QuickButton,
 } from '../api/client'
-import type { Action, Turn } from './chatState'
+import { turnSources, type Action, type Turn } from './chatState'
 import { conversationKey, useChatStore, type ChatCampaign } from './chatStore'
 
 export type { ChatProblem, Turn, TurnState } from './chatState'
@@ -56,7 +56,12 @@ function earlierTurns(turns: Turn[]): EarlierTurn[] {
       role,
       content,
       ...(role === 'assistant' && {
-        sources: { type: 'sources' as const, entries: sources?.entries ?? [], search_note: sources?.searchNote ?? null },
+        sources: {
+          type: 'sources' as const,
+          entries: sources?.entries ?? [],
+          search_note: sources?.searchNote ?? null,
+          answer: sources?.answer ?? null,
+        },
       }),
     }))
 }
@@ -69,12 +74,7 @@ export function savedTurns(conversation: Conversation, nextId: () => number): Tu
     // A quick button's turn shows by its label; the model got the full request.
     content: message.label ?? message.content,
     state: message.state ?? 'done',
-    ...(message.sources && {
-      sources: {
-        entries: message.sources.entries,
-        searchNote: message.sources.search_note ?? null,
-      },
-    }),
+    ...(message.sources && { sources: turnSources(message.sources) }),
   }))
 }
 
@@ -147,8 +147,7 @@ export function useChat(campaign: ChatCampaign, { onFailure }: { onFailure?: () 
           if (event.type === 'conversation') {
             dispatch({ type: 'conversation', id: event.id })
           } else if (event.type === 'sources') {
-            const sources = { entries: event.entries, searchNote: event.search_note ?? null }
-            dispatch({ type: 'sources', id: replyId, sources })
+            dispatch({ type: 'sources', id: replyId, sources: turnSources(event) })
           } else if (event.type === 'token') {
             received += event.text
             dispatch({ type: 'token', id: replyId, text: event.text })

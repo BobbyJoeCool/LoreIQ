@@ -1,11 +1,26 @@
 // A conversation's state and how actions change it. Shared by useChat and the
 // store that keeps every campaign's conversation.
-import type { ChatErrorCode, Source } from '../api/client'
+import type { Answer, ChatErrorCode, Source, SourcesEvent } from '../api/client'
 
 export type TurnState = 'streaming' | 'done' | 'stopped' | 'failed'
 
-/** The campaign lore a reply was given, and why vector search was left out. */
-export type TurnSources = { entries: Source[]; searchNote: string | null }
+/** What a reply came from: the campaign lore it was given, why vector search was left out, and who
+ *  wrote it (null in replies saved before v1.2). */
+export type TurnSources = { entries: Source[]; searchNote: string | null; answer: Answer | null }
+
+/**
+ * A reply's sources as the server streams and saves them, as the screens keep them.
+ *
+ * @param sources - The server's.
+ * @returns The same, with null for whatever it left out.
+ */
+export const turnSources = (
+  sources: Pick<SourcesEvent, 'entries' | 'search_note' | 'answer'>,
+): TurnSources => ({
+  entries: sources.entries,
+  searchNote: sources.search_note ?? null,
+  answer: sources.answer ?? null,
+})
 
 export type Turn = {
   id: number

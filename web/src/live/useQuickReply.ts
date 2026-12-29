@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatError, isAbort, streamQuick, type LiveCardPage } from '../api/client'
 import { liveKeys } from '../api/queries'
-import type { ChatProblem, TurnSources } from '../chat/chatState'
+import { turnSources, type ChatProblem, type TurnSources } from '../chat/chatState'
 
 export type StreamingCard = {
   button: string
@@ -72,7 +72,7 @@ export function useQuickReply(campaignId: number, { onFailure }: { onFailure?: (
       try {
         for await (const event of streamQuick(campaignId, button, input, abort.signal)) {
           if (event.type === 'sources') {
-            const sources = { entries: event.entries, searchNote: event.search_note ?? null }
+            const sources = turnSources(event)
             setCard((current) => current && { ...current, sources })
           } else if (event.type === 'token') {
             received = true

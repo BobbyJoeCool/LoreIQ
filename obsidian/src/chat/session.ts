@@ -4,6 +4,7 @@
 // it. Message text is never written to the console.
 
 import {
+  type Answer,
   ChatError,
   type ChatErrorCode,
   type ChatEvent,
@@ -19,6 +20,8 @@ export type TurnState = 'streaming' | 'done' | 'stopped' | 'failed'
 export interface TurnSources {
   entries: Source[]
   searchNote: string | null
+  /** Who wrote the reply; null in replies saved before v1.2. */
+  answer: Answer | null
 }
 
 export interface Turn {
@@ -52,7 +55,11 @@ export function savedTurns(conversation: Conversation, nextId: () => number): Tu
     content: message.label ?? message.content,
     state: message.state ?? 'done',
     ...(message.sources && {
-      sources: { entries: message.sources.entries, searchNote: message.sources.search_note ?? null },
+      sources: {
+        entries: message.sources.entries,
+        searchNote: message.sources.search_note ?? null,
+        answer: message.sources.answer ?? null,
+      },
     }),
   }))
 }
@@ -149,7 +156,11 @@ export class ChatSession {
         if (event.type === 'conversation') {
           this.conversationId = event.id
         } else if (event.type === 'sources') {
-          reply.sources = { entries: event.entries, searchNote: event.search_note ?? null }
+          reply.sources = {
+            entries: event.entries,
+            searchNote: event.search_note ?? null,
+            answer: event.answer ?? null,
+          }
         } else if (event.type === 'token') {
           received += event.text
           reply.content += event.text

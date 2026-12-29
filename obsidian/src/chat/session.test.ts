@@ -39,7 +39,8 @@ const abort = () => Object.assign(new Error('aborted'), { name: 'AbortError' })
 
 describe('ChatSession', () => {
   it('streams a reply with its sources and keeps the conversation it was saved in', async () => {
-    const open = reply([{ type: 'conversation', id: 7 }, SOURCES, { type: 'token', text: 'Three ' }, { type: 'token', text: 'ideas.' }, { type: 'done' }])
+    const answer = { provider: 'ollama' as const, via: null, model: 'm', fallback: 'HailIQ is busy.' }
+    const open = reply([{ type: 'conversation', id: 7 }, { ...SOURCES, answer }, { type: 'token', text: 'Three ' }, { type: 'token', text: 'ideas.' }, { type: 'done' }])
     const { session } = await ready(open)
     session.setDraft('Who is Borin?')
 
@@ -52,6 +53,7 @@ describe('ChatSession', () => {
       ['assistant', 'Three ideas.', 'done'],
     ])
     expect(session.turns[1].sources?.entries[0].vault_file).toBe('People/Borin Ironhand.md')
+    expect(session.turns[1].sources?.answer).toEqual(answer)
     expect(session.draft).toBe('')
     expect(session.streaming).toBe(false)
   })
@@ -232,6 +234,7 @@ describe('ChatSession', () => {
   })
 
   it('opens on the campaign\'s latest chat, labels and sources included', async () => {
+    const answer = { provider: 'hailiq' as const, via: 'groq', model: 'groq/small', fallback: null }
     const latest: Conversation = {
       id: 9,
       title: 'Rumors',
@@ -245,7 +248,7 @@ describe('ChatSession', () => {
           role: 'assistant',
           content: 'Three smiths.',
           state: 'stopped',
-          sources: { type: 'sources', entries: [], search_note: 'Ollama is down' },
+          sources: { type: 'sources', entries: [], search_note: 'Ollama is down', answer },
           created_at: '',
         },
       ],
@@ -257,7 +260,7 @@ describe('ChatSession', () => {
       ['user', '🧑 NPC — a smith', 'done'],
       ['assistant', 'Three smiths.', 'stopped'],
     ])
-    expect(session.turns[1].sources).toEqual({ entries: [], searchNote: 'Ollama is down' })
+    expect(session.turns[1].sources).toEqual({ entries: [], searchNote: 'Ollama is down', answer })
   })
 
   it('a history that won\'t load leaves a new chat and says why', async () => {

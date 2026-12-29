@@ -91,10 +91,13 @@ describe('the Live screen', () => {
 
   it('expands an option into a new chat conversation and sends the follow-up (D95)', async () => {
     const api = fakeApi([campaign(1, 'Alpha')])
-    api.cards.set(1, [liveCard(1, { button: 'npc', input: 'a dwarf' })])
+    const answer = { provider: 'hailiq' as const, via: 'groq', model: 'groq/small', fallback: null }
+    const sources = { type: 'sources' as const, entries: [], search_note: null, answer }
+    api.cards.set(1, [liveCard(1, { button: 'npc', input: 'a dwarf', sources })])
     const app = renderRoute('/campaigns/1/live')
 
     await waitFor(() => expect(cards()).toHaveLength(1))
+    expect(within(cards()[0]).getByText('HailIQ · groq')).toBeInTheDocument()
     await userEvent.click(
       within(cards()[0]).getByRole('button', { name: 'Expand option 2 in the chat' }),
     )
@@ -111,7 +114,7 @@ describe('the Live screen', () => {
         {
           role: 'assistant',
           content: '1. Mara\n2. Tobin\n3. Wex',
-          sources: { type: 'sources', entries: [], search_note: null },
+          sources, // who wrote the card included
         },
       ],
       mode: 'prep',

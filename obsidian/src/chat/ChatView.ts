@@ -6,10 +6,11 @@ import { ItemView, MarkdownRenderer, type WorkspaceLeaf } from 'obsidian'
 import type { CampaignRef, Connection } from '../connection'
 import type LoreIQPlugin from '../main'
 import { editButton, fillButton } from './editButton'
+import { drawAnswer } from './answer'
 import { getLatestConversation, type Source, streamChat } from './api'
 import { problemText, reasonText, searchedWithout, usedLine } from './messages'
 import { focusFile, type OpenNote, OpenNoteTracker } from './openNote'
-import { ChatSession, MAX_MESSAGE_LENGTH, type Turn } from './session'
+import { ChatSession, MAX_MESSAGE_LENGTH, type Turn, type TurnSources } from './session'
 
 export const CHAT_VIEW = 'loreiq-chat'
 
@@ -344,12 +345,13 @@ export class ChatView extends ItemView {
     }
     if (turn.state === 'stopped') el.createDiv({ cls: 'loreiq-turn-note', text: 'Stopped.' })
     if (turn.state === 'failed') el.createDiv({ cls: 'loreiq-turn-note', text: 'This reply broke off.' })
-    if (turn.sources && turn.state !== 'streaming') this.drawSources(el, turn.sources.entries, turn.sources.searchNote)
+    if (turn.sources && turn.state !== 'streaming') this.drawSources(el, turn.sources)
   }
 
-  /** "Used:" with each note as a link, and the reasons behind "Why these notes". */
-  private drawSources(el: HTMLElement, entries: Source[], searchNote: string | null): void {
+  /** Who wrote the reply, then "Used:" with each note as a link and the reasons behind "Why these notes". */
+  private drawSources(el: HTMLElement, { entries, searchNote, answer }: TurnSources): void {
     const box = el.createDiv({ cls: 'loreiq-sources' })
+    drawAnswer(box, answer)
     if (entries.length === 0) {
       box.createDiv({ text: 'No campaign notes used' })
       if (searchNote) box.createDiv({ text: searchedWithout(searchNote) })

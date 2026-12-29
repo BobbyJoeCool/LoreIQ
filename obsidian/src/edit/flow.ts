@@ -2,6 +2,7 @@
 // proposal is written (Stop goes back), then the DM ticks the changes to keep and accepts or
 // rejects. A failure goes back to the question with what went wrong.
 
+import { tellFallback } from '../chat/answer'
 import { isAbort } from '../chat/api'
 import type { ChatEvent } from '../chat/api'
 import { ChatError } from '../chat/api'
@@ -62,7 +63,8 @@ export class EditFlow {
     this.abort = abort
     this.set({ stage: 'writing' })
     try {
-      const proposal = await collectProposal(this.deps.open(text, abort.signal), this.target)
+      const events = tellFallback(this.deps.open(text, abort.signal), this.deps.notice)
+      const proposal = await collectProposal(events, this.target)
       if (!this.writing()) return
       if (proposal.diff.changes.length === 0) {
         this.set({ stage: 'ask', message: 'The Co-DM proposed no changes. Ask again with a sharper request.' })

@@ -8,12 +8,13 @@ import type { GetJson } from '../health'
 
 export type Conversation = components['schemas']['Conversation']
 export type Source = components['schemas']['Source']
+export type Answer = components['schemas']['Answer']
 export type SourceReason = components['schemas']['SourceReason']
 type ErrorCode = components['schemas']['ErrorDetail']['code']
 
 export type ChatEvent =
   | { type: 'conversation'; id: number }
-  | { type: 'sources'; entries: Source[]; search_note?: string | null }
+  | { type: 'sources'; entries: Source[]; search_note?: string | null; answer?: Answer | null }
   | { type: 'token'; text: string }
   | { type: 'done' }
   | { type: 'error'; code: ErrorCode; message: string }
