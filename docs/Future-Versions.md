@@ -1,11 +1,11 @@
 # Future Versions
 
-What comes after v1.0.0. v1.1.0 is released, and its section below describes what was built. The later plans are agreed in outline. Details get settled when each version starts, and open questions are listed at the end of each section. The longer-term roadmap (v2–v4: session recording, NPC voices, scene art) is in the [README](../README.md#roadmap).
+What comes after v1.0.0. v1.1.0 and v1.2.0 are released, and their sections below describe what was built. The later plans are agreed in outline. Details get settled when each version starts, and open questions are listed at the end of each section. The longer-term roadmap (v2–v4: session recording, NPC voices, scene art) is in the [README](../README.md#roadmap).
 
 ## Contents
 
 - [v1.1.0 — Obsidian plugin (released)](#v110--obsidian-plugin-released)
-- [v1.2.0 — Cloud model providers](#v120--cloud-model-providers)
+- [v1.2.0 — Cloud model providers (released)](#v120--cloud-model-providers-released)
 - [v1.3.0 — Session log and recaps](#v130--session-log-and-recaps)
 - [v1.4.0 — A fuller chat history](#v140--a-fuller-chat-history)
 - [Why this order](#why-this-order)
@@ -63,7 +63,9 @@ flowchart LR
 
 Tracked in [#106](https://github.com/BobbyJoeCool/LoreIQ/issues/106).
 
-## v1.2.0 — Cloud model providers
+## v1.2.0 — Cloud model providers (released)
+
+Released 2026-12-29: see the [changelog](../CHANGELOG.md) and the [README](../README.md#hailiq-replies-from-hosted-models) for what it does and how to set it up.
 
 **Goal:** let the DM choose where replies come from: the local Ollama model (still the default), or hosted models through [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway that routes OpenAI-style requests to free tiers (Groq, OpenRouter, Gemini and others), moves to the next one when a tier runs out, and can use paid models when allowed. Useful when the Mac's own model is too slow for the table. Tracked in [#105](https://github.com/BobbyJoeCool/LoreIQ/issues/105).
 
@@ -72,9 +74,9 @@ Tracked in [#106](https://github.com/BobbyJoeCool/LoreIQ/issues/106).
 - **A provider and model per mode,** building on v1's per-mode model settings. For example, Live could use HailIQ's `fast` alias for speed while Prep stays local.
 - **A paid replies setting** for all HailIQ replies: free only (the default), free first (paid only when every free model fails), or paid. HailIQ's own per-app permission and monthly cap still apply.
 - **A privacy setting** for HailIQ requests: `open` by default (any provider, including free ones that may keep or train on what's sent), or `no-train` (only providers whose terms say they don't train on API data).
-- **Automatic fallback to Ollama** if HailIQ fails or has no model left to use before the reply starts. It happens without asking, with a small notice saying so. Once text is on screen, an error is shown instead of switching mid-reply.
+- **Automatic fallback to Ollama** if HailIQ fails, has no model left to use, or sends no text within 10 seconds (Live) or 30 seconds (Prep). It happens without asking, with a small notice saying why. Once text is on screen, an error is shown instead of switching mid-reply.
 - **Settings in the web app and the Obsidian plugin:** both show and change the same choices, saved on the LoreIQ server, and every reply in the plugin follows them.
-- **A badge** on each reply, in the web app and the Obsidian plugin, showing which provider answered.
+- **A badge** on each reply, in the web app and the Obsidian plugin, showing which provider answered. The plugin's editor commands show a pop-up instead when Ollama stepped in.
 
 ### How v1.2.0 fits the design
 

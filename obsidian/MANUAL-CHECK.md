@@ -104,6 +104,19 @@ This uses the tests' fake HailIQ, so nothing leaves the Mac and nothing costs mo
 - [ ] Quit Ollama and click the status bar: it reads **LoreIQ: Vellmark ⚠**, the notice says replies are set to come from HailIQ and Ollama isn't running, and the chat still works. Start Ollama again.
 - [ ] Stop the fake HailIQ and press **Check again**: it says HailIQ can't be reached, and a chat message is answered by Ollama, with an **Ollama** badge and a line saying it stepped in and why, still there after **Reload app without saving**. **Continue here**, a quick button, **Suggest an edit** and **Fill out the template** each say the same in a pop-up notice, and it isn't in the note or the proposed text. Undo or reject each one. Set both modes back to Ollama.
 
+### With the real HailIQ
+
+Before a release that changes HailIQ, check it once for real. The test vault's made-up notes go to hosted models, and the last two steps can cost a little money. LoreIQ's app in HailIQ's dashboard needs paid use allowed, ideally with a monthly cap.
+
+Start the test server with the real `HAILIQ_BASE_URL` and `HAILIQ_KEY` before the start command, and set both modes to HailIQ.
+
+- [ ] LoreIQ's Settings and Obsidian's both say HailIQ is answering, and offer its aliases.
+- [ ] **Free only:** a chat message and a Live tap in LoreIQ, and a chat message and **Continue here** in Obsidian, are all answered. Each badge names a provider, and HailIQ's dashboard shows free models and no cost.
+- [ ] **Only providers that don't train on it:** send a chat message. If HailIQ answers, HailIQ's dashboard shows the request as `no-train`, and the provider on the badge is one whose API terms say it doesn't train on what's sent. If none is available, Ollama answers and the line beside its badge says HailIQ has no model for the privacy setting. Set **Who may answer** back to **Any provider**.
+- [ ] **Free first:** a chat message in LoreIQ and one in Obsidian are answered, by a free model while one is available.
+- [ ] **Paid:** a chat message in LoreIQ and one in Obsidian are answered by a paid model, and the dashboard shows the cost.
+- [ ] Set **Paid replies** back to **Free only** and both modes back to Ollama: the next section needs them there.
+
 ## 8. When something fails
 
 - [ ] Quit Ollama. The status bar says Ollama isn't running after a click. Send a chat message: the problem line says Ollama can't be reached, and the message comes back to the box. **Continue here** and a quick button show a notice and add nothing to the note. Start Ollama again.

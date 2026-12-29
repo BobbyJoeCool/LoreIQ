@@ -1,7 +1,7 @@
 {
   "name": "loreiq-obsidian",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "LoreIQ's Co-DM inside Obsidian: a thin client for the LoreIQ server on this Mac.",
   "type": "module",
   "scripts": {

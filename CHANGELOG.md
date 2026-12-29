@@ -2,6 +2,27 @@
 
 All notable changes to LoreIQ are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and LoreIQ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-29
+
+Replies from hosted models, if you want them: each mode can use [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway, with Ollama stepping in when it fails. It's off until you set it up and turn it on, and without it LoreIQ works as before.
+
+### Added
+
+- **Answered by**, for Live and Prep separately: Ollama on your computer (the default) or HailIQ, with the HailIQ alias each mode uses. Set HailIQ's address and key with `HAILIQ_BASE_URL` and `HAILIQ_KEY`.
+- **Paid replies**, one choice for every HailIQ reply: free only (the default), free first, or paid.
+- **Who may answer**, for privacy: any provider (the default), or only providers whose terms say they don't train on what's sent.
+- A confirmation before HailIQ is turned on for the first time, saying what gets sent, DM-only notes included.
+- Ollama steps in when HailIQ can't be reached, refuses, or sends no text within 10 seconds (Live) or 30 seconds (Prep). Once text has started, the error is shown instead.
+- A badge on each chat reply and Live card, in History too, saying who wrote it, with the model's name on hover. If Ollama stepped in, a line beside it says why. Replies saved by earlier versions have no badge.
+- Settings says whether HailIQ is set up and answering. LoreIQ never shows or logs the key.
+- In the Obsidian plugin: the same choices and confirmation on its settings page, shared with LoreIQ's own Settings, and the same badge in the chat panel. The editor commands, Suggest an edit and Fill out the template say in a pop-up when Ollama stepped in.
+
+### Changed
+
+- With Prep on HailIQ, the chat no longer waits for Ollama while Ollama is off, and the plugin's status bar shows the campaign with ⚠.
+
+Searching your lore still uses Ollama only, never HailIQ.
+
 ## [1.1.0] - 2026-12-15
 
 The Obsidian plugin: the Co-DM beside your notes, talking only to the LoreIQ server on your Mac.
