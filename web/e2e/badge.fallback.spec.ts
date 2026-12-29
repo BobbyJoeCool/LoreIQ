@@ -50,7 +50,7 @@ test('chat replies say who answered and why Ollama stepped in, in History too', 
   await showsBoth()
 })
 
-test('Live cards say who answered and why Ollama stepped in', async ({ page, campaign }) => {
+test('Live cards say who answered and why Ollama stepped in, after a reload too', async ({ page, campaign }) => {
   await page.goto(`/campaigns/${campaign.id}/live`)
   const cards = page.getByRole('region', { name: 'Live feed' }).getByRole('article')
   await page.getByRole('button', { name: '🧑 NPC' }).click()
@@ -59,7 +59,18 @@ test('Live cards say who answered and why Ollama stepped in', async ({ page, cam
 
   await page.getByRole('textbox', { name: /Context/ }).fill('[fake:hailiq-used-up]')
   await page.getByRole('button', { name: '🍺 Tavern' }).click()
-  const tavern = cards.filter({ hasText: NOTICE })
-  await expect(tavern.getByText('Ollama', { exact: true })).toBeVisible()
-  await expect(cards).toHaveCount(2)
+  /** Both cards, oldest first, each with its own badge and only the second with the notice. */
+  const showsBoth = async () => {
+    await expect(cards).toHaveCount(2)
+    await expect(cards.nth(0).getByText('HailIQ · groq', { exact: true })).toBeVisible()
+    await expect(cards.nth(0).getByText(/stepped in/)).toHaveCount(0)
+    await expect(cards.nth(1).getByText('Ollama', { exact: true })).toBeVisible()
+    await expect(cards.nth(1).getByText(NOTICE)).toBeVisible()
+  }
+  await showsBoth()
+  // Only a finished card has Again, and only a finished card is saved: reload then.
+  await expect(cards.nth(1).getByRole('button', { name: 'Again' })).toBeVisible()
+
+  await page.reload()
+  await showsBoth()
 })

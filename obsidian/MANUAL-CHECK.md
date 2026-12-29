@@ -102,7 +102,7 @@ This uses the tests' fake HailIQ, so nothing leaves the Mac and nothing costs mo
 - [ ] LoreIQ's own Settings page shows the same choices. Change the privacy choice there, reopen Obsidian's settings, and the change shows.
 - [ ] Send a chat message and run **Continue here**: each reply starts with "HailIQ smart", and the chat's has a **HailIQ · groq** badge naming the model on hover. Undo the second. **Suggest an edit** and **Fill out the template** propose text that starts the same way: reject both.
 - [ ] Quit Ollama and click the status bar: it reads **LoreIQ: Vellmark ⚠**, the notice says replies are set to come from HailIQ and Ollama isn't running, and the chat still works. Start Ollama again.
-- [ ] Stop the fake HailIQ and press **Check again**: it says HailIQ can't be reached, and a chat message is answered by Ollama, with an **Ollama** badge and a line saying it stepped in and why, still there after **Reload app without saving**. **Continue here** says the same in a notice. Set both modes back to Ollama.
+- [ ] Stop the fake HailIQ and press **Check again**: it says HailIQ can't be reached, and a chat message is answered by Ollama, with an **Ollama** badge and a line saying it stepped in and why, still there after **Reload app without saving**. **Continue here**, a quick button, **Suggest an edit** and **Fill out the template** each say the same in a pop-up notice, and it isn't in the note or the proposed text. Undo or reject each one. Set both modes back to Ollama.
 
 ## 8. When something fails
 

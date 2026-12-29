@@ -19,6 +19,12 @@ export class FakeElement {
     this.children.push(child)
     return child
   }
+  /**
+   * Add a span, as Obsidian's createSpan does, but with only the options the plugin uses.
+   *
+   * @param options - Its text and CSS class; any other option is ignored.
+   * @returns The new span, already added.
+   */
   createSpan(options: { text?: string; cls?: string } = {}): FakeElement {
     return this.createEl('span', options)
   }

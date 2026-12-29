@@ -39,7 +39,8 @@ const abort = () => Object.assign(new Error('aborted'), { name: 'AbortError' })
 
 describe('ChatSession', () => {
   it('streams a reply with its sources and keeps the conversation it was saved in', async () => {
-    const open = reply([{ type: 'conversation', id: 7 }, SOURCES, { type: 'token', text: 'Three ' }, { type: 'token', text: 'ideas.' }, { type: 'done' }])
+    const answer = { provider: 'ollama' as const, via: null, model: 'm', fallback: 'HailIQ is busy.' }
+    const open = reply([{ type: 'conversation', id: 7 }, { ...SOURCES, answer }, { type: 'token', text: 'Three ' }, { type: 'token', text: 'ideas.' }, { type: 'done' }])
     const { session } = await ready(open)
     session.setDraft('Who is Borin?')
 
@@ -52,6 +53,7 @@ describe('ChatSession', () => {
       ['assistant', 'Three ideas.', 'done'],
     ])
     expect(session.turns[1].sources?.entries[0].vault_file).toBe('People/Borin Ironhand.md')
+    expect(session.turns[1].sources?.answer).toEqual(answer)
     expect(session.draft).toBe('')
     expect(session.streaming).toBe(false)
   })
