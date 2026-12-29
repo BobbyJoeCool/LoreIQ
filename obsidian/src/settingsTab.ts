@@ -1,6 +1,8 @@
-// The plugin's page in Obsidian's settings: the server address and a Test button.
+// The plugin's page in Obsidian's settings: the server address with a Test button, and HailIQ's
+// choices, which the server keeps.
 
 import { type App, debounce, PluginSettingTab, Setting } from 'obsidian'
+import { HailIQSection } from './hailiq/section'
 import { testServerAddress } from './health'
 import type LoreIQPlugin from './main'
 import { normalizeServerUrl } from './settings'
@@ -9,14 +11,22 @@ export class LoreIQSettingTab extends PluginSettingTab {
   private readonly plugin: LoreIQPlugin
   /** Check the new address once typing pauses, not on every key. */
   private readonly refreshSoon: () => void
+  private hailiq: HailIQSection | null = null
 
   constructor(app: App, plugin: LoreIQPlugin) {
     super(app, plugin)
     this.plugin = plugin
-    this.refreshSoon = debounce(() => void plugin.refresh(), 800, true)
+    this.refreshSoon = debounce(
+      () => {
+        void plugin.refresh()
+        void this.hailiq?.load()
+      },
+      800,
+      true,
+    )
   }
 
-  /** Draw the page: the address field, which saves only a valid address, and Test. */
+  /** Draw the page: the address field, which saves only a valid address, Test, and HailIQ. */
   display(): void {
     const { containerEl } = this
     containerEl.empty()
@@ -49,7 +59,10 @@ export class LoreIQSettingTab extends PluginSettingTab {
             const changed = check.url !== this.plugin.settings.serverUrl
             this.plugin.settings.serverUrl = check.url
             await this.plugin.saveSettings()
-            if (changed) this.refreshSoon()
+            if (!changed) return
+            // The choices on screen are the old server's: off the page before anyone edits them.
+            this.hailiq?.forget()
+            this.refreshSoon()
           }),
       )
       .addButton((button) =>
@@ -63,5 +76,22 @@ export class LoreIQSettingTab extends PluginSettingTab {
       )
 
     containerEl.appendChild(result)
+
+    this.hailiq?.dispose()
+    this.hailiq = new HailIQSection(containerEl.createDiv(), {
+      app: this.app,
+      serverUrl: () => this.plugin.settings.serverUrl,
+      get: this.plugin.getJson,
+      put: this.plugin.putJson,
+      onProviderChange: () => void this.plugin.refresh(),
+    })
+    void this.hailiq.load()
+  }
+
+  /** The page closed: drop whatever is still loading. */
+  hide(): void {
+    this.hailiq?.dispose()
+    this.hailiq = null
+    super.hide()
   }
 }

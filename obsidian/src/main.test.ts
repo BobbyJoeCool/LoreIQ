@@ -104,6 +104,27 @@ describe('LoreIQPlugin', () => {
     expect(p.settings).toEqual({ serverUrl: 'http://localhost:9000', campaignId: null, useOpenNote: true })
   })
 
+  it('sends a setting as a JSON PUT, and reads an answer that isn’t JSON as null', async () => {
+    const p = await loaded()
+    const send = vi.spyOn(obsidian, 'requestUrl').mockImplementation((async () => ({
+      status: 502,
+      get json() {
+        throw new SyntaxError('not JSON')
+      },
+    })) as never)
+
+    const answer = await p.putJson('http://127.0.0.1:8000/api/hailiq-settings', { privacy: 'open' })
+
+    expect(answer).toEqual({ status: 502, json: null })
+    expect(send).toHaveBeenCalledWith({
+      url: 'http://127.0.0.1:8000/api/hailiq-settings',
+      method: 'PUT',
+      contentType: 'application/json',
+      body: '{"privacy":"open"}',
+      throw: false,
+    })
+  })
+
   it('adds the status bar item and the commands', async () => {
     const p = await loaded()
 

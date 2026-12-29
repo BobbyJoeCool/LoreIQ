@@ -18,6 +18,15 @@
   margin-top: var(--size-4-2);
 }
 
+.loreiq-hailiq-problem {
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+}
+
+.loreiq-hailiq-problem:empty {
+  display: none;
+}
+
 /* The chat panel. */
 .loreiq-chat {
   display: flex;

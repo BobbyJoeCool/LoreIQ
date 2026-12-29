@@ -138,6 +138,26 @@ def test_obsidian_on_this_mac_counts_as_the_mac(client):
     assert client.get("/api/lan", headers=OBSIDIAN).status_code == 200
 
 
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/hailiq-settings", {"paid_replies": "free-first"}),
+        ("/api/model-settings/prep", {"alias": "fast"}),
+    ],
+)
+def test_the_plugin_changes_hailiqs_settings_from_this_mac_only(client, make_device, path, body):
+    """With Obsidian's origin or none (its requestUrl may send either), and the web app sees it."""
+    for headers in (OBSIDIAN, {}):
+        assert client.put(path, json=body, headers=headers).status_code == 200
+    shown = client.get("/api/model-settings").json()
+    assert body.items() <= {**shown["prep"], **shown["hailiq"]}.items()
+
+    device = make_device()
+    host = {"host": f"{MAC_LAN_ADDRESS}:8000"}
+    for headers in (OBSIDIAN | host, host):
+        assert device.put(path, json=body, headers=headers).status_code == 403
+
+
 def test_the_ui_pages_get_no_cors_headers(client):
     response = client.get("/", headers=OBSIDIAN)
 

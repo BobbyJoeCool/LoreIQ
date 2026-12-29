@@ -33,6 +33,11 @@ export type Connection =
 const OLLAMA_OFF =
   "Can't reach Ollama. Open the Ollama app (or run `ollama serve`), then check again."
 
+/** Prep, which every plugin request uses, is on HailIQ and can work without Ollama; this is what's missing.
+ *  Whether HailIQ answers isn't checked here, so it isn't claimed. */
+const HAILIQ_ONLY =
+  "Replies are set to come from HailIQ, but Ollama isn't running. Nothing can step in if HailIQ fails, and lore is found by names and keywords only. To fix that, open the Ollama app (or run `ollama serve`)."
+
 function isStatus(value: unknown): value is Status {
   if (typeof value !== 'object' || value === null) return false
   const ollama = (value as Record<string, unknown>).ollama
@@ -63,7 +68,7 @@ export function missingModels(status: Status): string | null {
 }
 
 /** The server's error message from a JSON error body, or a fallback. */
-function errorMessage(json: unknown, fallback: string): string {
+export function errorMessage(json: unknown, fallback: string): string {
   const detail = (json as { detail?: { message?: unknown } } | null)?.detail
   return typeof detail?.message === 'string' ? detail.message : fallback
 }
@@ -111,7 +116,8 @@ export async function checkConnection(
   const chosen =
     campaigns.length === 1 ? campaigns[0] : (campaigns.find((c) => c.id === chosenId) ?? null)
 
-  if (!status.json.ollama.reachable) {
+  const ollamaOff = !status.json.ollama.reachable
+  if (ollamaOff && status.json.prep_provider !== 'hailiq') {
     return { kind: 'ollama-off', message: OLLAMA_OFF, campaign: chosen }
   }
   if (campaigns.length === 0) {
@@ -128,7 +134,8 @@ export async function checkConnection(
       campaigns,
     }
   }
-  const warning = missingModels(status.json)
+  // With Ollama off no model counts as installed, so say only that it's off.
+  const warning = ollamaOff ? HAILIQ_ONLY : missingModels(status.json)
   return {
     kind: 'ready',
     message: warning ?? `Connected to LoreIQ: ${chosen.name}.`,
