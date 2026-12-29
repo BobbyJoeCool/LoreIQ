@@ -65,7 +65,7 @@ Tracked in [#106](https://github.com/BobbyJoeCool/LoreIQ/issues/106).
 
 ## v1.2.0 — Cloud model providers (released)
 
-Released 2026-12-28: see the [changelog](../CHANGELOG.md) and the [README](../README.md#hailiq-replies-from-hosted-models) for what it does and how to set it up.
+Released 2026-12-29: see the [changelog](../CHANGELOG.md) and the [README](../README.md#hailiq-replies-from-hosted-models) for what it does and how to set it up.
 
 **Goal:** let the DM choose where replies come from: the local Ollama model (still the default), or hosted models through [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway that routes OpenAI-style requests to free tiers (Groq, OpenRouter, Gemini and others), moves to the next one when a tier runs out, and can use paid models when allowed. Useful when the Mac's own model is too slow for the table. Tracked in [#105](https://github.com/BobbyJoeCool/LoreIQ/issues/105).
 

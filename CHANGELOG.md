@@ -2,7 +2,7 @@
 
 All notable changes to LoreIQ are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and LoreIQ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.0] - 2026-12-28
+## [1.2.0] - 2026-12-29
 
 Replies from hosted models, if you want them: each mode can use [HailIQ](https://github.com/BobbyJoeCool/HailIQ), a self-hosted AI gateway, with Ollama stepping in when it fails. It's off until you set it up and turn it on, and without it LoreIQ works as before.
 
