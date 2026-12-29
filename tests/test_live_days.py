@@ -338,6 +338,9 @@ def test_a_day_is_deleted_with_its_cards(client, clock):
     tap(client, campaign, "npc", "the first day")
     clock.now = "2026-12-06T12:00:00.000Z"
     tap(client, campaign, "complication")
+    # Listing the days starts titling the finished one: let that land before copying it.
+    days(client, campaign)
+    wait_for_titles(client)
     newer, older = days(client, campaign)
 
     response = client.delete(day_path(campaign, newer["id"]))
