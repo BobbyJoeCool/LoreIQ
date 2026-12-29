@@ -13,6 +13,7 @@ import { defineConfig, devices } from '@playwright/test'
  *   fake Ollama :11435  <-  API + UI :8004   (*.settings.spec.ts)
  *   (nothing on :11437) <-  API + UI :8005   (*.ollama.spec.ts)
  *   (nothing on :9)     <-  API + UI :8006   (*.hailiq.spec.ts), with a fake HailIQ :8181
+ *   fake Ollama :11435  <-  API + UI :8007   (*.fallback.spec.ts), with the same fake HailIQ
  *
  * The second stack has an Ollama that genuinely refuses connections, for the
  * "Ollama isn't running" tests, and a database of its own: the first stack's
@@ -26,7 +27,8 @@ import { defineConfig, devices } from '@playwright/test'
  * stops Ollama itself (step 6.5): tests/e2e_ollama_control.py runs `loreiq` with
  * a fake `ollama` on PATH, which listens on :11437 once Start runs it.
  * The sixth has HailIQ set up (a fake one, never the real gateway) and no Ollama;
- * the others have it turned off, whatever the developer's .env says.
+ * the seventh has both, for Ollama stepping in when HailIQ fails. The others have
+ * it turned off, whatever the developer's .env says.
  * Ports differ from the dev servers (8000, 5173), so the suite can run while
  * those are up.
  */
@@ -39,6 +41,7 @@ const firstRunDataDir = join(tmpdir(), 'loreiq-e2e-firstrun')
 const settingsDataDir = join(tmpdir(), 'loreiq-e2e-settings')
 const ollamaDataDir = join(tmpdir(), 'loreiq-e2e-ollama')
 const hailiqDataDir = join(tmpdir(), 'loreiq-e2e-hailiq')
+const fallbackDataDir = join(tmpdir(), 'loreiq-e2e-fallback')
 // Its own build folder, so E2E never overwrites the web/dist that `loreiq` serves.
 const uiDir = join(import.meta.dirname, '.e2e', 'dist')
 
@@ -81,7 +84,8 @@ const firstRunTests = /.*\.firstrun\.spec\.ts/
 const settingsTests = /.*\.settings\.spec\.ts/
 const ollamaTests = /.*\.ollama\.spec\.ts/
 const hailiqTests = /.*\.hailiq\.spec\.ts/
-const others = [downTests, firstRunTests, settingsTests, ollamaTests, hailiqTests]
+const fallbackTests = /.*\.fallback\.spec\.ts/
+const others = [downTests, firstRunTests, settingsTests, ollamaTests, hailiqTests, fallbackTests]
 
 export default defineConfig({
   testDir: 'e2e',
@@ -104,6 +108,8 @@ export default defineConfig({
     // Desktop only, for the same reason: the provider choices are app-wide. Two files change
     // them, so they run one at a time.
     { name: 'hailiq', testMatch: hailiqTests, workers: 1, use: { ...desktop, baseURL: 'http://127.0.0.1:8006' } },
+    // Desktop only, for the same reason.
+    { name: 'fallback', testMatch: fallbackTests, workers: 1, use: { ...desktop, baseURL: 'http://127.0.0.1:8007' } },
   ],
   webServer: [
     {
@@ -122,5 +128,6 @@ export default defineConfig({
     api(8004, 'http://127.0.0.1:11435', 'uv run loreiq', settingsDataDir, 'fake-missing', '0.0.0.0'),
     api(8005, 'http://127.0.0.1:11437', 'uv run python ../tests/e2e_ollama_control.py', ollamaDataDir),
     api(8006, 'http://127.0.0.1:9', 'uv run loreiq', hailiqDataDir, 'fake-model', '127.0.0.1', 'http://127.0.0.1:8181'),
+    api(8007, 'http://127.0.0.1:11435', 'uv run loreiq', fallbackDataDir, 'fake-model', '127.0.0.1', 'http://127.0.0.1:8181'),
   ],
 })

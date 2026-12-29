@@ -35,6 +35,20 @@ describe('EditFlow', () => {
     expect(flow.state.stage === 'review' && flow.state.keep).toEqual([true, true])
   })
 
+  it('says when Ollama stepped in for HailIQ', async () => {
+    const { flow, deps } = setup(async function* () {
+      const answer = { provider: 'ollama', model: 'm', fallback: 'HailIQ is busy.' } as const
+      yield { type: 'sources', entries: [], answer }
+      yield { type: 'token', text: AFTER }
+      yield { type: 'done' }
+    })
+
+    await flow.submit('add a rumor')
+
+    expect(flow.state.stage).toBe('review')
+    expect(deps.notice).toHaveBeenCalledExactlyOnceWith('Ollama stepped in for HailIQ: HailIQ is busy.')
+  })
+
   it('asks with nothing typed only when the request is optional, as filling a template is', async () => {
     const { flow, deps } = setup()
     await flow.submit('   ')

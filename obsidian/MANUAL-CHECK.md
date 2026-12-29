@@ -100,9 +100,9 @@ This uses the tests' fake HailIQ, so nothing leaves the Mac and nothing costs mo
 - [ ] Stop the test server and press **Check again**: it says LoreIQ isn't running. Start it with `HAILIQ_BASE_URL=http://127.0.0.1:8181 HAILIQ_KEY=hq-fake-key` before the start command and press it again: the choices show, and HailIQ is answering.
 - [ ] Set **Prep: answered by** to HailIQ. A dialog says DM-only notes are included. **Cancel**, and the choice is back on Ollama. Do it again and press **Turn on HailIQ**; then Live switches without asking.
 - [ ] LoreIQ's own Settings page shows the same choices. Change the privacy choice there, reopen Obsidian's settings, and the change shows.
-- [ ] Send a chat message and run **Continue here**: each reply starts with "HailIQ smart". Undo the second. **Suggest an edit** and **Fill out the template** propose text that starts the same way: reject both.
+- [ ] Send a chat message and run **Continue here**: each reply starts with "HailIQ smart", and the chat's has a **HailIQ · groq** badge naming the model on hover. Undo the second. **Suggest an edit** and **Fill out the template** propose text that starts the same way: reject both.
 - [ ] Quit Ollama and click the status bar: it reads **LoreIQ: Vellmark ⚠**, the notice says replies are set to come from HailIQ and Ollama isn't running, and the chat still works. Start Ollama again.
-- [ ] Stop the fake HailIQ and press **Check again**: it says HailIQ can't be reached, and a chat message is answered by Ollama. Set both modes back to Ollama.
+- [ ] Stop the fake HailIQ and press **Check again**: it says HailIQ can't be reached, and a chat message is answered by Ollama, with an **Ollama** badge and a line saying it stepped in and why, still there after **Reload app without saving**. **Continue here** says the same in a notice. Set both modes back to Ollama.
 
 ## 8. When something fails
 

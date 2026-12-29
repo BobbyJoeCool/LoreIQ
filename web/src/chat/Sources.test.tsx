@@ -13,7 +13,7 @@ function source(id: number, name: string, reasons: Source['reasons'] = [{ kind: 
 function show(entries: Source[], searchNote: string | null = null) {
   render(
     <MemoryRouter>
-      <Sources campaignId={7} sources={{ entries, searchNote }} />
+      <Sources campaignId={7} sources={{ entries, searchNote, answer: null }} />
     </MemoryRouter>,
   )
 }

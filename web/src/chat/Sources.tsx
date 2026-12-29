@@ -1,4 +1,4 @@
-// Under a reply: the campaign notes it was given ("Used: Borin Ironhand,
+// Under a reply: who wrote it (AnsweredBy), then the campaign notes it was given ("Used: Borin Ironhand,
 // Brinemoor"), each a link to the entry, and a toggle listing why each was
 // picked (D47). The line is what the DM reads at a glance; the reasons are how
 // retrieval gets tuned when an answer misses.
@@ -6,6 +6,7 @@ import { Fragment } from 'react'
 import { Link } from 'react-router'
 import type { Source, SourceReason } from '../api/client'
 import { lorePath } from '../lore/useLoreCampaign'
+import { AnsweredBy } from './AnsweredBy'
 import type { TurnSources } from './chatState'
 import styles from './Sources.module.css'
 
@@ -33,16 +34,17 @@ function reasonText(reason: SourceReason): string {
 }
 
 /**
- * Under a reply: Used: (the notes it was given, each a link to its entry) and Why these notes, or
+ * Under a reply: who wrote it, then Used: (the notes it was given, each a link to its entry) and Why these notes, or
  * that no notes were used.
  */
 export function Sources({ campaignId, sources }: { campaignId: number; sources: TurnSources }) {
-  const { entries, searchNote } = sources
+  const { entries, searchNote, answer } = sources
   if (entries.length === 0) {
     // With the reason when meaning search was down: "none relevant" and "couldn't
     // search properly" look the same otherwise.
     return (
       <div className={styles.sources}>
+        <AnsweredBy answer={answer} />
         <p className={styles.used}>No campaign notes used</p>
         {searchNote && <p className={styles.used}>{searchedWithout(searchNote)}</p>}
       </div>
@@ -55,6 +57,7 @@ export function Sources({ campaignId, sources }: { campaignId: number; sources: 
   )
   return (
     <div className={styles.sources}>
+      <AnsweredBy answer={answer} />
       <p className={styles.used}>
         Used:{' '}
         {entries.slice(0, SHOWN).map((entry, index) => (

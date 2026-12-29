@@ -232,6 +232,7 @@ describe('ChatSession', () => {
   })
 
   it('opens on the campaign\'s latest chat, labels and sources included', async () => {
+    const answer = { provider: 'hailiq' as const, via: 'groq', model: 'groq/small', fallback: null }
     const latest: Conversation = {
       id: 9,
       title: 'Rumors',
@@ -245,7 +246,7 @@ describe('ChatSession', () => {
           role: 'assistant',
           content: 'Three smiths.',
           state: 'stopped',
-          sources: { type: 'sources', entries: [], search_note: 'Ollama is down' },
+          sources: { type: 'sources', entries: [], search_note: 'Ollama is down', answer },
           created_at: '',
         },
       ],
@@ -257,7 +258,7 @@ describe('ChatSession', () => {
       ['user', '🧑 NPC — a smith', 'done'],
       ['assistant', 'Three smiths.', 'stopped'],
     ])
-    expect(session.turns[1].sources).toEqual({ entries: [], searchNote: 'Ollama is down' })
+    expect(session.turns[1].sources).toEqual({ entries: [], searchNote: 'Ollama is down', answer })
   })
 
   it('a history that won\'t load leaves a new chat and says why', async () => {

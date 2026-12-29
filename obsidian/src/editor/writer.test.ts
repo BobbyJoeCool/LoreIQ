@@ -56,6 +56,18 @@ describe('Continue here', () => {
     expect(editor.text).toBe('Every dawn he')
   })
 
+  it('says when Ollama stepped in for HailIQ, and adds only the reply to the note', async () => {
+    const answer = { provider: 'ollama', model: 'm', fallback: "Can't reach HailIQ." }
+    const events = lines({ ...SOURCES, answer }, { type: 'token', text: ' walks.' }, { type: 'done' })
+    const { writer, deps } = setup(() => new Response(events))
+    const editor = testEditor('Every dawn he|')
+
+    await writer.continueHere(editor, NOTE)
+
+    expect(editor.text).toBe('Every dawn he walks.')
+    expect(deps.notice).toHaveBeenCalledExactlyOnceWith("Ollama stepped in for HailIQ: Can't reach HailIQ.")
+  })
+
   it('sends only the last 2,000 characters', async () => {
     const { writer, sent } = setup(() => new Response(reply('x')))
     const editor = testEditor(`${'line of notes\n'.repeat(400)}The end|`)

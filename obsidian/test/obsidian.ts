@@ -19,6 +19,9 @@ export class FakeElement {
     this.children.push(child)
     return child
   }
+  createSpan(options: { text?: string; cls?: string } = {}): FakeElement {
+    return this.createEl('span', options)
+  }
   createDiv(options: { text?: string; cls?: string } = {}): FakeElement {
     return this.createEl('div', options)
   }
