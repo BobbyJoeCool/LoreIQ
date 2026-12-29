@@ -114,5 +114,6 @@ The first release: a local, private AI co-DM that runs on your own computer with
 - The persona, prompts, quick buttons and lore types come from an edition pack (CoDM by default).
 - A prompt eval set measures prompt and model changes on the real model.
 
+[1.2.0]: https://github.com/BobbyJoeCool/LoreIQ/releases/tag/v1.2.0
 [1.1.0]: https://github.com/BobbyJoeCool/LoreIQ/releases/tag/v1.1.0
 [1.0.0]: https://github.com/BobbyJoeCool/LoreIQ/releases/tag/v1.0.0
