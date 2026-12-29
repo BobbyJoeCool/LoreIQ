@@ -21,7 +21,7 @@ Replies from hosted models, if you want them: each mode can use [HailIQ](https:/
 
 - With Prep on HailIQ, the chat no longer waits for Ollama while Ollama is off, and the plugin's status bar shows the campaign with ⚠.
 
-Searching your lore still uses Ollama only, so the search index never leaves your computer.
+Searching your lore still uses Ollama only, never HailIQ.
 
 ## [1.1.0] - 2026-12-15
 

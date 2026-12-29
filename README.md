@@ -43,7 +43,7 @@ LoreIQ sits beside the Dungeon Master, not in their chair. The DM keeps the rule
 - **In Obsidian:** a plugin puts the Co-DM beside your notes: chat about the open note, continue a paragraph or drop quick-button ideas in at the cursor, and approve suggested edits change by change.
 - **Session recaps (coming in v1.3):** turns a session log into a recap that becomes part of the campaign's lore.
 - **System-agnostic:** it never touches rules, so it works for D&D, Pathfinder or any other system.
-- **Private and free by default:** everything runs locally with Ollama. No subscriptions, no API keys, and your notes stay on your computer unless you turn on HailIQ.
+- **Private and free by default:** everything runs locally with Ollama. No subscriptions, no API keys, and your notes stay on your computer unless you turn on HailIQ or run Ollama on another machine.
 - **Hosted models if you want them:** each mode can get its replies through [HailIQ](#hailiq-replies-from-hosted-models), a self-hosted AI gateway, with Ollama stepping in when it fails. Free models only, unless you allow paid ones.
 
 ## Roadmap
@@ -154,15 +154,17 @@ To set it up:
 2. Put HailIQ's address (ending in `/v1`) and the key in `.env`, then restart LoreIQ:
 
    ```bash
-   HAILIQ_BASE_URL=http://your-hailiq-server:8080/v1
+   HAILIQ_BASE_URL=https://your-hailiq-server/v1
    HAILIQ_KEY=your-key
    ```
+
+   Use plain `http://` only when HailIQ runs on this computer or is reached through an encrypted tunnel such as a VPN. Otherwise the key and your notes cross the network unencrypted.
 
 3. In **Settings** on the Mac, or in the Obsidian plugin's settings, set **Answered by** to HailIQ for Live, Prep or both, and pick the HailIQ alias each uses (`fast` for Live and `smart` for Prep to start with).
 
 ![Settings with HailIQ set up and answering, with the paid replies and privacy choices](docs/media/screen-settings-hailiq.webp)
 
-**What leaves your computer.** With a mode on HailIQ, each of its requests sends your message, the chat so far and the campaign notes that match, **DM-only notes included**, to HailIQ and on to a hosted model. Prep's requests include the ones that title your chats, and everything the Obsidian plugin asks for, such as the text of a note you ask it to edit. LoreIQ says so and asks once before it turns HailIQ on. Searching your lore always uses Ollama, so the search index stays on your computer. With no address and key set, or with both modes on Ollama, no notes are sent anywhere.
+**What leaves your computer.** With a mode on HailIQ, each of its requests sends your message, the chat so far and the campaign notes that match, **DM-only notes included**, to HailIQ and on to a hosted model. Prep's requests include the ones that title your chats, and everything the Obsidian plugin asks for, such as the text of a note you ask it to edit. LoreIQ says so and asks once before it turns HailIQ on. Searching your lore always uses Ollama, never HailIQ. With no address and key set, or with both modes on Ollama, nothing goes to HailIQ, and your notes stay on your computer as long as Ollama runs there too. If `LOREIQ_OLLAMA_URL` points at another machine, that machine gets them.
 
 Two choices go with every HailIQ reply:
 

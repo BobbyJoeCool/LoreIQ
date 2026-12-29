@@ -112,9 +112,10 @@ Start the test server with the real `HAILIQ_BASE_URL` and `HAILIQ_KEY` before th
 
 - [ ] LoreIQ's Settings and Obsidian's both say HailIQ is answering, and offer its aliases.
 - [ ] **Free only:** a chat message and a Live tap in LoreIQ, and a chat message and **Continue here** in Obsidian, are all answered. Each badge names a provider, and HailIQ's dashboard shows free models and no cost.
-- [ ] **Only providers that don't train on it:** a chat message is answered by HailIQ, or the notice says no model fits the privacy setting.
+- [ ] **Only providers that don't train on it:** send a chat message. If HailIQ answers, HailIQ's dashboard shows the request as `no-train`, and the provider on the badge is one whose API terms say it doesn't train on what's sent. If none is available, Ollama answers and the line beside its badge says HailIQ has no model for the privacy setting. Set **Who may answer** back to **Any provider**.
 - [ ] **Free first:** a chat message in LoreIQ and one in Obsidian are answered, by a free model while one is available.
-- [ ] **Paid:** a chat message in LoreIQ and one in Obsidian are answered by a paid model, and the dashboard shows the cost. Set **Paid replies** back to **Free only**.
+- [ ] **Paid:** a chat message in LoreIQ and one in Obsidian are answered by a paid model, and the dashboard shows the cost.
+- [ ] Set **Paid replies** back to **Free only** and both modes back to Ollama: the next section needs them there.
 
 ## 8. When something fails
 
